@@ -1,0 +1,337 @@
+import SwiftUI
+
+/// A blocking question from the engine, drawn over the board so the table stays visible behind it.
+struct AskOverlay: View {
+    @EnvironmentObject var engine: Engine
+    let ask: Ask
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 12) {
+                if let title = ask.title, !title.isEmpty {
+                    Text(Card.plain(title)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                }
+                if let card = ask.card {
+                    CardTile(card: card, large: true, interactive: false)
+                }
+                content
+            }
+            .padding(18)
+            .frame(width: 520)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.panel))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.panelEdge))
+            .shadow(radius: 30)
+        }
+        .id(ask.id)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch ask.kind {
+        case "confirm": ConfirmAsk(ask: ask)
+        case "choose": ChooseAsk(ask: ask)
+        case "order", "arrange": OrderAsk(ask: ask)
+        case "distribute": DistributeAsk(ask: ask)
+        case "input": InputAsk(ask: ask)
+        default:
+            Button("OK") { engine.answer(ask, value: nil) }.keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+/// Tall enough for the rows, up to a scrolling maximum.
+private func listHeight(_ items: [AskItem]) -> CGFloat {
+    let rows = items.reduce(CGFloat(0)) { $0 + ($1.card != nil ? 78 : 34) + 4 }
+    return min(380, max(40, rows))
+}
+
+private struct ItemRow: View {
+    let item: AskItem
+    var body: some View {
+        HStack(spacing: 8) {
+            if let card = item.card {
+                CardTile(card: card, interactive: false)
+            }
+            Text(Card.plain(item.label))
+                .font(.system(size: 12.5))
+                .foregroundStyle(item.enabled == false ? Theme.dim : Theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct ConfirmAsk: View {
+    @EnvironmentObject var engine: Engine
+    let ask: Ask
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(Card.plain(ask.message ?? ""))
+                .font(.system(size: 13)).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                ForEach(Array((ask.options ?? ["OK"]).enumerated()), id: \.offset) { i, label in
+                    if i == (ask.default ?? 0) {
+                        Button(label) { engine.answer(ask, value: i) }.keyboardShortcut(.defaultAction)
+                    } else {
+                        Button(label) { engine.answer(ask, value: i) }
+                    }
+                }
+            }
+            .controlSize(.large)
+        }
+    }
+}
+
+struct ChooseAsk: View {
+    @EnvironmentObject var engine: Engine
+    let ask: Ask
+    @State private var picked: [Int] = []
+
+    private var items: [AskItem] { ask.items ?? [] }
+    private var informational: Bool { (ask.min ?? 0) < 0 }
+    private var minCount: Int { max(0, ask.min ?? 0) }
+    private var maxCount: Int { (ask.max ?? -1) < 0 ? items.count : ask.max! }
+    private var single: Bool { maxCount == 1 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !informational && !single {
+                Text(minCount == maxCount ? "Choose \(minCount)" : "Choose \(minCount) to \(maxCount)")
+                    .font(.system(size: 11)).foregroundStyle(Theme.dim)
+            }
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                        let on = picked.contains(i)
+                        ItemRow(item: item)
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.chosen.opacity(0.28) : Color.white.opacity(0.05)))
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.chosen : .clear, lineWidth: 1.5))
+                            .contentShape(Rectangle())
+                            .onTapGesture { toggle(i, item) }
+                    }
+                }
+            }
+            .frame(height: listHeight(items))
+            HStack {
+                Spacer()
+                if informational {
+                    Button("OK") { engine.answer(ask, value: [Int]()) }.keyboardShortcut(.defaultAction)
+                } else {
+                    if minCount == 0 {
+                        Button(single ? "None" : "Choose none") { engine.answer(ask, value: [Int]()) }.keyboardShortcut(.cancelAction)
+                    }
+                    Button("Confirm") { engine.answer(ask, value: picked) }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(picked.isEmpty || picked.count < minCount || picked.count > maxCount)
+                }
+            }
+            .controlSize(.large)
+        }
+        .onAppear { picked = ask.preselected ?? [] }
+    }
+
+    private func toggle(_ i: Int, _ item: AskItem) {
+        guard !informational, item.enabled != false else { return }
+        if let at = picked.firstIndex(of: i) {
+            picked.remove(at: at)
+        } else if single {
+            picked = [i]
+        } else if picked.count < maxCount {
+            picked.append(i)
+        }
+    }
+}
+
+/// Put items in an order. For "order" asks some items may also be left out (remainingMin...remainingMax).
+struct OrderAsk: View {
+    @EnvironmentObject var engine: Engine
+    let ask: Ask
+    @State private var order: [Int] = []
+    @State private var excluded: Set<Int> = []
+
+    private var items: [AskItem] { ask.items ?? [] }
+    private var arranging: Bool { ask.kind == "arrange" }
+    // how many may be left out of the result; a negative maximum from the engine means "any number"
+    private var remainingMin: Int { arranging ? 0 : max(0, ask.remainingMin ?? 0) }
+    private var remainingMax: Int {
+        if arranging { return 0 }
+        let m = ask.remainingMax ?? 0
+        return m < 0 ? items.count : m
+    }
+    private var valid: Bool { excluded.count >= remainingMin && excluded.count <= remainingMax }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(remainingMax > 0
+                 ? "Tick the ones to choose\(remainingMin > 0 ? " (leave out at least \(remainingMin))" : ""). First is on top."
+                 : "First is on top. Use the arrows to reorder.")
+                .font(.system(size: 11)).foregroundStyle(Theme.dim)
+            if let top = ask.top, !top.isEmpty {
+                Text(top.uppercased()).font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+            }
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(Array(order.enumerated()), id: \.element) { pos, i in
+                        HStack(spacing: 6) {
+                            ItemRow(item: items[i]).opacity(excluded.contains(i) ? 0.4 : 1)
+                            if remainingMax > 0 {
+                                Toggle("Include", isOn: Binding(
+                                    get: { !excluded.contains(i) },
+                                    set: { if $0 { excluded.remove(i) } else { excluded.insert(i) } }))
+                                    .toggleStyle(.checkbox).labelsHidden().help("Include")
+                            }
+                            Button { move(pos, -1) } label: { Image(systemName: "chevron.up") }
+                                .disabled(pos == 0 || items[i].movable == false)
+                            Button { move(pos, 1) } label: { Image(systemName: "chevron.down") }
+                                .disabled(pos == order.count - 1 || items[i].movable == false)
+                        }
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
+                    }
+                }
+            }
+            .frame(height: listHeight(items))
+            HStack {
+                Spacer()
+                Button("Confirm") { engine.answer(ask, value: order.filter { !excluded.contains($0) }) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!valid)
+            }
+            .controlSize(.large)
+        }
+        .onAppear {
+            order = Array(items.indices)
+            // Items the engine listed as "not chosen yet" (the first sourceCount) start unticked, as far as the limits allow
+            let source = Array(order.prefix(ask.sourceCount ?? 0))
+            excluded = Set(source.suffix(min(source.count, remainingMax)))
+            if excluded.count < remainingMin { excluded.formUnion(order.filter { !excluded.contains($0) }.suffix(remainingMin - excluded.count)) }
+        }
+    }
+
+    private func move(_ pos: Int, _ delta: Int) {
+        let to = pos + delta
+        guard to >= 0, to < order.count else { return }
+        order.swapAt(pos, to)
+    }
+}
+
+struct DistributeAsk: View {
+    @EnvironmentObject var engine: Engine
+    let ask: Ask
+    @State private var amounts: [Int] = []
+
+    private var items: [AskItem] { ask.items ?? [] }
+    private var total: Int { ask.total ?? 0 }
+    private var assigned: Int { amounts.reduce(0, +) }
+    /// Why the current split is not allowed, if it is not.
+    private var problem: String? {
+        guard amounts.count == items.count else { return nil }
+        if ask.atLeastOne == true, amounts.contains(where: { $0 < 1 }) { return "Each needs at least 1." }
+        func short(_ i: Int) -> Bool { amounts[i] < (items[i].lethal ?? 0) }
+        switch ask.rule {
+        case "ordered":
+            // a blocker (or the defender) may only take damage once everything before it has lethal damage
+            for i in items.indices where amounts[i] > 0 {
+                if let j = (0..<i).first(where: short) { return "\(Card.plain(items[j].label)) needs lethal damage (\(items[j].lethal ?? 0)) first." }
+            }
+        case "defenderLast":
+            if let d = items.indices.first(where: { items[$0].defender == true }), amounts[d] > 0,
+               let j = items.indices.first(where: { items[$0].defender != true && short($0) }) {
+                return "\(Card.plain(items[j].label)) needs lethal damage (\(items[j].lethal ?? 0)) before any goes to \(Card.plain(items[d].label))."
+            }
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var valid: Bool { assigned == total && problem == nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(problem ?? "\(total - assigned) left to assign")
+                .font(.system(size: 11)).foregroundStyle(problem != nil ? Theme.danger : assigned == total ? Theme.actionable : Theme.selectable)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                        HStack {
+                            ItemRow(item: item)
+                            if let lethal = item.lethal {
+                                Text("lethal \(lethal)").font(.system(size: 10)).foregroundStyle(Theme.dim)
+                            }
+                            if i < amounts.count {
+                                Stepper(value: Binding(get: { amounts[i] }, set: { amounts[i] = $0 }),
+                                        in: 0...min(item.maxAmount ?? total, amounts[i] + (total - assigned))) {
+                                    Text("\(amounts[i])")
+                                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                                        .foregroundStyle(Theme.ink)
+                                        .frame(width: 28)
+                                }
+                            }
+                        }
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
+                    }
+                }
+            }
+            .frame(height: listHeight(items))
+            HStack {
+                Spacer()
+                if ask.maySkip == true {
+                    Button("Skip") { engine.answer(ask, value: nil) }.keyboardShortcut(.cancelAction)
+                }
+                Button("Confirm") { engine.answer(ask, value: amounts) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!valid)
+            }
+            .controlSize(.large)
+        }
+        .onAppear {
+            // sensible starting point: lethal to each in order, the rest to the last
+            var left = total
+            var start = items.map { item -> Int in
+                let want = ask.atLeastOne == true ? 1 : min(left, max(0, item.lethal ?? 0))
+                let n = min(left, want)
+                left -= n
+                return n
+            }
+            if left > 0, !start.isEmpty { start[start.count - 1] += left }
+            amounts = start
+        }
+    }
+}
+
+struct InputAsk: View {
+    @EnvironmentObject var engine: Engine
+    let ask: Ask
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let m = ask.message, !m.isEmpty {
+                Text(Card.plain(m)).font(.system(size: 13)).foregroundStyle(Theme.ink)
+            }
+            if let options = ask.options, !options.isEmpty {
+                Picker("Value", selection: $text) {
+                    ForEach(options, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden()
+            } else {
+                TextField(ask.numeric == true ? "Number" : "Value", text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { engine.answer(ask, value: text) }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { engine.answer(ask, value: nil) }.keyboardShortcut(.cancelAction)
+                Button("OK") { engine.answer(ask, value: text) }.keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large)
+        }
+        .onAppear { text = ask.initial ?? ask.options?.first ?? "" }
+    }
+}

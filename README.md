@@ -1,0 +1,73 @@
+# Demonstrate
+
+Commander, one human against three AI opponents, as a native macOS app.
+The rules, the full card pool and the AI come from [Forge](https://github.com/Card-Forge/forge),
+which runs as a hidden child process; everything you see is SwiftUI.
+
+## Run
+
+```bash
+./run.sh
+```
+
+The first screen picks a deck for you and for each opponent from Forge's bundled
+Commander precons. The engine takes 10–15 seconds to load the card pool.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `app/` | The SwiftUI app (Swift package, `swift build`). |
+| `bridge/` | ~1,400 lines of Java that run Forge headless and speak JSON lines on stdin/stdout. `bridge/build.sh` compiles it. |
+| `bridge/smoke.py` | Plays a whole game through the bridge with a scripted player. `SMOKE_PLAY=1` makes it cast spells. |
+| `engine/` | Forge's working folder: `res` links to Forge's card data; preferences, cache and `bridge.log` live here. |
+| `vendor/forge/` | Forge source checkout (GPL-3). |
+| `tools/` | Project-local JDK 17, Maven and Maven repository. Nothing is installed system-wide. |
+
+## How the pieces talk
+
+Forge separates its engine from its front ends behind two interfaces. The bridge implements both:
+
+- `HeadlessGui` stands in for the platform layer (`IGuiBase`).
+- `BridgeGui` is the per-match GUI (`IGuiGame`). It sends the app a `state` snapshot (the board
+  as the human may see it, plus the current prompt and which cards are clickable) and `ask`
+  messages for blocking questions (choose, confirm, order, distribute damage).
+
+The app answers with `ok`, `cancel`, `card`, `player`, `stack`, `mana` and `answer` messages.
+The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.java`.
+
+## Rebuilding Forge
+
+```bash
+cd vendor/forge && JAVA_HOME=../../tools/jdk/Contents/Home ../../tools/maven/bin/mvn -q -Dmaven.repo.local=../../tools/m2 -pl forge-gui -am -DskipTests install
+```
+
+Then run `bridge/build.sh`.
+
+## Test hooks
+
+`DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
+start a game, play itself to a turn and save a picture of its window (see `DebugPilot`).
+
+## Combat and prompts
+
+- **Attacking:** on your declare-attackers step, pick who to aim at (the chips above OK, or click an opponent's
+  name bar, or a planeswalker), then click creatures. Click an attacker again, or right-click → Remove from combat,
+  to take it back. Cancel is "Alpha Strike" until something attacks, then "Call Back".
+- **Blocking:** click an attacker, then the creatures that block it. Several blockers on one attacker is fine.
+- **Damage:** Forge follows the current rules, so there is no blocker-ordering step. When damage can be split
+  (several blockers, trample) a dialog asks for the split and enforces lethal-before-trample.
+- **Stops:** the Stops button on the turn strip chooses the steps where the game waits for you.
+  "Pass until end of turn" is in the … menu next to the prompt buttons.
+
+## Tests
+
+- `python3 -I -u bridge/combat_test.py` plays a human attack and a human block through the bridge on fixed boards.
+- `python3 -I -u bridge/play_test.py` covers the rest of the human actions the same way: targeted spells, cancel,
+  X costs, countering a spell on the stack, commander casting and tax, activated abilities, equip, undo, scry,
+  modal spells, discard to hand size, pass-until-end-of-turn, conceding and starting a second game.
+- After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
+- `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
+  the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
+- The bridge's `{"t":"setup","lines":[...]}` command replaces the board from Forge's game-state format
+  (players `p0`..`p3`, `p0` is you). It clears every zone, so give each player a library.

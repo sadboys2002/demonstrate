@@ -1,0 +1,572 @@
+import SwiftUI
+
+private let phaseOrder: [(key: String, label: String)] = [
+    ("UNTAP", "Untap"), ("UPKEEP", "Upkeep"), ("DRAW", "Draw"), ("MAIN1", "Main 1"),
+    ("COMBAT_BEGIN", "Combat"), ("COMBAT_DECLARE_ATTACKERS", "Attack"), ("COMBAT_DECLARE_BLOCKERS", "Block"),
+    ("COMBAT_FIRST_STRIKE_DAMAGE", "First strike"), ("COMBAT_DAMAGE", "Damage"), ("COMBAT_END", "End combat"),
+    ("MAIN2", "Main 2"), ("END_OF_TURN", "End"), ("CLEANUP", "Cleanup"),
+]
+
+struct GameView: View {
+    @EnvironmentObject var engine: Engine
+    let state: GameState
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(state.opponents) { opp in
+                        OpponentPanel(state: state, player: opp)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                TurnStrip(state: state)
+                if let me = state.mePlayer {
+                    MyBoard(state: state, me: me)
+                        .frame(maxHeight: .infinity)
+                    OffBoardSelectables(state: state)
+                    HandView(me: me)
+                }
+            }
+            .padding(10)
+            Sidebar(state: state)
+                .frame(width: 300)
+        }
+        .background(Theme.table)
+        .overlay {
+            if engine.flash {
+                Rectangle().strokeBorder(Theme.danger, lineWidth: 5).allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+// MARK: panels
+
+struct PanelBox<Content: View>: View {
+    var highlighted = false
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(highlighted ? Theme.selectable : Theme.panelEdge, lineWidth: highlighted ? 2 : 1))
+    }
+}
+
+struct PlayerHeader: View {
+    @EnvironmentObject var engine: Engine
+    let state: GameState
+    let player: PlayerState
+
+    private var selectable: Bool { state.prompt.selectablePlayers.contains(player.id) }
+    /// The opponent my next declared attacker will go at.
+    private var attackTarget: Bool { state.declaringAttackers && state.prompt.chosenPlayers.contains(player.id) }
+    private var canBeAttacked: Bool { state.declaringAttackers && player.id != state.me && !player.lost }
+    private var incoming: Int { state.combat.filter { $0.defenderPlayer == player.id }.count }
+    private var edge: Color { attackTarget ? Theme.danger : selectable || canBeAttacked ? Theme.selectable : .clear }
+    private var commanderDamageToMe: [(name: String, amount: Int)] {
+        // commander damage this player has taken, labelled by the commander that dealt it
+        player.commanderDamage.compactMap { key, amount in
+            guard let id = Int(key) else { return nil }
+            let name = state.players.flatMap(\.commanders).first { $0.id == id }?.name ?? "Commander"
+            return (name, amount)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("\(player.life)")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundStyle(player.lost ? Theme.dim : Theme.ink)
+                .frame(minWidth: 38)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(player.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                    if state.activePlayer == player.id {
+                        Text("TURN").font(.system(size: 9, weight: .heavy)).foregroundStyle(.black)
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(Capsule().fill(Theme.actionable))
+                    }
+                    if player.hasPriority {
+                        Circle().fill(Theme.selectable).frame(width: 7, height: 7).help("Has priority")
+                    }
+                    if player.lost {
+                        Text("OUT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.danger)
+                    }
+                    if attackTarget {
+                        Text("ATTACKING").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(Capsule().fill(Theme.danger))
+                    }
+                    if incoming > 0 {
+                        Label("\(incoming)", systemImage: "bolt.fill")
+                            .font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.danger)
+                            .labelStyle(.titleAndIcon)
+                            .help("\(incoming) attacking creature\(incoming == 1 ? "" : "s") coming at \(player.name)")
+                    }
+                }
+                HStack(spacing: 8) {
+                    Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait").help("Cards in hand")
+                    Label("\(player.libraryCount)", systemImage: "square.stack.3d.up").help("Cards in library")
+                    ZoneButton(title: "Graveyard", icon: "leaf", cards: player.graveyard)
+                    ZoneButton(title: "Exile", icon: "circle.dashed", cards: player.exile)
+                    ForEach(player.counters.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
+                        Text("\(v) \(k)").foregroundStyle(Theme.danger)
+                    }
+                    ForEach(commanderDamageToMe, id: \.name) { d in
+                        Text("⚔ \(d.amount)").foregroundStyle(Theme.danger).help("Commander damage taken from \(d.name)")
+                    }
+                }
+                .font(.system(size: 10.5))
+                .foregroundStyle(Theme.dim)
+                .labelStyle(.titleAndIcon)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 8).fill(attackTarget ? Theme.danger.opacity(0.18) : selectable ? Theme.selectable.opacity(0.18) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: attackTarget || selectable ? [] : [4, 3])))
+        .help(canBeAttacked ? "Click to aim your next attackers at \(player.name)" : "")
+        .contentShape(Rectangle())
+        .onTapGesture { engine.click(player: player.id) }
+        .accessibilityLabel(Text("\(player.name), \(player.life) life"))
+    }
+}
+
+struct ZoneButton: View {
+    let title: String
+    let icon: String
+    let cards: [Card]
+    @State private var open = false
+
+    var body: some View {
+        Button {
+            open.toggle()
+        } label: {
+            Label("\(cards.count)", systemImage: icon)
+        }
+        .buttonStyle(.plain)
+        .disabled(cards.isEmpty)
+        .help(title)
+        .popover(isPresented: $open) {
+            ScrollView {
+                FlowLayout(spacing: 6) {
+                    ForEach(cards) { CardTile(card: $0) }
+                }
+                .padding(10)
+            }
+            .frame(width: 420, height: 260)
+            .background(Theme.panel)
+        }
+    }
+}
+
+struct Battlefield: View {
+    let cards: [Card]
+
+    var body: some View {
+        let lands = cards.filter { $0.isLand && !$0.isCreature }
+        let creatures = cards.filter { $0.isCreature }
+        let other = cards.filter { !$0.isLand && !$0.isCreature }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                if !creatures.isEmpty { row(creatures) }
+                if !other.isEmpty { row(other) }
+                if !lands.isEmpty { row(lands) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+        }
+    }
+
+    private func row(_ cards: [Card]) -> some View {
+        FlowLayout(spacing: 5) {
+            ForEach(cards) { CardTile(card: $0) }
+        }
+    }
+}
+
+struct OpponentPanel: View {
+    let state: GameState
+    let player: PlayerState
+
+    var body: some View {
+        PanelBox(highlighted: state.activePlayer == player.id) {
+            VStack(alignment: .leading, spacing: 4) {
+                PlayerHeader(state: state, player: player)
+                if !player.command.isEmpty {
+                    HStack(alignment: .center, spacing: 6) {
+                        Text("COMMAND\nZONE").font(.system(size: 8, weight: .heavy)).foregroundStyle(Theme.dim)
+                        ForEach(player.command) { CardTile(card: $0) }
+                    }
+                    .padding(4)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.22)))
+                }
+                Battlefield(cards: player.battlefield)
+            }
+        }
+        .opacity(player.lost ? 0.45 : 1)
+    }
+}
+
+struct MyBoard: View {
+    let state: GameState
+    let me: PlayerState
+
+    var body: some View {
+        PanelBox(highlighted: state.activePlayer == me.id) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    PlayerHeader(state: state, player: me)
+                    if !me.command.isEmpty {
+                        Text("COMMAND ZONE").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                        ForEach(me.command) { CardTile(card: $0, large: true) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 210)
+                Battlefield(cards: me.battlefield)
+            }
+        }
+    }
+}
+
+struct HandView: View {
+    let me: PlayerState
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(me.hand) { CardTile(card: $0, large: true) }
+            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 6)
+        }
+        .frame(height: 104)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.25)))
+    }
+}
+
+/// Cards the prompt lets you pick that are not on the table (graveyards, exile): shown in a strip so they can be clicked.
+struct OffBoardSelectables: View {
+    let state: GameState
+
+    var body: some View {
+        let wanted = Set(state.prompt.selectableCards).union(state.prompt.actionableCards)
+        let onBoard = Set(state.players.flatMap { $0.battlefield + $0.command + $0.hand }.map(\.id))
+        let elsewhere = state.players.flatMap { $0.graveyard + $0.exile }.filter { wanted.contains($0.id) && !onBoard.contains($0.id) }
+        if !elsewhere.isEmpty {
+            HStack(spacing: 6) {
+                Text("GRAVEYARD\n& EXILE").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.selectable)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 5) { ForEach(elsewhere) { CardTile(card: $0) } }.padding(4)
+                }
+            }
+            .frame(height: 76)
+        }
+    }
+}
+
+struct TurnStrip: View {
+    @EnvironmentObject var engine: Engine
+    let state: GameState
+    @State private var editingStops = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("Turn \(state.turn)")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+            Text(state.player(state.activePlayer)?.name ?? "")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.dim)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            ForEach(phaseOrder, id: \.key) { p in
+                let current = state.phase == p.key
+                let stops = (state.activePlayer == state.me ? engine.myStops : engine.theirStops).contains(p.key)
+                Text(p.label)
+                    .font(.system(size: 10, weight: current ? .bold : .regular))
+                    .foregroundStyle(current ? .black : stops ? Theme.ink : Theme.dim)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(current ? Theme.actionable : .clear))
+                    .overlay(alignment: .bottom) {
+                        if stops && !current { Capsule().fill(Theme.selectable).frame(width: 12, height: 2) }
+                    }
+            }
+            Button {
+                editingStops.toggle()
+            } label: {
+                Label("Stops", systemImage: "hand.raised")
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(Theme.ink)
+            .padding(.leading, 6)
+            .help("Choose the steps where the game waits for you")
+            .popover(isPresented: $editingStops, arrowEdge: .bottom) { StopsEditor() }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 22)
+    }
+}
+
+// MARK: sidebar
+
+struct Sidebar: View {
+    @EnvironmentObject var engine: Engine
+    let state: GameState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CardInspector(card: engine.inspected)
+                .frame(maxWidth: .infinity)
+            Divider().overlay(Theme.panelEdge)
+            CombatList(state: state)
+            StackView(state: state)
+            PromptView(state: state)
+            Divider().overlay(Theme.panelEdge)
+            LogView()
+        }
+        .padding(12)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.panel)
+    }
+}
+
+struct StackView: View {
+    @EnvironmentObject var engine: Engine
+    let state: GameState
+
+    var body: some View {
+        if !state.stack.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("STACK").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                ForEach(state.stack) { item in
+                    let selectable = state.prompt.selectableStack.contains(item.id)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.sourceName ?? "Ability")
+                            .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                        Text(Card.plain(item.text ?? ""))
+                            .font(.system(size: 10.5)).foregroundStyle(Theme.dim).lineLimit(3)
+                        Text(state.player(item.controller)?.name ?? "")
+                            .font(.system(size: 9.5)).foregroundStyle(Theme.dim.opacity(0.8))
+                        let targets = item.targetCards.compactMap { state.card($0)?.name }
+                            + item.targetPlayers.compactMap { state.player($0).map { $0.id == state.me ? "you" : $0.name } }
+                        if !targets.isEmpty {
+                            Text("→ " + targets.joined(separator: ", "))
+                                .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.selectable).lineLimit(2)
+                        }
+                    }
+                    .padding(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selectable ? Theme.selectable : .clear, lineWidth: 2))
+                    .contentShape(Rectangle())
+                    .onTapGesture { engine.click(stack: item.id) }
+                }
+            }
+        }
+    }
+}
+
+struct PromptView: View {
+    @EnvironmentObject var engine: Engine
+    let state: GameState
+
+    var body: some View {
+        let prompt = state.prompt
+        VStack(alignment: .leading, spacing: 8) {
+            Text(prompt.message.isEmpty ? "…" : Card.plain(prompt.message))
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let about = prompt.card, !about.faceDown, about.name != "Face-down card" {
+                CardTile(card: about, large: true, interactive: false)
+            }
+            if let me = state.mePlayer, !me.mana.isEmpty {
+                HStack(spacing: 6) {
+                    Text("MANA").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                    ForEach(["W", "U", "B", "R", "G", "C"], id: \.self) { c in
+                        if let n = me.mana[c], n > 0 {
+                            Button {
+                                engine.pay(mana: c)
+                            } label: {
+                                HStack(spacing: 2) {
+                                    ManaCostView(symbols: [c], size: 16)
+                                    Text("\(n)").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .help("Pay with \(c) mana")
+                        }
+                    }
+                }
+            }
+            if state.declaringAttackers {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("AIM ATTACKERS AT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                    HStack(spacing: 5) {
+                        ForEach(state.opponents.filter { !$0.lost }) { opp in
+                            let on = prompt.chosenPlayers.contains(opp.id)
+                            Button {
+                                engine.click(player: opp.id)
+                            } label: {
+                                Text(opp.name.components(separatedBy: ",").first ?? opp.name)
+                                    .font(.system(size: 10.5, weight: on ? .bold : .regular))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .foregroundStyle(on ? .white : Theme.ink)
+                                    .background(Capsule().fill(on ? Theme.danger : Color.white.opacity(0.08)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Text("Click a creature to attack with it, again to take it back. Planeswalkers can be clicked as targets too.")
+                        .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                }
+            } else if state.declaringBlockers {
+                Text("Click an attacker, then the creatures that block it. Click a blocker again to take it back.")
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Button(prompt.okLabel ?? "OK") { engine.ok() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!prompt.okEnabled)
+                Button(prompt.cancelLabel ?? "Cancel") { engine.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(!prompt.cancelEnabled)
+                Spacer()
+                Menu {
+                    Button("Pass until end of turn") { engine.endTurn() }
+                    Button("Undo last action") { engine.undo() }
+                    Button("Concede game", role: .destructive) { engine.concede() }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            .controlSize(.large)
+        }
+    }
+}
+
+struct LogView: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 3) {
+                    ForEach(engine.log.filter { $0.type != "PHASE" && $0.type != "MANA" }) { entry in
+                        Text(Card.plain(entry.text))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(entry.type == "TURN" ? Theme.actionable : Theme.dim)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .id(entry.id)
+                    }
+                }
+            }
+            .onChange(of: engine.log.count) { _, _ in
+                if let last = engine.log.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+}
+
+/// Who is attacking whom, and what blocks what.
+struct CombatList: View {
+    @EnvironmentObject var engine: Engine
+    let state: GameState
+
+    var body: some View {
+        if !state.combat.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("COMBAT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(state.combat, id: \.attacker) { entry in
+                            let attacker = state.card(entry.attacker)
+                            let picked = state.prompt.chosen.contains(entry.attacker)
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "bolt.fill").font(.system(size: 8)).foregroundStyle(Theme.danger)
+                                    Text(label(attacker)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                    Text("→ " + state.defenderName(entry)).font(.system(size: 10.5)).foregroundStyle(Theme.dim).lineLimit(1)
+                                }
+                                if !entry.blockers.isEmpty {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "shield.fill").font(.system(size: 8)).foregroundStyle(Theme.chosen)
+                                        Text(entry.blockers.map { label(state.card($0)) }.joined(separator: ", "))
+                                            .font(.system(size: 10.5)).foregroundStyle(Theme.ink).lineLimit(2)
+                                    }
+                                    .padding(.leading, 10)
+                                }
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(picked ? Theme.chosen : .clear, lineWidth: 2))
+                            .contentShape(Rectangle())
+                            .onHover { if $0, let attacker { engine.inspected = attacker } }
+                            .onTapGesture { if let attacker { engine.click(card: attacker) } }
+                        }
+                    }
+                }
+                .frame(maxHeight: 150)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func label(_ card: Card?) -> String {
+        guard let card else { return "?" }
+        if let p = card.power, let t = card.toughness { return "\(card.name) \(p)/\(t)" }
+        return card.name
+    }
+}
+
+/// Where the game waits for you with nothing on the stack. You are always asked when there is something to respond to.
+struct StopsEditor: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Stop for me at").font(.system(size: 13, weight: .semibold))
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                GridRow {
+                    Text("")
+                    Text("My turn").font(.system(size: 10, weight: .semibold))
+                    Text("Opponents' turns").font(.system(size: 10, weight: .semibold))
+                }
+                ForEach(phaseOrder.filter { $0.key != "UNTAP" && $0.key != "CLEANUP" }, id: \.key) { p in
+                    GridRow {
+                        Text(p.label).font(.system(size: 12))
+                        Toggle("My turn, \(p.label)", isOn: binding(\.myStops, p.key)).labelsHidden()
+                        Toggle("Opponents' turns, \(p.label)", isOn: binding(\.theirStops, p.key)).labelsHidden()
+                    }
+                }
+            }
+            Text("You are always asked when a spell or ability is on the stack, and to declare attackers and blockers.")
+                .font(.system(size: 10.5)).foregroundStyle(.secondary).frame(width: 250, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .toggleStyle(.checkbox)
+        .padding(14)
+    }
+
+    private func binding(_ path: ReferenceWritableKeyPath<Engine, Set<String>>, _ key: String) -> Binding<Bool> {
+        Binding(get: { engine[keyPath: path].contains(key) },
+                set: { if $0 { engine[keyPath: path].insert(key) } else { engine[keyPath: path].remove(key) } })
+    }
+}

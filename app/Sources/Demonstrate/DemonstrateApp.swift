@@ -1,0 +1,369 @@
+import AppKit
+import Combine
+import SwiftUI
+
+@main
+struct DemonstrateApp: App {
+    @StateObject private var engine = Engine()
+
+    init() {
+        // Running as a bare SwiftPM executable (no .app bundle): become a regular foreground app.
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    var body: some Scene {
+        WindowGroup("Demonstrate") {
+            RootView()
+                .environmentObject(engine)
+                .frame(minWidth: 1280, minHeight: 800)
+                .preferredColorScheme(.dark)
+                .onAppear {
+                    CardImages.shared.cacheDir = engine.root?.appendingPathComponent("engine/cache/demonstrate-images")
+                    engine.launch()
+                    DebugPilot.shared.attach(engine)
+                }
+        }
+        .windowResizability(.contentMinSize)
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        ZStack {
+            Theme.table.ignoresSafeArea()
+            switch engine.status {
+            case .booting:
+                StatusView(title: "Loading the card pool…", detail: "Forge is reading about 30,000 card scripts. This takes 10–15 seconds.", spinning: true)
+            case .failed(let message):
+                StatusView(title: "The game engine is not running", detail: message, spinning: false)
+            case .lobby:
+                LobbyView()
+            case .starting:
+                StatusView(title: "Shuffling up…", detail: "", spinning: true)
+            case .playing:
+                if let state = engine.state {
+                    GameView(state: state)
+                }
+            }
+            if let ask = engine.asks.first, engine.status == .playing || engine.status == .starting {
+                AskOverlay(ask: ask)
+            }
+            if engine.gameOver {
+                GameOverOverlay()
+            } else if engine.status == .playing, engine.state?.mePlayer?.lost == true, !engine.watching {
+                EliminatedOverlay()
+            }
+        }
+        .alert("Demonstrate", isPresented: Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })) {
+            Button("OK") { engine.notice = nil }
+        } message: {
+            Text(engine.notice ?? "")
+        }
+    }
+}
+
+struct StatusView: View {
+    let title: String
+    let detail: String
+    let spinning: Bool
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if spinning { ProgressView().controlSize(.large) }
+            Text(title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text(detail).font(.system(size: 13)).foregroundStyle(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: 460)
+        }
+    }
+}
+
+struct GameOverOverlay: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Text("Game over").font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(engine.winner.map { "\($0) wins" } ?? "No winner").font(.system(size: 15)).foregroundStyle(Theme.dim)
+                Button("Back to the lobby") { engine.backToLobby() }
+                    .keyboardShortcut(.defaultAction)
+                    .controlSize(.large)
+            }
+            .padding(30)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+        }
+    }
+}
+
+/// Shown when you are out of a game the other three are still playing.
+struct EliminatedOverlay: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Text("You are out of the game").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
+                Text("The other players are still playing.").font(.system(size: 13)).foregroundStyle(Theme.dim)
+                HStack(spacing: 10) {
+                    Button("Keep watching") { engine.watching = true }
+                    Button("Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                }
+                .controlSize(.large)
+            }
+            .padding(30)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+        }
+    }
+}
+
+struct LobbyView: View {
+    @EnvironmentObject var engine: Engine
+    @AppStorage("lobby.human") private var human = ""
+    @AppStorage("lobby.ai1") private var ai1 = ""
+    @AppStorage("lobby.ai2") private var ai2 = ""
+    @AppStorage("lobby.ai3") private var ai3 = ""
+    @AppStorage("showCardImages") private var showImages = true
+
+    private static let random = "Random precon"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Demonstrate").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.ink)
+                Text("Commander, you against three AI opponents. \(engine.decks.count) preconstructed decks are bundled.")
+                    .font(.system(size: 13)).foregroundStyle(Theme.dim)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+                deckRow("You", $human)
+                Divider().overlay(Theme.panelEdge)
+                deckRow("Opponent 1", $ai1)
+                deckRow("Opponent 2", $ai2)
+                deckRow("Opponent 3", $ai3)
+            }
+            Toggle("Show card pictures from Scryfall when hovering a card", isOn: $showImages)
+                .font(.system(size: 12)).foregroundStyle(Theme.dim)
+            HStack {
+                Spacer()
+                Button("Start game") {
+                    engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve))
+                }
+                .keyboardShortcut(.defaultAction)
+                .controlSize(.large)
+                .disabled(engine.decks.isEmpty)
+            }
+        }
+        .padding(32)
+        .frame(width: 640)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.panelEdge))
+    }
+
+    private func deckRow(_ label: String, _ selection: Binding<String>) -> some View {
+        GridRow {
+            Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+            Picker(label, selection: selection) {
+                Text(Self.random).tag("")
+                Divider()
+                ForEach(engine.decks, id: \.self) { Text($0).tag($0) }
+            }
+            .labelsHidden()
+            .frame(width: 440)
+        }
+    }
+
+    private func resolve(_ choice: String) -> String {
+        engine.decks.contains(choice) ? choice : (engine.decks.randomElement() ?? "")
+    }
+}
+
+/// Test scaffolding, driven by environment variables so it never runs in normal use:
+///   DEMONSTRATE_AUTOSTART=1         start a game with the first four precons as soon as the engine is ready
+///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
+///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25) and quit
+///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
+final class DebugPilot {
+    static let shared = DebugPilot()
+    private var bag: Set<AnyCancellable> = []
+    private var lastKey = ""
+    private var tried: Set<String> = []
+
+    func attach(_ engine: Engine) {
+        let env = ProcessInfo.processInfo.environment
+        if env["DEMONSTRATE_AUTOSTART"] != nil {
+            engine.$decks.filter { $0.count >= 4 }.first().sink { decks in
+                // @Published fires in willSet; start after the engine has finished handling "ready"
+                DispatchQueue.main.async { engine.startGame(human: decks[0], ai: Array(decks[1...3])) }
+            }.store(in: &bag)
+        }
+        if let until = env["DEMONSTRATE_AUTOPILOT"].flatMap(Int.init) {
+            engine.$state.compactMap { $0 }.receive(on: DispatchQueue.main).sink { [weak self] s in
+                guard let self, s.turn < until else { return }
+                let p = s.prompt
+                let key = "\(s.turn)|\(s.phase ?? "")|\(p.message)|\(p.okEnabled)|\(s.stack.count)|\(p.chosen)|\(p.selectableCards)|\(p.actionableCards.count)"
+                guard key != self.lastKey else { return }
+                self.lastKey = key
+                // play the first playable card from hand on my own turn, pay by clicking what is selectable
+                let mine = s.mePlayer.map { $0.hand + $0.command } ?? []
+                if s.activePlayer == s.me, s.stack.isEmpty,
+                   let c = mine.first(where: { p.actionableCards.contains($0.id) && !self.tried.contains("\(s.turn)-\($0.id)") }) {
+                    self.tried.insert("\(s.turn)-\(c.id)")
+                    engine.click(card: c)
+                } else if p.okEnabled {
+                    engine.ok()
+                } else if let me = s.me, p.selectablePlayers.contains(me) {
+                    engine.click(player: me)
+                } else if let id = p.selectableCards.first(where: { !p.chosen.contains($0) }),
+                          let c = s.players.flatMap({ $0.battlefield + $0.hand }).first(where: { $0.id == id }) {
+                    engine.click(card: c)
+                }
+            }.store(in: &bag)
+            engine.$asks.receive(on: DispatchQueue.main).sink { asks in
+                guard let a = asks.first, (engine.state?.turn ?? 0) < until else { return }
+                switch a.kind {
+                case "confirm": engine.answer(a, value: a.default ?? 0)
+                case "choose": engine.answer(a, value: Array(0..<max(0, a.min ?? 0)))
+                case "order", "arrange": engine.answer(a, value: Array(0..<(a.items?.count ?? 0)))
+                default: engine.answer(a, value: nil)
+                }
+            }.store(in: &bag)
+        }
+        if let path = env["DEMONSTRATE_SNAPSHOT"] {
+            let after = env["DEMONSTRATE_SNAPSHOT_AFTER"].flatMap(Double.init) ?? 25
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) {
+                Self.snapshot(to: path)
+                NSApp.terminate(nil)
+            }
+        }
+        if let path = env["DEMONSTRATE_SCRIPT"], let text = try? String(contentsOfFile: path, encoding: .utf8) {
+            let steps = text.split(separator: "\n").compactMap { line -> [String: Any]? in
+                (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+            }
+            runScript(steps, engine)
+        }
+    }
+
+    static func snapshot(to path: String) {
+        if let view = NSApp.windows.first(where: { $0.contentView != nil })?.contentView,
+           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    // MARK: scripted demo
+    //
+    // DEMONSTRATE_SCRIPT=<file of JSON lines>. The pilot passes priority until it is my first main phase, then
+    // runs one step every 0.6 s:
+    //   {"setup": ["p0battlefield=...", ...]}   replace the board (bridge test hook)
+    //   {"ok": true} / {"cancel": true}          press a prompt button
+    //   {"card": "Name", "of": 0, "n": 0}        click the n-th card of that name; "of" 0 is me, 1-3 the opponents
+    //   {"remove": "Name"}                       take my creature out of combat
+    //   {"player": 2}                            click opponent 2
+    //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input)
+    //   {"dismiss": true}                        close the sample dialog
+    //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
+
+    private func runScript(_ steps: [[String: Any]], _ engine: Engine) {
+        var started = false
+        var lastKey = ""
+        engine.$asks.receive(on: DispatchQueue.main).sink { asks in
+            // real questions get the default answer; sample dialogs (negative ids) stay up
+            guard let a = asks.first, a.id >= 0 else { return }
+            switch a.kind {
+            case "confirm": engine.answer(a, value: a.default ?? 0)
+            case "choose": engine.answer(a, value: Array(0..<max(0, a.min ?? 0)))
+            case "order", "arrange": engine.answer(a, value: Array(0..<(a.items?.count ?? 0)))
+            default: engine.answer(a, value: nil)
+            }
+        }.store(in: &bag)
+        engine.$state.compactMap { $0 }.receive(on: DispatchQueue.main).sink { [weak self] s in
+            guard let self, !started else { return }
+            let p = s.prompt
+            if s.activePlayer == s.me, s.phase == "MAIN1", p.okEnabled, s.stack.isEmpty {
+                started = true
+                self.step(steps[...], engine)
+                return
+            }
+            let key = "\(s.turn)|\(s.phase ?? "")|\(p.message)|\(p.okEnabled)|\(s.stack.count)"
+            guard key != lastKey else { return }
+            lastKey = key
+            if p.okEnabled { engine.ok() } else if let me = s.me, p.selectablePlayers.contains(me) { engine.click(player: me) }
+        }.store(in: &bag)
+    }
+
+    private func step(_ steps: ArraySlice<[String: Any]>, _ engine: Engine) {
+        guard let step = steps.first else { return }
+        var delay = 0.6
+        let s = engine.state
+        func owner(_ i: Int) -> PlayerState? { i == 0 ? s?.mePlayer : s?.opponents.dropFirst(i - 1).first }
+        if let lines = step["setup"] as? [String] {
+            engine.send(["t": "setup", "lines": lines])
+            delay = 1.5
+        } else if step["ok"] != nil {
+            engine.ok()
+        } else if step["cancel"] != nil {
+            engine.cancel()
+        } else if let name = (step["card"] ?? step["remove"]) as? String {
+            let cards = owner(step["of"] as? Int ?? 0)?.battlefield.filter { $0.name == name } ?? []
+            if let c = cards.dropFirst(step["n"] as? Int ?? 0).first {
+                if step["remove"] != nil { engine.removeFromCombat(c) } else { engine.click(card: c) }
+            } else {
+                NSLog("Demonstrate script: no card named %@", name)
+            }
+        } else if let i = step["player"] as? Int, let p = owner(i) {
+            engine.click(player: p.id)
+        } else if let kind = step["ask"] as? String {
+            engine.asks.removeAll { $0.id < 0 }
+            if let a = Self.sampleAsk(kind, s) { engine.asks.append(a) }
+        } else if step["dismiss"] != nil {
+            engine.asks.removeAll { $0.id < 0 }
+        } else if let secs = step["sleep"] as? Double {
+            delay = secs
+        } else if let path = step["snapshot"] as? String {
+            Self.snapshot(to: path)
+        } else if step["quit"] != nil {
+            NSApp.terminate(nil)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.step(steps.dropFirst(), engine) }
+    }
+
+    /// A made-up question of each kind, built from cards on the table, so the dialogs can be looked at.
+    private static func sampleAsk(_ kind: String, _ s: GameState?) -> Ask? {
+        let mine = s?.mePlayer?.battlefield ?? []
+        let theirs = s?.opponents.flatMap(\.battlefield) ?? []
+        func items(_ cards: [Card]) -> [AskItem] { cards.map { AskItem(label: $0.name, card: $0) } }
+        switch kind {
+        case "confirm":
+            return Ask(id: -1, kind: "confirm", title: mine.first?.name ?? "Trigger",
+                       message: "Use this ability? You may put a +1/+1 counter on target creature you control.",
+                       options: ["Yes", "No"], default: 0, card: mine.first)
+        case "choose":
+            return Ask(id: -2, kind: "choose", title: "Choose up to two creatures to sacrifice", min: 0, max: 2,
+                       items: items(mine + theirs), preselected: [0])
+        case "single":
+            return Ask(id: -6, kind: "choose", title: "Choose ability to play", min: 0, max: 1,
+                       items: [AskItem(label: "{T}: Add {G}.", enabled: true),
+                               AskItem(label: "{2}{G}, {T}: Target creature gets +2/+2 until end of turn.", enabled: true),
+                               AskItem(label: "{5}{G}{G}: Draw three cards. Activate only as a sorcery.", enabled: false)],
+                       preselected: [], card: mine.first)
+        case "order":
+            return Ask(id: -3, kind: "order", title: "Put these cards on the top of your library in any order",
+                       items: items(Array((mine + theirs).prefix(4))), remainingMin: 0, remainingMax: 0, top: "Top of library")
+        case "distribute":
+            var its = items(Array(theirs.prefix(2)))
+            for i in its.indices { its[i].lethal = max(1, its[i].card?.toughness ?? 1) }
+            its.append(AskItem(label: s?.opponents.first?.name ?? "Opponent", lethal: s?.opponents.first?.life ?? 40, defender: true))
+            let total = (mine.first?.power ?? 6)
+            return Ask(id: -4, kind: "distribute", title: "Assign \(total) combat damage from \(mine.first?.name ?? "attacker")",
+                       items: its, card: mine.first, total: total, atLeastOne: false, maySkip: false, rule: "defenderLast")
+        case "input":
+            return Ask(id: -5, kind: "input", title: "Choose a number", message: "How much life do you want to pay?", initial: "2", numeric: true)
+        default:
+            return nil
+        }
+    }
+}

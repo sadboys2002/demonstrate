@@ -1,0 +1,15 @@
+.DS_Store
+# project-local JDK, Maven and its repository (see README)
+/tools/
+# Forge source checkout and build output (see README for the commit)
+/vendor/
+# build output
+/app/.build/
+/bridge/build/
+/build/
+# engine runtime data, written per machine
+/engine/user/
+/engine/cache/
+/engine/bridge.log
+/engine/forge.profile.properties
+__pycache__/
