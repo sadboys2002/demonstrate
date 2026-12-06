@@ -21,8 +21,22 @@ final class Engine: ObservableObject {
     @Published var inspected: Card?
     @Published var flash = false
     @Published var notice: String?
+    /// Information that needs no answer (another player's vote, say): shown briefly, never blocks play.
+    @Published var toast: String?
+    private var toastSerial = 0
+
+    func showToast(_ text: String) {
+        toastSerial += 1
+        let serial = toastSerial
+        toast = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            if self.toastSerial == serial { self.toast = nil }
+        }
+    }
     /// True once you chose to keep watching a game you are out of.
     @Published var watching = false
+    /// Set when the engine reported an uncaught error during a game; the game is probably stuck.
+    @Published var crash: String?
     /// Steps where the engine stops for me even with an empty stack, on my turn and on opponents' turns.
     @Published var myStops: Set<String> = Engine.loadStops("stops.mine", fallback: ["MAIN1", "MAIN2"]) { didSet { saveStops() } }
     @Published var theirStops: Set<String> = Engine.loadStops("stops.theirs", fallback: []) { didSet { saveStops() } }
@@ -169,9 +183,16 @@ final class Engine: ObservableObject {
                         self.flash = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.flash = false }
                     } else if let text = m.message, !text.isEmpty {
-                        self.notice = Card.plain(text)
+                        if m.kind == "info" {
+                            self.showToast(Card.plain(text))
+                        } else {
+                            self.notice = Card.plain(text)
+                        }
                     }
                 }
+            case "crash":
+                let m = try decoder.decode(NoticeMessage.self, from: line)
+                DispatchQueue.main.async { self.crash = m.message ?? "Unknown error" }
             case "error":
                 let m = try decoder.decode(NoticeMessage.self, from: line)
                 DispatchQueue.main.async {
@@ -203,6 +224,7 @@ final class Engine: ObservableObject {
         gameOver = false
         notice = nil
         watching = false
+        crash = nil
         status = .starting
         send(["t": "start", "human": human, "ai": ai])
     }
@@ -230,6 +252,7 @@ final class Engine: ObservableObject {
         state = nil
         asks = []
         gameOver = false
+        crash = nil
         status = .lobby
     }
 }

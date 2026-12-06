@@ -46,7 +46,7 @@ class Bridge:
         t = m["t"]
         if t == "state":
             self.state = m
-            self.log = (getattr(self, "log", []) + [e["type"] + ": " + e["text"][:160].replace("\n", " ") for e in m["log"]])[-40:]
+            self.log = (getattr(self, "log", []) + [e["type"] + ": " + e["text"][:160].replace("\n", " ") for e in m["log"]])[-600:]
         elif t == "ask":
             self.asks.append(m)
             v = self.ask_handler(m) if self.ask_handler else NotImplemented
@@ -55,6 +55,8 @@ class Bridge:
             self.send({"t": "answer", "id": m["id"], "value": v})
         elif t in ("error", "notice") and m.get("kind") != "flash":
             print("  ", t, m)
+        elif t == "crash":
+            print("   ENGINE CRASH:", m["message"].replace("\n", " | ")[:200]); check.failed += 1
         elif t == "gameOver":
             print("   GAME OVER:", m)
             for l in self.log[-14:]: print("      ", l)

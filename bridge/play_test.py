@@ -468,6 +468,166 @@ def t_graveyard_sacrifice(b):
     check(len(dogs) == 1 and any(c["name"].startswith("Isamaru") for c in b.me()["graveyard"]), f"legend rule left one Isamaru ({len(dogs)})")
 
 
+def defend(b, p0bf, p1bf, life=4):
+    """Opponent 1's turn with a board that makes the AI attack me; returns at my declare-blockers prompt."""
+    lines = ["turn=9", "activeplayer=p1", "activephase=MAIN1", "removesummoningsickness=true",
+             f"p0life={life}", "p1life=40", "p2life=40", "p3life=40", f"p0battlefield={p0bf}", "p0hand=",
+             f"p1battlefield={p1bf}", "p1hand=", "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
+    b.send({"t": "setup", "lines": lines})
+    first = p0bf.split(";")[0]
+    # let the setup finish before pressing anything: it is applied on another engine thread
+    b.wait(lambda s: next(p for p in s["players"] if p["id"] == s["me"])["life"] == life and any(c["name"] == first for c in next(p for p in s["players"] if p["id"] == s["me"])["battlefield"]), "defence board", 20)
+    b.settle(1.0)
+    return b.wait(lambda s: s["phase"] == "COMBAT_DECLARE_BLOCKERS" and s["combat"] and "block" in s["prompt"]["message"].lower()
+                  and any(c["name"] == first for c in next(p for p in s["players"] if p["id"] == s["me"])["battlefield"]),
+                  "declare-blockers prompt", 40, idle_ok=True)
+
+
+def block(b, attacker_name, blocker, n=0):
+    att = [c for c in b.opp(0)["battlefield"] if c["name"] == attacker_name and c["attacking"]][n]
+    b.send({"t": "card", "id": att["id"]}); b.settle(0.4)
+    b.send({"t": "card", "id": blocker["id"]}); b.settle(0.4)
+    return att
+
+
+def after_combat(b):
+    return b.wait(lambda s: s["gameOver"] or s["phase"] in ("MAIN2", "END_OF_TURN", "CLEANUP") or not s["combat"], "combat to finish", 30, idle_ok=True) and b.settle(0.5)
+
+
+def t_first_strike_deathtouch(b):
+    print("== blocking with first strike and with deathtouch")
+    s = defend(b, "White Knight;Typhoid Rats;Wall of Stone;Wall of Stone", "Grizzly Bears;Craw Wurm;Hill Giant;Hill Giant;Hill Giant", life=4)
+    names = [c["name"] for c in b.opp(0)["battlefield"] if c["attacking"]]
+    print("   attackers:", names)
+    if "Grizzly Bears" not in names or "Craw Wurm" not in names:
+        check(False, "the AI attacked with both the Bears and the Wurm (needed for this scenario)"); b.send({"t": "ok"}); after_combat(b); return
+    block(b, "Grizzly Bears", mine(b, "White Knight")); block(b, "Craw Wurm", mine(b, "Typhoid Rats"))
+    block(b, "Hill Giant", mine(b, "Wall of Stone", 0), 0); block(b, "Hill Giant", mine(b, "Wall of Stone", 1), 1)
+    phases = set()
+    b.send({"t": "ok"})
+    end = time.time() + 30
+    while time.time() < end:
+        s = b.settle(0.2); phases.add(s["phase"])
+        if s["phase"] in ("MAIN2", "END_OF_TURN", "CLEANUP") or s["activePlayer"] != b.opp(0)["id"]: break
+        if s["prompt"]["okEnabled"] and b.q.empty(): b.send({"t": "ok"})
+    b.settle(0.5)
+    check(any(c["name"] == "White Knight" for c in b.me()["battlefield"]) and any(c["name"] == "Grizzly Bears" for c in b.opp(0)["graveyard"]),
+          "White Knight killed the Bears first and survived")
+    check(any(c["name"] == "Craw Wurm" for c in b.opp(0)["graveyard"]) and any(c["name"] == "Typhoid Rats" for c in b.me()["graveyard"]),
+          "Typhoid Rats traded with the Craw Wurm through deathtouch")
+    b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my next main phase", 120, idle_ok=True)
+
+
+def t_split_block_damage(b):
+    print("== one blocker, two attackers: I split its damage")
+    s = defend(b, "Palace Guard;Bonesplitter|AttachedTo:1", "Memnite;Memnite;Craw Wurm;Craw Wurm;Craw Wurm", life=3) if False else \
+        defend(b, "Avatar of Hope;Wall of Stone;Wall of Stone", "Grizzly Bears;Grizzly Bears;Hill Giant;Hill Giant;Hill Giant", life=4)
+    guard = mine(b, "Avatar of Hope")
+    bears = [c for c in b.opp(0)["battlefield"] if c["name"] == "Grizzly Bears" and c["attacking"]]
+    print("   attackers:", [c["name"] for c in b.opp(0)["battlefield"] if c["attacking"]])
+    if len(bears) < 2:
+        check(False, "the AI attacked with both Bears (needed for this scenario)"); b.send({"t": "ok"}); after_combat(b); return
+    for a in bears:
+        b.send({"t": "card", "id": a["id"]}); b.settle(0.4); b.send({"t": "card", "id": guard["id"]}); b.settle(0.4)
+    both = [c for c in b.state["combat"] if guard["id"] in c["blockers"]]
+    check(len(both) == 2, "Avatar of Hope blocks both Bears")
+    def pick(m):
+        if m["kind"] != "distribute": return NotImplemented
+        return [2, 2] if len(m["items"]) == 2 else NotImplemented
+    block(b, "Hill Giant", mine(b, "Wall of Stone", 0), 0); block(b, "Hill Giant", mine(b, "Wall of Stone", 1), 1)
+    seen = record(b, pick)
+    b.send({"t": "ok"}); after_combat(b); b.ask_handler = None
+    d = next((a for a in seen if a["kind"] == "distribute"), None)
+    if d: print("   damage ask:", d["title"], [(i["label"], i.get("lethal")) for i in d["items"]], "rule:", d.get("rule"), "total", d["total"])
+    check(d is not None and d["total"] == 4 and len(d["items"]) == 2, "I was asked to split the blocker's 4 damage between the two attackers")
+    check(sum(1 for c in b.opp(0)["graveyard"] if c["name"] == "Grizzly Bears") == 2, "both Bears died to my 2/2 split")
+    check(not b.me()["lost"] and b.me()["life"] == 1, f"I survived at 1 ({b.me()['life']})")
+    b.wait(lambda s: s["gameOver"] or (s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"]), "my next main phase", 120, idle_ok=True)
+
+
+def t_deathtouch_trample(b):
+    print("== attacking with deathtouch and trample")
+    board(b, "Bow of Nylea;Colossal Dreadmaw;Forest", "", "Craw Wurm", extra=["p1life=6"])
+    b.send({"t": "setup", "lines": []}) if False else None
+    maw = mine(b, "Colossal Dreadmaw")
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["phase"] == "COMBAT_DECLARE_ATTACKERS" and "attack" in s["prompt"]["message"].lower(), "declare attackers", 20)
+    click(b, maw)
+    def pick(m):
+        if m["kind"] != "distribute": return NotImplemented
+        out, left = [], m["total"]
+        for it in m["items"]:
+            n = left if it.get("defender") else min(left, it.get("lethal", 0))
+            out.append(n); left -= n
+        return out
+    seen = record(b, pick)
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["phase"] in ("MAIN2", "END_OF_TURN") and s["prompt"]["okEnabled"], "combat to finish", 30, idle_ok=True)
+    b.ask_handler = None
+    d = next((a for a in seen if a["kind"] == "distribute"), None)
+    print("   p1 life before 6, now", b.opp(0)["life"], "lost" if b.opp(0)["lost"] else "")
+    if not d:
+        print("   (the AI did not block, so there was no split to make)"); check(b.opp(0)["life"] == 0, "unblocked Dreadmaw was lethal"); return
+    print("   damage ask:", [(i["label"], i.get("lethal"), i.get("defender")) for i in d["items"]], "rule:", d.get("rule"))
+    check(d["items"][0].get("lethal") == 1, "with deathtouch, 1 damage counts as lethal to the blocker")
+    check(b.opp(0)["life"] == 1, f"1 to the Wurm, 5 trampled over ({b.opp(0)['life']})")
+    check(any(c["name"] == "Craw Wurm" for c in b.opp(0)["graveyard"]), "the Wurm died to 1 deathtouch damage")
+
+
+def t_monarch_vote(b):
+    print("== monarch and voting")
+    board(b, "Swamp;Swamp;Swamp;Plains;Plains;Plains", "Thorn of the Black Rose;Council's Judgment", "Craw Wurm;Sol Ring",
+          extra=["p2battlefield=Hill Giant"])
+    click(b, hand(b, "Thorn of the Black Rose")); pay(b, auto=True); pass_until_empty(b)
+    # the enters trigger goes on the stack after the creature resolves
+    end = time.time() + 8
+    while time.time() < end and not any("monarch" in c["name"].lower() for c in b.me()["command"]):
+        s = b.settle(0.4)
+        if s["stack"] and s["prompt"]["okEnabled"]: b.send({"t": "ok"})
+    print("   my command zone:", [c["name"] for c in b.me()["command"]], "| battlefield:", [c["name"] for c in b.me()["battlefield"] if not c.get("land")], "| log:", [l[:110] for l in b.log][-7:])
+    check(any("monarch" in c["name"].lower() for c in b.me()["command"]), "becoming the monarch shows as a marker in my command zone")
+    def pick(m):
+        if m["kind"] == "choose":
+            idx = [i for i, it in enumerate(m["items"]) if "Sol Ring" in it["label"]]
+            if idx: return idx[:1]
+        return NotImplemented
+    seen = record(b, pick)
+    click(b, hand(b, "Council's Judgment")); pay(b, auto=True)
+    end = time.time() + 15
+    while time.time() < end and (b.state["stack"] or not b.state["prompt"]["okEnabled"]):
+        s = b.settle(0.4); p = s["prompt"]
+        todo = [c for c in p["selectableCards"] if c not in p["chosen"]]
+        ring = [c["id"] for c in b.opp(0)["battlefield"] if c["name"] == "Sol Ring"]
+        if todo and not s["prompt"]["okEnabled"]: b.send({"t": "card", "id": ring[0] if ring and ring[0] in todo else todo[0]})
+        elif p["okEnabled"]: b.send({"t": "ok"})
+    b.ask_handler = None
+    show_asks(seen); print("   prompt:", msg(b)[:80], "| exiled:", [c["name"] for p in b.state["players"] for c in p["exile"]], "| log:", [l for l in b.log if "vote" in l.lower()][-4:])
+    exiled = [c["name"] for p in b.state["players"] for c in p["exile"]]
+    check(len(exiled) >= 1, f"the vote resolved and exiled something ({exiled})")
+    check(any("vote" in l.lower() for l in b.log), "the log records the votes")
+    n = b.me()["handCount"]
+    b.send({"t": "endTurn"})
+    s = b.wait(lambda s: s["activePlayer"] != s["me"], "my turn to end", 30, idle_ok=False)
+    check(b.me()["handCount"] == n + 1, f"the monarch drew a card at end of turn ({n} -> {b.me()['handCount']})")
+    b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my next main phase", 120, idle_ok=True)
+
+
+def t_goad(b):
+    print("== goad")
+    board(b, "Mountain;Mountain;Mountain;Mountain;Wall of Stone", "Disrupt Decorum", "Craw Wurm;Hill Giant")
+    click(b, hand(b, "Disrupt Decorum")); pay(b, auto=True); pass_until_empty(b)
+    wurm = theirs(b, 0, "Craw Wurm")
+    print("   Wurm text after goad:", wurm["text"].replace("\r\n", " | ")[-110:])
+    b.send({"t": "endTurn"})
+    o1 = b.opp(0)["id"]
+    s = b.wait(lambda s: (s["activePlayer"] == o1 and s["combat"]) or (s["activePlayer"] not in (o1, s["me"])), "opponent 1's attack", 40, idle_ok=True)
+    targets = {c["attacker"]: c.get("defenderPlayer") for c in s["combat"]}
+    print("   opponent 1's attacks:", targets)
+    check(len(targets) == 2, "both goaded creatures attacked")
+    check(targets and all(t is not None and t != s["me"] for t in targets.values()), "and neither attacked me")
+    b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my next main phase", 120, idle_ok=True)
+
+
 def t_killed(b):
     print("== being killed by combat damage")
     lines = ["turn=9", "activeplayer=p1", "activephase=MAIN1", "removesummoningsickness=true",
@@ -524,7 +684,8 @@ def t_mulligan(b):
 
 TESTS = {f.__name__[2:]: f for f in [t_target_creature, t_target_player_cancel, t_x_spell, t_counter_own_spell, t_commander,
                                      t_abilities, t_undo_mana, t_scry_modal, t_end_turn_discard, t_planeswalker, t_vehicle, t_respond, t_tutor_aura_tokens,
-                                     t_graveyard_sacrifice, t_restart, t_killed, t_mulligan]}
+                                     t_graveyard_sacrifice, t_first_strike_deathtouch, t_split_block_damage, t_deathtouch_trample,
+                                     t_monarch_vote, t_goad, t_restart, t_killed, t_mulligan]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)

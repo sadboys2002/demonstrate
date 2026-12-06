@@ -55,6 +55,9 @@ final class HeadlessGui {
         }
     }
 
+    /** Told about uncaught engine exceptions, which otherwise leave the game silently stuck. */
+    static volatile java.util.function.Consumer<String> onCrash;
+
     static IGuiBase create(String assetsDir, Supplier<IGuiGame> guiFactory) {
         final String assets = assetsDir.endsWith("/") ? assetsDir : assetsDir + "/";
         InvocationHandler handler = (Object proxy, Method method, Object[] args) -> {
@@ -93,6 +96,10 @@ final class HeadlessGui {
                     return 1f;
                 case "showBugReportDialog":
                     System.err.println("[forge bug report] " + args[0] + "\n" + args[1]);
+                    // third argument: Forge considers this fatal (an uncaught exception, usually on the game thread)
+                    if (Boolean.TRUE.equals(args[2]) && onCrash != null) {
+                        onCrash.accept(String.valueOf(args[1]));
+                    }
                     return null;
                 case "hashCode":
                     return System.identityHashCode(proxy);

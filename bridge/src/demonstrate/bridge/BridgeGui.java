@@ -228,7 +228,7 @@ final class BridgeGui extends AbstractGuiGame {
             case "card" -> {
                 CardView c = gv.getTracker().getObj(TrackableTypes.CardViewType, cmd.get("id").getAsInt());
                 boolean secondary = cmd.has("button") && cmd.get("button").getAsInt() == 3;
-                if (c == null || !gc.selectCard(c, null, secondary ? SECONDARY_CLICK : null)) {
+                if (c == null || !gc.selectCard(c, null, secondary ? SECONDARY_CLICK : PRIMARY_CLICK)) {
                     flashIncorrectAction();
                 }
             }
@@ -259,12 +259,18 @@ final class BridgeGui extends AbstractGuiGame {
         touch();
     }
 
+    private static ITriggerEvent click(int button) {
+        return new ITriggerEvent() {
+            @Override public int getButton() { return button; }
+            @Override public int getX() { return 0; }
+            @Override public int getY() { return 0; }
+        };
+    }
+
+    /** A click by the person; without an event Forge means "the rules are putting this ability on the stack". */
+    private static final ITriggerEvent PRIMARY_CLICK = click(1);
     /** What Forge's inputs read as a right click: "take this creature out of combat". */
-    private static final ITriggerEvent SECONDARY_CLICK = new ITriggerEvent() {
-        @Override public int getButton() { return 3; }
-        @Override public int getX() { return 0; }
-        @Override public int getY() { return 0; }
-    };
+    private static final ITriggerEvent SECONDARY_CLICK = click(3);
 
     @Override
     public boolean canPickStackTargets() {
@@ -478,6 +484,10 @@ final class BridgeGui extends AbstractGuiGame {
         if (abilities == null || abilities.isEmpty()) {
             return null;
         }
+        if (triggerEvent == null && abilities.size() == 1) {
+            // not a click: the rules are playing this (a triggered ability, say), which is never "playable" by hand
+            return abilities.get(0);
+        }
         if (abilities.size() == 1 && !abilities.get(0).promptIfOnlyPossibleAbility()) {
             return abilities.get(0).canPlay() ? abilities.get(0) : null;
         }
@@ -496,7 +506,7 @@ final class BridgeGui extends AbstractGuiGame {
             return null;
         }
         SpellAbilityView sa = abilities.get(picked.get(0));
-        return sa.canPlay() ? sa : null;
+        return triggerEvent == null || sa.canPlay() ? sa : null;
     }
 
     private List<Integer> distribute(String title, int total, JsonArray targets, boolean atLeastOne, boolean maySkip, JsonObject extra) {

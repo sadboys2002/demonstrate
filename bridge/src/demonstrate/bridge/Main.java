@@ -70,6 +70,14 @@ public final class Main {
         });
 
         GuiBase.setInterface(HeadlessGui.create(assets, () -> new BridgeGui(wire)));
+        HeadlessGui.onCrash = report -> {
+            JsonObject o = new JsonObject();
+            o.addProperty("t", "crash");
+            // the first lines name the exception and where it happened; the rest is in the log
+            String[] lines = report.split("\n");
+            o.addProperty("message", String.join("\n", Arrays.copyOf(lines, Math.min(lines.length, 4))).trim());
+            wire.send(o);
+        };
         FModel.initialize(null, prefs -> {
             prefs.setPref(FPref.UI_ENABLE_SOUNDS, false);
             prefs.setPref(FPref.UI_ENABLE_MUSIC, false);

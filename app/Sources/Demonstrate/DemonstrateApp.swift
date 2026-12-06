@@ -48,10 +48,28 @@ struct RootView: View {
                     GameView(state: state)
                 }
             }
+            if let toast = engine.toast, engine.status == .playing {
+                VStack {
+                    Text(toast)
+                        .font(.callout)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.secondary.opacity(0.3)))
+                        .shadow(radius: 6)
+                        .padding(.top, 10)
+                        .onTapGesture { engine.toast = nil }
+                    Spacer()
+                }
+                .transition(.opacity)
+            }
             if let ask = engine.asks.first, engine.status == .playing || engine.status == .starting {
                 AskOverlay(ask: ask)
             }
-            if engine.gameOver {
+            if let crash = engine.crash, engine.status == .playing {
+                EngineErrorOverlay(detail: crash)
+            } else if engine.gameOver {
                 GameOverOverlay()
             } else if engine.status == .playing, engine.state?.mePlayer?.lost == true, !engine.watching {
                 EliminatedOverlay()
@@ -115,6 +133,33 @@ struct EliminatedOverlay: View {
                 .controlSize(.large)
             }
             .padding(30)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+        }
+    }
+}
+
+/// Shown when Forge itself hit an error mid-game.
+struct EngineErrorOverlay: View {
+    @EnvironmentObject var engine: Engine
+    let detail: String
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("The game engine hit an error").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.ink)
+                Text("This game may be stuck. You can try to carry on, or go back to the lobby and start another. Details are in engine/bridge.log.")
+                    .font(.system(size: 13)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.dim).lineLimit(4).textSelection(.enabled)
+                HStack {
+                    Spacer()
+                    Button("Carry on") { engine.crash = nil }
+                    Button("Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                }
+                .controlSize(.large)
+            }
+            .padding(24)
+            .frame(width: 520)
             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
         }
     }
