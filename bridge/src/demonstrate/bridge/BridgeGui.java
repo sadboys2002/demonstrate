@@ -117,11 +117,94 @@ final class BridgeGui extends AbstractGuiGame {
         }
     }
 
+    /**
+     * Forge can still hand a prompt to a player who has just left the game: a concede (or a loss) lands while
+     * the game thread is between two inputs, and the next "pass priority?" is then put to someone who can no
+     * longer answer, which stops the game for the three AIs as well. Any input waiting on an eliminated player
+     * is let go; doing it whenever a snapshot is built catches the ones that arrive late.
+     */
+    private void releaseInputsOfEliminatedPlayer() {
+        GameView gv = getGameView();
+        if (gv != null && !gv.isGameOver() && getGameController() instanceof forge.player.PlayerControllerHuman pch) {
+            pch.getInputQueue().onGameOver(true);
+        }
+    }
+
+    /**
+     * Conceding changes who is in the game, and Forge's turn loop reads that with no locking. Doing it from
+     * this thread while the game thread is mid-step can leave the player marked as lost but still in the turn
+     * order, after which priority goes round the three AIs for ever. So the concession is carried out by the
+     * game thread itself, the next time it is about to give anyone priority; whatever it is waiting to hear
+     * from this player is let go first, so that it gets there.
+     */
+    private void concedeOnGameThread(GameView gv, IGameController gc) {
+        forge.game.Game game = gv.getGame();
+        PlayerView local = me;
+        forge.game.player.Player human = game == null || local == null ? null : game.getPlayer(local);
+        if (human == null || !human.isInGame() || game.isGameOver()) {
+            return;
+        }
+        ConcedeAtNextPriority pending = new ConcedeAtNextPriority(game, human);
+        game.subscribeToEvents(pending);
+        pendingConcede = pending;
+        releaseInputsForPendingConcede();
+        touch();
+    }
+
+    private volatile ConcedeAtNextPriority pendingConcede;
+
+    /**
+     * Until the game thread has carried the concession out, let go of anything it asks this player. Called for
+     * every snapshot, because the question may only arrive after the concede was requested (Forge leaves a gap
+     * of up to a quarter second between two prompts).
+     */
+    private void releaseInputsForPendingConcede() {
+        ConcedeAtNextPriority pending = pendingConcede;
+        if (pending == null) {
+            return;
+        }
+        if (pending.done || pending.game.isGameOver()) {
+            pendingConcede = null;
+            return;
+        }
+        if (getGameController() instanceof forge.player.PlayerControllerHuman pch) {
+            pch.getInputQueue().onGameOver(true);
+        }
+        touch(); // look again shortly
+    }
+
+    /** One-shot listener; Forge posts its events on the game thread. */
+    public static final class ConcedeAtNextPriority {
+        private final forge.game.Game game;
+        private final forge.game.player.Player player;
+        private volatile boolean done;
+
+        ConcedeAtNextPriority(forge.game.Game game, forge.game.player.Player player) {
+            this.game = game;
+            this.player = player;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPriority(forge.game.event.GameEventPlayerPriority ev) {
+            if (done || game.isGameOver()) {
+                return;
+            }
+            done = true;
+            if (player.isInGame()) {
+                player.concede();
+                game.getAction().checkGameOverCondition();
+                forge.gamemodes.match.DrawOfferCoordinator.releaseInputQueues(game);
+            }
+        }
+    }
+
     private JsonObject prompt() {
+        releaseInputsForPendingConcede();
         JsonObject p = new JsonObject();
         PlayerView local = me;
         if (local != null && local.getHasLost()) {
             // an eliminated player gets no further input, so the last prompt would otherwise stay up for good
+            releaseInputsOfEliminatedPlayer();
             p.addProperty("message", "You are out of the game.");
             p.addProperty("okLabel", "OK");
             p.addProperty("cancelLabel", "Cancel");
@@ -254,12 +337,7 @@ final class BridgeGui extends AbstractGuiGame {
                 }
             }
             case "concede" -> {
-                gc.concede();
-                // Forge leaves whatever the conceding player was being asked (pass priority, pay, declare
-                // attackers) waiting; with three AIs still playing nobody would ever answer it. Let it go.
-                if (!gv.isGameOver() && gc instanceof forge.player.PlayerControllerHuman pch) {
-                    pch.getInputQueue().onGameOver(true);
-                }
+                concedeOnGameThread(gv, gc);
             }
             case "quitMatch" -> gc.nextGameDecision(NextGameDecision.QUIT);
             default -> System.err.println("[bridge] unknown action: " + type);

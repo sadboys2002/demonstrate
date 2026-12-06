@@ -630,21 +630,21 @@ def t_goad(b):
     wurm = theirs(b, 0, "Craw Wurm")
     print("   Wurm text after goad:", wurm["text"].replace("\r\n", " | ")[-110:])
     b.send({"t": "endTurn"})
-    o1 = b.opp(0)["id"]
-    s = b.wait(lambda s: (s["activePlayer"] == o1 and s["combat"]) or (s["activePlayer"] not in (o1, s["me"])), "opponent 1's attack", 40, idle_ok=True)
-    # the combat snapshot can go by between two state messages; the log always has the declaration
-    def found():
-        return [l for l in b.log[-40:] if "to attack" in l and ("Craw Wurm" in l or "Hill Giant" in l)]
-    end = time.time() + 15
-    while not found() and time.time() < end: b.pump(0.3)
-    attacks = found()
-    text = " ".join(attacks)
-    print("   opponent 1's attacks:", [a[:160] for a in attacks])
-    print("   players:", [(p["name"], p["life"], p["lost"]) for p in b.state["players"]], "| turn", b.state["turn"])
-    if not attacks or "attack You" in text:  # seen once in many runs and not reproduced: keep the evidence
-        print("\n".join("      " + l[:200] for l in b.log[-60:]))
-    check("Craw Wurm" in text and "Hill Giant" in text, "both goaded creatures attacked")
-    check(bool(attacks) and "attack You" not in text, "and neither attacked me")
+    # Read opponent 1's first attack after the goad from the log. (A combat snapshot can go by between two
+    # state messages, and a later attack does not count: the goad ends at my next turn, after which those
+    # creatures may attack me again.)
+    def first_attack():
+        cast = max((i for i, l in enumerate(b.log) if "goads Craw Wurm" in l), default=None)
+        if cast is None: return None
+        return next((l for l in b.log[cast:] if l.startswith("COMBAT") and "to attack" in l), None)
+    end = time.time() + 60
+    while first_attack() is None and time.time() < end:
+        b.pump(0.3); s = b.state
+        if s and s["prompt"]["okEnabled"] and b.q.empty(): b.send({"t": "ok"}); b.settle(0.3)
+    attack = first_attack() or ""
+    print("   opponent 1's first attack after the goad:", attack[:170])
+    check("Craw Wurm" in attack and "Hill Giant" in attack, "both goaded creatures attacked")
+    check(bool(attack) and "attack You" not in attack, "and neither attacked me")
     b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my next main phase", 120, idle_ok=True)
 
 
