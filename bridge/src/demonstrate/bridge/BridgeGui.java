@@ -118,6 +118,19 @@ final class BridgeGui extends AbstractGuiGame {
 
     private JsonObject prompt() {
         JsonObject p = new JsonObject();
+        PlayerView local = me;
+        if (local != null && local.getHasLost()) {
+            // an eliminated player gets no further input, so the last prompt would otherwise stay up for good
+            p.addProperty("message", "You are out of the game.");
+            p.addProperty("okLabel", "OK");
+            p.addProperty("cancelLabel", "Cancel");
+            p.addProperty("okEnabled", false);
+            p.addProperty("cancelEnabled", false);
+            for (String key : List.of("selectableCards", "actionableCards", "selectablePlayers", "selectableStack", "chosen", "chosenPlayers")) {
+                p.add(key, new JsonArray());
+            }
+            return p;
+        }
         p.addProperty("message", promptMessage);
         p.addProperty("okLabel", okLabel);
         p.addProperty("cancelLabel", cancelLabel);
@@ -160,6 +173,13 @@ final class BridgeGui extends AbstractGuiGame {
             }
             p.addProperty("min", sel.min());
             p.addProperty("max", sel.max());
+        }
+        // The London-mulligan prompt accepts clicks on the hand without announcing them as selectable.
+        GameView gv = getGameView();
+        if (local != null && gv != null && gv.isMulligan() && !okEnabled && local.getHand() != null) {
+            for (CardView c : local.getHand()) {
+                selectable.add(c.getId());
+            }
         }
         p.add("selectableCards", selectable);
         p.add("actionableCards", actionable);

@@ -78,7 +78,9 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
 - `python3 -I -u bridge/combat_test.py` plays a human attack and a human block through the bridge on fixed boards.
 - `python3 -I -u bridge/play_test.py` covers the rest of the human actions the same way: targeted spells, cancel,
   X costs, countering a spell on the stack, commander casting and tax, activated abilities, equip, undo, scry,
-  modal spells, discard to hand size, pass-until-end-of-turn, conceding and starting a second game.
+  modal spells, discard to hand size, pass-until-end-of-turn, planeswalkers (abilities, being attacked), vehicles,
+  responding on an opponent's turn, library search, auras, tokens, flashback, sacrifice costs, the legend rule,
+  conceding, a second game, dying to combat damage, and mulligans. Pass scenario names to run only some.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

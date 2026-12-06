@@ -74,6 +74,9 @@ class Bridge:
                 last_ok = time.time(); self.send({"t": "ok"})
             elif idle_ok and s and not pred(s) and s["me"] in s["prompt"]["selectablePlayers"] and time.time() - last_ok > 0.6 and self.q.empty():
                 last_ok = time.time(); self.send({"t": "player", "id": s["me"]})  # "who goes first?"
+            elif idle_ok and s and not pred(s) and not s["prompt"]["okEnabled"] and (s["prompt"].get("min") or 0) >= 1 and time.time() - last_ok > 0.6 and self.q.empty():
+                todo = [c for c in s["prompt"]["selectableCards"] if c not in s["prompt"]["chosen"]]
+                if todo: last_ok = time.time(); self.send({"t": "card", "id": todo[0]})  # a forced choice, e.g. discard
         s = self.state
         if s:
             print("   stuck at turn", s["turn"], s["phase"], "active", s["activePlayer"], "gameOver", s["gameOver"],

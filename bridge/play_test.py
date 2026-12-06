@@ -18,7 +18,7 @@ def board(b, p0bf="", p0hand="", p1bf="", extra=(), life=40):
              "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)] + list(extra)
     b.marker = getattr(b, "marker", 0) + 1
     b.send({"t": "setup", "lines": lines})
-    first = (p0hand or p0bf).split(";")[0].split("|")[0]
+    first = (p0hand or p0bf).split(";")[-1].split("|")[0]
     def ready(s):
         me = next(p for p in s["players"] if p["id"] == s["me"])
         names = [c["name"] for c in me["hand"] + me["battlefield"]]
@@ -291,14 +291,244 @@ def t_restart(b):
         m = b.pump(0.3)
         if m and m["t"] == "state" and ({p["name"] for p in m["players"]} & old): stale += 1
     check(stale == 0, f"no more updates arrive from the abandoned game ({stale})")
+    b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my first main phase of the new game", 120, idle_ok=True)
+
+
+def show_asks(seen):
+    print("   asks:", [(a["kind"], a.get("title"), (a.get("message") or "")[:60], a.get("options"), [i["label"][:34] for i in (a.get("items") or [])][:6]) for a in seen])
+
+
+def record(b, pick=None):
+    """Collect asks; pick(ask) may return an answer or NotImplemented for the default."""
+    seen = []
+    def on_ask(m):
+        seen.append(m)
+        return pick(m) if pick else NotImplemented
+    b.ask_handler = on_ask
+    return seen
+
+
+def t_planeswalker(b):
+    print("== planeswalker: loyalty abilities, and attacking an opponent's planeswalker")
+    board(b, "Chandra, Torch of Defiance|Counters:LOYALTY=4;Hill Giant;Mountain", "", "Jace Beleren|Counters:LOYALTY=3;Island")
+    ch = mine(b, "Chandra, Torch of Defiance"); jace = theirs(b, 0, "Jace Beleren")
+    print("   loyalty mine/theirs:", ch.get("loyalty"), jace.get("loyalty"), "| counters:", ch["counters"])
+    check(ch.get("loyalty") == "4", f"Chandra entered with 4 loyalty ({ch.get('loyalty')})")
+    def pick(m):
+        if m["kind"] == "choose":
+            idx = [i for i, it in enumerate(m["items"]) if "2 damage to each opponent" in it["label"]]
+            if idx: return idx[:1]
+        return NotImplemented
+    seen = record(b, pick)
+    click(b, ch, 0.8); pass_until_empty(b)
+    show_asks(seen)
+    check(any(a["kind"] == "choose" and len(a["items"]) >= 3 for a in seen), "clicking Chandra lists her loyalty abilities")
+    check(mine(b, "Chandra, Torch of Defiance").get("loyalty") == "5", f"+1 took her to 5 ({mine(b, 'Chandra, Torch of Defiance').get('loyalty')})")
+    check([p["life"] for p in b.state["players"] if p["id"] != b.state["me"]] == [38, 38, 38], "each opponent took 2")
+    seen.clear()
+    click(b, mine(b, "Chandra, Torch of Defiance"), 0.8)
+    show_asks(seen)
+    check(not seen or all(it.get("enabled") is False for a in seen for it in a.get("items", [])) or b.state["stack"] == [], "a second activation this turn is refused")
+    for a in list(seen): pass
+    b.ask_handler = None
+    if b.state["prompt"]["cancelEnabled"] and "priority" not in msg(b).lower(): b.send({"t": "cancel"}); b.settle(0.4)
+    b.send({"t": "ok"})
+    s = b.wait(lambda s: s["phase"] == "COMBAT_DECLARE_ATTACKERS" and "attack" in s["prompt"]["message"].lower(), "declare attackers", 20)
+    click(b, jace)
+    print("   prompt:", msg(b)[:90])
+    click(b, mine(b, "Hill Giant"))
+    entry = next((c for c in b.state["combat"] if c["attacker"] == mine(b, "Hill Giant")["id"]), {})
+    check(entry.get("defenderCard") == jace["id"], "Hill Giant is attacking Jace, not a player")
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["phase"] in ("MAIN2", "END_OF_TURN") and s["prompt"]["okEnabled"], "combat to finish", 30, idle_ok=True)
+    left = [c for c in b.opp(0)["battlefield"] if c["name"] == "Jace Beleren"]
+    check(not left, f"Jace (3 loyalty) died to 3 combat damage ({[c.get('loyalty') for c in left]})")
+    check(b.opp(0)["life"] == 38, "the planeswalker's controller took none of it")
+
+
+def t_vehicle(b):
+    print("== vehicle: crew, then attack with it")
+    board(b, "Smuggler's Copter;Grizzly Bears;Memnite", "")
+    copter = mine(b, "Smuggler's Copter")
+    check(copter.get("power") == 3 and not copter.get("creature"), f"Copter shows 3/3 but is not a creature yet ({copter.get('power')}, creature={copter.get('creature')})")
+    seen = record(b)
+    click(b, copter, 0.8)
+    p = b.state["prompt"]
+    print("   prompt:", msg(b)[:110], "| selectable:", len(p["selectableCards"]), "min/max", p.get("min"), p.get("max")); show_asks(seen)
+    crew = mine(b, "Memnite")
+    check(crew["id"] in p["selectableCards"], "crewing asks which creatures to tap")
+    click(b, crew)
+    if b.state["prompt"]["okEnabled"] and "priority" not in msg(b).lower(): b.send({"t": "ok"})
+    pass_until_empty(b); b.ask_handler = None
+    copter = mine(b, "Smuggler's Copter")
+    check(copter.get("creature") and mine(b, "Memnite")["tapped"], "Copter is a creature and Memnite is tapped")
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["phase"] == "COMBAT_DECLARE_ATTACKERS" and "attack" in s["prompt"]["message"].lower(), "declare attackers", 20)
+    check(copter["id"] in b.state["prompt"]["actionableCards"], "the crewed Copter is offered as an attacker")
+    click(b, copter)
+    seen = record(b)
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["phase"] in ("MAIN2", "END_OF_TURN") and s["prompt"]["okEnabled"], "combat to finish", 30, idle_ok=True)
+    show_asks(seen); b.ask_handler = None
+    check(b.opp(0)["life"] == 37, f"Copter hit for 3 ({b.opp(0)['life']})")
+    check(any(c["name"] == "Forest" for c in b.me()["graveyard"]), "its loot trigger drew a card and made me discard one")
+
+
+def t_respond(b):
+    print("== respond on an opponent's turn")
+    lines = ["turn=6", "activeplayer=p1", "activephase=UPKEEP", "removesummoningsickness=true",
+             "p0life=40", "p1life=40", "p2life=40", "p3life=40",
+             "p0battlefield=Island;Island;Island", "p0hand=Counterspell;Grizzly Bears",
+             "p1battlefield=Forest;Forest;Forest;Forest;Forest;Forest", "p1hand=Craw Wurm;Craw Wurm",
+             "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
+    b.send({"t": "setup", "lines": lines})
+    # the prompt must be the new one for this stack, not the previous prompt still on screen for a moment
+    s = b.wait(lambda s: s["stack"] and s["stack"][0]["controller"] != s["me"] and s["prompt"]["okEnabled"]
+               and "Stack: Empty" not in s["prompt"]["message"] and s["prompt"]["actionableCards"]
+               and any(c["name"] == "Counterspell" for c in next(p for p in s["players"] if p["id"] == s["me"])["hand"]),
+               "an opponent's spell on the stack with me holding priority", 40, idle_ok=True)
+    item = s["stack"][0]
+    print("   stack:", item["sourceName"], "| prompt:", msg(b)[:90], "| ok:", s["prompt"]["okLabel"], "| cancel:", s["prompt"]["cancelLabel"])
+    check(s["activePlayer"] != s["me"] and item["sourceName"] == "Craw Wurm", "I get priority while the opponent's Craw Wurm is on the stack")
+    acts = s["prompt"]["actionableCards"]
+    cs = hand(b, "Counterspell"); bears = hand(b, "Grizzly Bears")
+    check(cs["id"] in acts and bears["id"] not in acts, "the instant is playable now, the creature is not")
+    click(b, cs)
+    check(b.state["prompt"]["selectableStack"] == [item["id"]], "their spell is a legal target")
+    b.send({"t": "stack", "id": item["id"]}); b.settle(0.5); pay(b)
+    s = b.settle(0.5)
+    check(len(s["stack"]) == 2 and s["stack"][0]["sourceName"] == "Counterspell", "Counterspell sits on top of the stack")
+    b.wait(lambda s: not s["stack"], "the stack to resolve", 20, idle_ok=True)
+    check(any(c["name"] == "Craw Wurm" for c in b.opp(0)["graveyard"]) and all(c["name"] != "Craw Wurm" for c in b.opp(0)["battlefield"]), "Craw Wurm was countered")
+    b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my next main phase", 90, idle_ok=True)
+
+
+def t_tutor_aura_tokens(b):
+    print("== library search, an aura, tokens")
+    lines_extra = ["p0library=Forest;Shivan Dragon;Forest;Serra Angel;" + LIB]
+    board(b, "Swamp;Swamp;Plains;Plains;Plains;Plains", "Demonic Tutor;Pacifism;Raise the Alarm", "Craw Wurm")
+    b.send({"t": "setup", "lines": []}) if False else None
+    def pick(m):
+        if m["kind"] == "choose":
+            idx = [i for i, it in enumerate(m["items"]) if it["label"].startswith("Forest") or (it.get("card") or {}).get("name") == "Forest"]
+            if idx: return idx[:1]
+        return NotImplemented
+    seen = record(b, pick)
+    n = len(b.me()["hand"])
+    click(b, hand(b, "Demonic Tutor")); pay(b, auto=True); pass_until_empty(b)
+    show_asks(seen)
+    search = next((a for a in seen if a["kind"] == "choose" and len(a["items"]) > 5), None)
+    check(search is not None and all(it.get("card") for it in search["items"]), "the library search is a list of real cards")
+    check(any(c["name"] == "Forest" for c in b.me()["hand"]) and len(b.me()["hand"]) == n, "the chosen card is in my hand")
+    b.ask_handler = None
+    click(b, hand(b, "Pacifism"))
+    wurm = theirs(b, 0, "Craw Wurm")
+    check(wurm["id"] in b.state["prompt"]["selectableCards"], "Pacifism asks for a creature to enchant")
+    click(b, wurm); pay(b, auto=True); pass_until_empty(b)
+    aura = next((c for p in b.state["players"] for c in p["battlefield"] if c["name"] == "Pacifism"), None)
+    check(aura is not None and aura.get("attachedTo") == wurm["id"], "Pacifism is attached to the Craw Wurm")
+    click(b, hand(b, "Raise the Alarm")); pay(b, auto=True); pass_until_empty(b)
+    toks = [c for c in b.me()["battlefield"] if c["token"]]
+    check(len(toks) == 2 and all(c["power"] == 1 for c in toks), f"two 1/1 tokens ({[(c['name'], c['power']) for c in toks]})")
+
+
+def t_graveyard_sacrifice(b):
+    print("== flashback from the graveyard, sacrifice as a cost, legend rule")
+    board(b, "Island;Island;Island;Viscera Seer;Memnite;Isamaru, Hound of Konda;Plains", "Isamaru, Hound of Konda",
+          extra=["p0graveyard=Think Twice"])
+    tt = next(c for c in b.me()["graveyard"] if c["name"] == "Think Twice")
+    b.send({"t": "ok"}) if False else None
+    n = len(b.me()["hand"])
+    s = click(b, tt, 0.8)
+    print("   prompt:", msg(b)[:90])
+    pay(b); pass_until_empty(b)
+    check(len(b.me()["hand"]) == n + 1 and any(c["name"] == "Think Twice" for c in b.me()["exile"]), "flashback drew a card and exiled Think Twice")
+    seen = record(b)
+    click(b, mine(b, "Viscera Seer"), 0.8)
+    p = b.state["prompt"]
+    print("   prompt:", msg(b)[:100], "| selectable:", len(p["selectableCards"])); show_asks(seen)
+    mem = mine(b, "Memnite")
+    check(mem["id"] in p["selectableCards"], "Viscera Seer asks what to sacrifice")
+    click(b, mem)
+    if b.state["prompt"]["okEnabled"] and "priority" not in msg(b).lower() and not b.state["stack"]: b.send({"t": "ok"})
+    end = time.time() + 10
+    while time.time() < end and (b.state["stack"] or "top" in msg(b).lower()):
+        if b.state["prompt"]["okEnabled"]: b.send({"t": "ok"})
+        b.settle(0.5)
+    check(any(c["name"] == "Memnite" for c in b.me()["graveyard"]), "Memnite was sacrificed")
+    seen.clear()
+    click(b, hand(b, "Isamaru, Hound of Konda")); pay(b, auto=True); pass_until_empty(b)
+    show_asks(seen); print("   prompt:", msg(b)[:100])
+    b.ask_handler = None
+    p = b.state["prompt"]
+    check("legendary" in p["message"] and len(p["selectableCards"]) == 2, "the legend rule asks which one stays")
+    if p["selectableCards"]: b.send({"t": "card", "id": p["selectableCards"][0]})
+    b.settle(0.8)
+    dogs = [c for c in b.me()["battlefield"] if c["name"].startswith("Isamaru")]
+    check(len(dogs) == 1 and any(c["name"].startswith("Isamaru") for c in b.me()["graveyard"]), f"legend rule left one Isamaru ({len(dogs)})")
+
+
+def t_killed(b):
+    print("== being killed by combat damage")
+    lines = ["turn=9", "activeplayer=p1", "activephase=MAIN1", "removesummoningsickness=true",
+             "p0life=3", "p1life=40", "p2life=40", "p3life=40", "p0battlefield=Forest", "p0hand=",
+             "p1battlefield=Craw Wurm;Craw Wurm;Hill Giant", "p1hand=", "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
+    b.send({"t": "setup", "lines": lines})
+    s = b.wait(lambda s: next(p for p in s["players"] if p["id"] == s["me"])["lost"], "me to die", 40, idle_ok=True)
+    print("   my life:", b.me()["life"], "| gameOver:", s["gameOver"], "| prompt:", {k: v for k, v in s["prompt"].items() if v not in ([], "", False, 0, None)})
+    check(b.me()["life"] <= 0 and not s["gameOver"], "I am dead and the game goes on without me")
+    t = s["turn"]
+    s = b.wait(lambda s: s["turn"] >= t + 2 or s["gameOver"], "the AIs to keep taking turns", 60, idle_ok=False)
+    check(True, f"the AIs kept playing with no input from me (turn {s['turn']})")
+    check(not s["prompt"]["okEnabled"] and not s["prompt"]["selectableCards"], "I am not being prompted any more")
+
+
+def t_mulligan(b):
+    print("== mulligan to six")
+    old = {p["name"] for p in b.state["players"]} - {"You"}
+    b.send({"t": "quitMatch"}); b.settle(1.0); b.state = None
+    b.send({"t": "start", "human": b.decks[8], "ai": b.decks[9:12], "seed": 5})
+    taken = 0; bottomed = 0; seen_prompts = []; last = None
+    end = time.time() + 60
+    while time.time() < end:
+        b.pump(0.3); s = b.state
+        if not s or ({p["name"] for p in s["players"]} & old) or not b.q.empty(): continue
+        p = s["prompt"]; m = p["message"].lower(); labels = ((p["okLabel"] or "") + "/" + (p["cancelLabel"] or "")).lower()
+        key = (p["message"], tuple(p["chosen"]))
+        if key == last: continue
+        last = key
+        if s["me"] in p["selectablePlayers"]:
+            b.send({"t": "player", "id": s["me"]})
+        elif "mulligan" in labels:
+            seen_prompts.append((p["message"].replace("\n", " ")[-50:], p["okLabel"], p["cancelLabel"], b.me()["handCount"]))
+            keep = taken >= 2
+            if not keep: taken += 1
+            b.send({"t": ("ok" if keep else "cancel") if "mulligan" in (p["cancelLabel"] or "").lower() else ("cancel" if keep else "ok")})
+        elif "bottom" in m:
+            seen_prompts.append((p["message"].replace("\n", " ")[:50], p["okLabel"], p["cancelLabel"], len(p["selectableCards"]), p.get("min"), p.get("max")))
+            todo = [c for c in p["selectableCards"] if c not in p["chosen"]]
+            if not p["okEnabled"] and todo:
+                bottomed += 1; b.send({"t": "card", "id": todo[0]})
+            elif p["okEnabled"]:
+                b.send({"t": "ok"})
+        elif s["phase"] and s["turn"] >= 1 and "keep" not in m:
+            break
+    for sp in seen_prompts: print("   prompt:", sp)
+    s = b.settle(0.5)
+    drew = 1 if s["activePlayer"] == s["me"] and s["phase"] not in ("UNTAP", "UPKEEP") else 0
+    print("   mulligans taken:", taken, "| cards put on the bottom:", bottomed, "| hand:", b.me()["handCount"], "| turn", s["turn"], s["phase"], "active", s["activePlayer"])
+    check(taken == 2, "took two mulligans")
+    check(bottomed == 1, "the second mulligan (the first is free in Commander) made me put one card on the bottom")
+    check(b.me()["handCount"] - drew == 6, f"I start with six cards ({b.me()['handCount']}, drew {drew})")
 
 
 TESTS = {f.__name__[2:]: f for f in [t_target_creature, t_target_player_cancel, t_x_spell, t_counter_own_spell, t_commander,
-                                     t_abilities, t_undo_mana, t_scry_modal, t_end_turn_discard, t_restart]}
+                                     t_abilities, t_undo_mana, t_scry_modal, t_end_turn_discard, t_planeswalker, t_vehicle, t_respond, t_tutor_aura_tokens,
+                                     t_graveyard_sacrifice, t_restart, t_killed, t_mulligan]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
-    threading.Timer(420, lambda: (print("GLOBAL TIMEOUT"), sys.stdout.flush(), os._exit(2))).start()
+    threading.Timer(900, lambda: (print("GLOBAL TIMEOUT"), sys.stdout.flush(), os._exit(2))).start()
     b = Bridge()
     code = 0
     try:
