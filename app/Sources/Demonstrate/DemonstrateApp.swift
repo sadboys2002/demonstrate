@@ -38,7 +38,10 @@ struct RootView: View {
             case .booting:
                 StatusView(title: "Loading the card pool…", detail: "Forge is reading about 30,000 card scripts. This takes 10–15 seconds.", spinning: true)
             case .failed(let message):
-                StatusView(title: "The game engine is not running", detail: message, spinning: false)
+                VStack(spacing: 16) {
+                    StatusView(title: "The game engine is not running", detail: message, spinning: false)
+                    Button("Restart the engine") { engine.restart() }.controlSize(.large)
+                }
             case .lobby:
                 LobbyView()
             case .starting:
@@ -304,6 +307,7 @@ final class DebugPilot {
     // DEMONSTRATE_SCRIPT=<file of JSON lines>. The pilot passes priority until it is my first main phase, then
     // runs one step every 0.6 s:
     //   {"setup": ["p0battlefield=...", ...]}   replace the board (bridge test hook)
+    //   {"send": {"t": "crashTest"}}             any raw message to the engine
     //   {"ok": true} / {"cancel": true}          press a prompt button
     //   {"card": "Name", "of": 0, "n": 0}        click the n-th card of that name; "of" 0 is me, 1-3 the opponents
     //   {"remove": "Name"}                       take my creature out of combat
@@ -348,6 +352,8 @@ final class DebugPilot {
         if let lines = step["setup"] as? [String] {
             engine.send(["t": "setup", "lines": lines])
             delay = 1.5
+        } else if let raw = step["send"] as? [String: Any] {
+            engine.send(raw)
         } else if step["ok"] != nil {
             engine.ok()
         } else if step["cancel"] != nil {

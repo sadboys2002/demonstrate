@@ -279,7 +279,13 @@ def t_restart(b):
     old = {p["name"] for p in b.state["players"]} - {"You"}
     b.send({"t": "concede"})
     s = b.wait(lambda s: next(p for p in s["players"] if p["id"] == s["me"])["lost"], "me to be out of the game", 15)
-    check(not s["gameOver"], "after conceding I am out, and the three AIs play on")
+    check(not s["gameOver"], "after conceding I am out and the game is not over")
+    t0 = s["turn"]
+    try:
+        s = b.wait(lambda s: s["turn"] > t0, "the AIs to play on", 40)
+    except Exception:
+        pass
+    check(b.state["turn"] > t0, f"the three AIs play on without me (turn {t0} -> {b.state['turn']})")
     b.send({"t": "quitMatch"}); b.settle(1.0)
     b.state = None
     b.send({"t": "start", "human": b.decks[4], "ai": b.decks[5:8], "seed": 11})
@@ -621,10 +627,17 @@ def t_goad(b):
     b.send({"t": "endTurn"})
     o1 = b.opp(0)["id"]
     s = b.wait(lambda s: (s["activePlayer"] == o1 and s["combat"]) or (s["activePlayer"] not in (o1, s["me"])), "opponent 1's attack", 40, idle_ok=True)
-    targets = {c["attacker"]: c.get("defenderPlayer") for c in s["combat"]}
-    print("   opponent 1's attacks:", targets)
-    check(len(targets) == 2, "both goaded creatures attacked")
-    check(targets and all(t is not None and t != s["me"] for t in targets.values()), "and neither attacked me")
+    # the combat snapshot can go by between two state messages; the log always has the declaration
+    def found():
+        return [l for l in b.log[-40:] if "to attack" in l and ("Craw Wurm" in l or "Hill Giant" in l)]
+    end = time.time() + 15
+    while not found() and time.time() < end: b.pump(0.3)
+    attacks = found()
+    text = " ".join(attacks)
+    print("   opponent 1's attacks:", [a[:160] for a in attacks])
+    if not attacks: print("\n".join("      " + l for l in b.log[-25:]))
+    check("Craw Wurm" in text and "Hill Giant" in text, "both goaded creatures attacked")
+    check(bool(attacks) and "attack You" not in text, "and neither attacked me")
     b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my next main phase", 120, idle_ok=True)
 
 

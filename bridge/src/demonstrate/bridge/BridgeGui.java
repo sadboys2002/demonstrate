@@ -252,7 +252,14 @@ final class BridgeGui extends AbstractGuiGame {
                     YieldController.endTurn(gc, me);
                 }
             }
-            case "concede" -> gc.concede();
+            case "concede" -> {
+                gc.concede();
+                // Forge leaves whatever the conceding player was being asked (pass priority, pay, declare
+                // attackers) waiting; with three AIs still playing nobody would ever answer it. Let it go.
+                if (!gv.isGameOver() && gc instanceof forge.player.PlayerControllerHuman pch) {
+                    pch.getInputQueue().onGameOver(true);
+                }
+            }
             case "quitMatch" -> gc.nextGameDecision(NextGameDecision.QUIT);
             default -> System.err.println("[bridge] unknown action: " + type);
         }

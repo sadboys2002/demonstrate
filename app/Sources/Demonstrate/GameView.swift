@@ -144,6 +144,7 @@ struct ZoneButton: View {
     let icon: String
     let cards: [Card]
     @State private var open = false
+    @EnvironmentObject var engine: Engine
 
     var body: some View {
         Button {
@@ -163,6 +164,9 @@ struct ZoneButton: View {
             }
             .frame(width: 420, height: 260)
             .background(Theme.panel)
+            .onAppear { engine.popovers += 1 }
+            .onDisappear { engine.popovers -= 1 }
+            .onExitCommand { open = false }
         }
     }
 }
@@ -311,7 +315,12 @@ struct TurnStrip: View {
             .foregroundStyle(Theme.ink)
             .padding(.leading, 6)
             .help("Choose the steps where the game waits for you")
-            .popover(isPresented: $editingStops, arrowEdge: .bottom) { StopsEditor() }
+            .popover(isPresented: $editingStops, arrowEdge: .bottom) {
+                StopsEditor()
+                    .onAppear { engine.popovers += 1 }
+                    .onDisappear { engine.popovers -= 1 }
+                    .onExitCommand { editingStops = false }
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: 22)
@@ -379,6 +388,7 @@ struct StackView: View {
 
 struct PromptView: View {
     @EnvironmentObject var engine: Engine
+    @State private var confirmingConcede = false
     let state: GameState
 
     var body: some View {
@@ -438,17 +448,18 @@ struct PromptView: View {
                     .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
+                // Return and Escape belong to whatever is on top: a dialog, a popover, an overlay
                 Button(prompt.okLabel ?? "OK") { engine.ok() }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(engine.promptHasKeys ? .defaultAction : nil)
                     .disabled(!prompt.okEnabled)
                 Button(prompt.cancelLabel ?? "Cancel") { engine.cancel() }
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(engine.promptHasKeys ? .cancelAction : nil)
                     .disabled(!prompt.cancelEnabled)
                 Spacer()
                 Menu {
                     Button("Pass until end of turn") { engine.endTurn() }
                     Button("Undo last action") { engine.undo() }
-                    Button("Concede game", role: .destructive) { engine.concede() }
+                    Button("Concede game…", role: .destructive) { confirmingConcede = true }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -456,6 +467,13 @@ struct PromptView: View {
                 .fixedSize()
             }
             .controlSize(.large)
+            .confirmationDialog("Concede this game?", isPresented: $confirmingConcede) {
+                Button("Concede", role: .destructive) { engine.concede() }
+                Button("Keep playing", role: .cancel) {}
+            } message: {
+                Text("You will be out of the game. The other players keep playing.")
+            }
+            .onChange(of: confirmingConcede) { open in engine.popovers += open ? 1 : -1 }
         }
     }
 }

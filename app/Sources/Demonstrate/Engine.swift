@@ -23,6 +23,12 @@ final class Engine: ObservableObject {
     @Published var notice: String?
     /// Information that needs no answer (another player's vote, say): shown briefly, never blocks play.
     @Published var toast: String?
+    /// Popovers and confirmations open above the table; while any is, the prompt's Return/Escape shortcuts are off.
+    @Published var popovers = 0
+    var promptHasKeys: Bool {
+        popovers <= 0 && asks.isEmpty && crash == nil && !gameOver && notice == nil
+            && (state?.mePlayer?.lost != true || watching)
+    }
     private var toastSerial = 0
 
     func showToast(_ text: String) {
@@ -245,6 +251,18 @@ final class Engine: ObservableObject {
     func answer(_ ask: Ask, value: Any?) {
         send(["t": "answer", "id": ask.id, "value": value ?? NSNull()])
         asks.removeAll { $0.id == ask.id }
+    }
+
+    /// Start the engine again after it stopped.
+    func restart() {
+        guard process == nil else { return }
+        state = nil
+        asks = []
+        gameOver = false
+        crash = nil
+        notice = nil
+        status = .booting
+        launch()
     }
 
     func backToLobby() {

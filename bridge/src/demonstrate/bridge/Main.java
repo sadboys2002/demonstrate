@@ -137,6 +137,10 @@ public final class Main {
                 BridgeGui.setStops(cmd);
             }
             case "setup" -> setup(cmd);
+            // test hook: an uncaught exception on a game thread, to see that it reaches the app
+            case "crashTest" -> forge.util.ThreadUtil.invokeInGameThread(() -> {
+                throw new IllegalStateException("crash test");
+            });
             case "quit" -> System.exit(0);
             default -> {
                 BridgeGui g = gui;
