@@ -25,6 +25,20 @@ struct DemonstrateApp: App {
                 }
         }
         .windowResizability(.contentMinSize)
+        .commands {
+            CommandMenu("Game") {
+                Button("Pass Until End of Turn") { engine.endTurn() }
+                    .keyboardShortcut("e", modifiers: .command)
+                    .disabled(!engine.canAct)
+                Button("Undo Last Action") { engine.undo() }
+                    .disabled(!engine.canAct)
+                Divider()
+                Button("Concede Game…") { engine.confirmingConcede = true }
+                    .disabled(!engine.canAct)
+                Button("Back to the Lobby") { engine.backToLobby() }
+                    .disabled(!(engine.status == .playing && (engine.gameOver || engine.state?.mePlayer?.lost == true)))
+            }
+        }
     }
 }
 

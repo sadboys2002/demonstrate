@@ -388,7 +388,6 @@ struct StackView: View {
 
 struct PromptView: View {
     @EnvironmentObject var engine: Engine
-    @State private var confirmingConcede = false
     let state: GameState
 
     var body: some View {
@@ -448,32 +447,37 @@ struct PromptView: View {
                     .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                // Return and Escape belong to whatever is on top: a dialog, a popover, an overlay
-                Button(prompt.okLabel ?? "OK") { engine.ok() }
-                    .keyboardShortcut(engine.promptHasKeys ? .defaultAction : nil)
-                    .disabled(!prompt.okEnabled)
-                Button(prompt.cancelLabel ?? "Cancel") { engine.cancel() }
-                    .keyboardShortcut(engine.promptHasKeys ? .cancelAction : nil)
-                    .disabled(!prompt.cancelEnabled)
-                Spacer()
-                Menu {
-                    Button("Pass until end of turn") { engine.endTurn() }
-                    Button("Undo last action") { engine.undo() }
-                    Button("Concede game…", role: .destructive) { confirmingConcede = true }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                if state.mePlayer?.lost == true {
+                    // out of the game and watching: nothing to answer, only a way out
+                    Button("Back to the lobby") { engine.backToLobby() }
+                    Spacer()
+                } else {
+                    // Return and Escape belong to whatever is on top: a dialog, a popover, an overlay
+                    Button(prompt.okLabel ?? "OK") { engine.ok() }
+                        .keyboardShortcut(engine.promptHasKeys ? .defaultAction : nil)
+                        .disabled(!prompt.okEnabled)
+                    Button(prompt.cancelLabel ?? "Cancel") { engine.cancel() }
+                        .keyboardShortcut(engine.promptHasKeys ? .cancelAction : nil)
+                        .disabled(!prompt.cancelEnabled)
+                    Spacer()
+                    Menu {
+                        Button("Pass until end of turn") { engine.endTurn() }
+                        Button("Undo last action") { engine.undo() }
+                        Button("Concede game…", role: .destructive) { engine.confirmingConcede = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
             }
             .controlSize(.large)
-            .confirmationDialog("Concede this game?", isPresented: $confirmingConcede) {
+            .confirmationDialog("Concede this game?", isPresented: $engine.confirmingConcede) {
                 Button("Concede", role: .destructive) { engine.concede() }
                 Button("Keep playing", role: .cancel) {}
             } message: {
                 Text("You will be out of the game. The other players keep playing.")
             }
-            .onChange(of: confirmingConcede) { open in engine.popovers += open ? 1 : -1 }
         }
     }
 }

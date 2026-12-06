@@ -25,8 +25,11 @@ final class Engine: ObservableObject {
     @Published var toast: String?
     /// Popovers and confirmations open above the table; while any is, the prompt's Return/Escape shortcuts are off.
     @Published var popovers = 0
+    @Published var confirmingConcede = false
+    /// In a game and still playing it: what the Game menu's commands need.
+    var canAct: Bool { status == .playing && !gameOver && crash == nil && state?.mePlayer?.lost != true }
     var promptHasKeys: Bool {
-        popovers <= 0 && asks.isEmpty && crash == nil && !gameOver && notice == nil
+        popovers <= 0 && !confirmingConcede && asks.isEmpty && crash == nil && !gameOver && notice == nil
             && (state?.mePlayer?.lost != true || watching)
     }
     private var toastSerial = 0
