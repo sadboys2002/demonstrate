@@ -36,6 +36,19 @@ Forge separates its engine from its front ends behind two interfaces. The bridge
 The app answers with `ok`, `cancel`, `card`, `player`, `stack`, `mana` and `answer` messages.
 The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.java`.
 
+## Setting up a fresh clone
+
+`tools/`, `vendor/` and all build output are not in the repository. To recreate them:
+
+1. Unpack a JDK 17 (Temurin) to `tools/jdk` and Maven 3.9 to `tools/maven`.
+2. Clone Forge into `vendor/forge` (`https://github.com/Card-Forge/forge`); this project was built against commit
+   `71f1d26221218f88270a59de611bb846335119cb`.
+3. Build Forge with the command under "Rebuilding Forge".
+4. Write the classpath the bridge compiles against, from `vendor/forge`:
+   `mvn -Dmaven.repo.local=../../tools/m2 -pl forge-gui -am org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.includeScope=runtime -Dmdep.outputFile=../../bridge/build/forge.classpath`
+   (same `JAVA_HOME` and `mvn` as the build command).
+5. `./run.sh`
+
 ## Rebuilding Forge
 
 ```bash
