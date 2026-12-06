@@ -20,6 +20,7 @@ import forge.LobbyPlayer;
 import forge.deck.CardPool;
 import forge.game.GameEntityView;
 import forge.game.GameView;
+import forge.util.Localizer;
 import forge.game.card.CardView;
 import forge.game.event.GameEvent;
 import forge.game.phase.PhaseType;
@@ -716,7 +717,69 @@ final class BridgeGui extends AbstractGuiGame {
 
     @Override
     public void message(String message, String title) {
-        notice("info", title, message);
+        notice("info", tidy(title), tidyVote(message));
+    }
+
+    private static final java.util.regex.Pattern CARD_ID = java.util.regex.Pattern.compile(" \\(\\d+\\)");
+    private static final java.util.regex.Pattern VOTE_ENTRY = java.util.regex.Pattern.compile("(?:^|, )([^=\\[\\]]+)=\\[([^\\]]*)\\]");
+
+    /** Card names without Forge's internal "(123)" id. */
+    private static String tidy(String s) {
+        return s == null ? null : CARD_ID.matcher(s).replaceAll("");
+    }
+
+    /**
+     * Forge announces a vote as "Bruna vote Sol Ring (629)" plus the raw vote table,
+     * "Current Votes:{Sol Ring (629)=[You, Bruna, the Fading Light]}". Say it in words with a tally instead.
+     */
+    private String tidyVote(String message) {
+        String marker = Localizer.getInstance().getMessage("lblCurrentVote") + ":{";
+        int at = message == null ? -1 : message.indexOf(marker);
+        if (at < 0 || !message.trim().endsWith("}")) {
+            return tidy(message);
+        }
+        String head = message.substring(0, at).trim();
+        String table = message.trim();
+        table = table.substring(table.indexOf(marker) + marker.length(), table.length() - 1);
+
+        // player names can hold commas ("Bruna, the Fading Light"), so count known names, longest first
+        List<String> names = new ArrayList<>();
+        GameView gv = getGameView();
+        if (gv != null) {
+            for (PlayerView p : gv.getPlayers()) {
+                names.add(p.getName());
+            }
+        }
+        names.sort((x, y) -> y.length() - x.length());
+
+        for (String name : names) {
+            String raw = name + " vote ";
+            if (head.startsWith(raw)) {
+                head = name + " voted for " + head.substring(raw.length());
+                break;
+            }
+        }
+        List<String> tally = new ArrayList<>();
+        java.util.regex.Matcher m = VOTE_ENTRY.matcher(table);
+        while (m.find()) {
+            String voters = m.group(2);
+            int count = 0;
+            for (String name : names) {
+                int i;
+                while ((i = voters.indexOf(name)) >= 0) {
+                    count++;
+                    voters = voters.substring(0, i) + voters.substring(i + name.length());
+                }
+            }
+            if (count == 0) {
+                count = m.group(2).isBlank() ? 0 : 1; // an unknown voter still voted
+            }
+            tally.add(m.group(1).trim() + " " + count);
+        }
+        if (tally.isEmpty()) {
+            return tidy(message);
+        }
+        return tidy(head + "\nVotes so far: " + String.join(", ", tally));
     }
 
     @Override

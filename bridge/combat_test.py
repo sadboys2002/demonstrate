@@ -55,6 +55,7 @@ class Bridge:
             self.send({"t": "answer", "id": m["id"], "value": v})
         elif t in ("error", "notice") and m.get("kind") != "flash":
             print("  ", t, m)
+            self.notices = getattr(self, "notices", []) + [m]
         elif t == "crash":
             print("   ENGINE CRASH:", m["message"].replace("\n", " | ")[:200]); check.failed += 1
         elif t == "gameOver":

@@ -190,7 +190,8 @@ final class Engine: ObservableObject {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.flash = false }
                     } else if let text = m.message, !text.isEmpty {
                         if m.kind == "info" {
-                            self.showToast(Card.plain(text))
+                            let title = (m.title ?? "").trimmingCharacters(in: .whitespaces)
+                            self.showToast((title.isEmpty ? "" : title + " — ") + Card.plain(text))
                         } else {
                             self.notice = Card.plain(text)
                         }

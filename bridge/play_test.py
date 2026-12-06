@@ -610,6 +610,11 @@ def t_monarch_vote(b):
     show_asks(seen); print("   prompt:", msg(b)[:80], "| exiled:", [c["name"] for p in b.state["players"] for c in p["exile"]], "| log:", [l for l in b.log if "vote" in l.lower()][-4:])
     exiled = [c["name"] for p in b.state["players"] for c in p["exile"]]
     check(len(exiled) >= 1, f"the vote resolved and exiled something ({exiled})")
+    votes = [n["message"] for n in getattr(b, "notices", []) if "Votes so far" in (n.get("message") or "")]
+    check(len(votes) == 3, f"each opponent's vote is announced ({len(votes)})")
+    check(votes and votes[-1].endswith("Votes so far: Sol Ring 4") and " voted for Sol Ring\n" in votes[-1],
+          f"in plain words with a tally ({votes[-1] if votes else None!r})")
+    check(not any("(" in v or "{" in v for v in votes), "without Forge's internal ids or brackets")
     check(any("vote" in l.lower() for l in b.log), "the log records the votes")
     n = b.me()["handCount"]
     b.send({"t": "endTurn"})
@@ -635,7 +640,9 @@ def t_goad(b):
     attacks = found()
     text = " ".join(attacks)
     print("   opponent 1's attacks:", [a[:160] for a in attacks])
-    if not attacks: print("\n".join("      " + l for l in b.log[-25:]))
+    print("   players:", [(p["name"], p["life"], p["lost"]) for p in b.state["players"]], "| turn", b.state["turn"])
+    if not attacks or "attack You" in text:  # seen once in many runs and not reproduced: keep the evidence
+        print("\n".join("      " + l[:200] for l in b.log[-60:]))
     check("Craw Wurm" in text and "Hill Giant" in text, "both goaded creatures attacked")
     check(bool(attacks) and "attack You" not in text, "and neither attacked me")
     b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my next main phase", 120, idle_ok=True)
