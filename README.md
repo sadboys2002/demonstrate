@@ -20,6 +20,8 @@ Commander precons. The engine takes 10–15 seconds to load the card pool.
 | `app/` | The SwiftUI app (Swift package, `swift build`). |
 | `bridge/` | ~1,400 lines of Java that run Forge headless and speak JSON lines on stdin/stdout. `bridge/build.sh` compiles it. |
 | `bridge/full_game.py` | Plays one whole game with random precons and a human who only passes; used to look for AI look-ahead failures in the engine log. |
+| `bridge/deck_games.py` | Plays N whole games with chosen decks, all AI or with a human who only passes, and reports how each one ended. See "Testing decks". |
+| `decks/` | Our own decks, as Forge `.dck` files. The lobby lists them under "Our decks". |
 | `bridge/smoke.py` | Plays a whole game through the bridge with a scripted player. `SMOKE_PLAY=1` makes it cast spells. |
 | `engine/` | Forge's working folder: `res` links to Forge's card data; preferences, cache and `bridge.log` live here. |
 | `vendor/forge/` | Forge source checkout (GPL-3). |
@@ -58,7 +60,7 @@ The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.jav
 
 | Patch | Why |
 |---|---|
-| `forge-ai-lookahead.patch` | The AI copies the game before each look-ahead. The copy threw, and the look-ahead was lost for as long as the situation lasted (often the rest of the game), on: a commander melded into another permanent (Bruna into Brisela); an effect card that had left the command zone (the monarch after it changed hands); a card that remembers an earlier object of a card that has since moved; a card left behind by a player who is out of the game. The copy now skips what it cannot find. A simulated turn also stops instead of throwing when something on the stack will not resolve. |
+| `forge-ai-lookahead.patch` | The AI copies the game before each look-ahead. The copy threw, and the look-ahead was lost for as long as the situation lasted (often the rest of the game), on: a commander melded into another permanent (Bruna into Brisela); an effect card that had left the command zone (the monarch after it changed hands); a card that remembers an earlier object of a card that has since moved; a card left behind by a player who is out of the game. The copy now skips what it cannot find. A simulated turn also stops instead of throwing when something on the stack will not resolve. A spell cast without paying its mana cost (from exile with Prosper, Tome-Bound) was missing from the copied stack, so a counterspell aimed at it could not be simulated; it is now rebuilt on the copy. Outside the look-ahead: an ability that costs "remove counters of any kind" (Moxite Refinery) threw a NullPointerException in the AI's cost check, which threw away everything the AI was considering for that priority; the AI now leaves such abilities alone. The same loss of a whole priority happened when the AI judged an ability that turns a creature face down (the Cybermen of Death in Heaven): the nameless face-down copy was looked up in the card database, which threw ArrayIndexOutOfBoundsException; a card with no name now simply has no printed card. |
 
 After changing Forge's source, save the change with `git diff > ../../patches/<name>.patch` from `vendor/forge`.
 
@@ -94,6 +96,37 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   modal spells, discard to hand size, pass-until-end-of-turn, planeswalkers (abilities, being attacked), vehicles,
   responding on an opponent's turn, library search, auras, tokens, flashback, sacrifice costs, the legend rule,
   conceding, a second game, dying to combat damage, commander damage (21 from one commander, 20 + 1 from two,
+## Testing decks
+
+Put a `.dck` file in `decks/` (`[metadata]` with `Name=`, `[Commander]`, `[Main]`, one `1 Card Name` per line; a set code is
+optional). It shows up in the lobby under "Our decks" the next time the app starts, with its tags below the deck rows.
+
+```bash
+python3 -I -u bridge/deck_games.py -n 4 --jobs 2 "Atraxa Superfriends [B2]"
+```
+
+plays four games with that deck in the first seat and random precons in the others. Up to four decks can be named (a file
+in `decks/`, a path, a precon's name, or `random`). `--mode ai` (the default) seats four AIs; `--mode pass` puts the app's
+human in the first seat, played by a script that only passes, which is the path the app itself uses. `--seed` picks the
+random precons and the shuffles' starting point. For each game it prints:
+
+- the winner and the turn count;
+- how each player went out, in Forge's terms: life, poison, commander damage, empty library, conceded, a card's effect
+  (with the card), or an opponent's card winning the game (with the card);
+- the AI look-ahead errors in that game's engine log ("rollout failed", "Couldn't map"), and any other exception there;
+- anything nobody could answer: a stalled prompt, an engine crash or error, a question asked in a game with no human.
+
+It ends with the tags of every deck at the table. Each game's result (`gN.json`), game log and engine log are kept in
+`build/deck_games/` (`--out`).
+
+### Card tags
+
+`Classifier.java` in the bridge tags cards from Forge's card scripts: `alt-win`, `self-loss`, `cant-lose`,
+`opponents-cant-win`, `cant-win`, `opponents-cant-lose`, `poison`, `energy`, `mana-doesnt-empty`, `infinite-combo`.
+The engine sends the tags of our own decks with `ready` (`ours`), and answers `{"t":"classify","decks":[...]}` for any deck.
+`infinite-combo` marks cards whose whole two-card combo is in the deck; the list is `bridge/data/combos.txt`, taken from
+Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refresh).
+
   damage outside combat, a commander someone else controls, partners), the reason each player is out, and mulligans.
   Pass scenario names to run only some. The board cannot be replaced once a player is out, so a scenario that
   eliminates someone starts a new game when it is done.

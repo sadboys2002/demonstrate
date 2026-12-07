@@ -228,6 +228,11 @@ struct LobbyView: View {
                 deckRow("Opponent 2", $ai2)
                 deckRow("Opponent 3", $ai3)
             }
+            if let deck = engine.ourDecks.first(where: { $0.path == human }), !deck.tags.isEmpty {
+                // what is unusual about the deck you picked: the same tags the test runner prints
+                Text(deck.tags.keys.sorted().map { "\($0): \(deck.tags[$0]!.joined(separator: ", "))" }.joined(separator: "\n"))
+                    .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
             Toggle("Show card pictures from Scryfall when hovering a card", isOn: $showImages)
                 .font(.system(size: 12)).foregroundStyle(Theme.dim)
             HStack {
@@ -251,8 +256,14 @@ struct LobbyView: View {
             Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
             Picker(label, selection: selection) {
                 Text(Self.random).tag("")
-                Divider()
-                ForEach(engine.decks, id: \.self) { Text($0).tag($0) }
+                if !engine.ourDecks.isEmpty {
+                    Section("Our decks") {
+                        ForEach(engine.ourDecks) { Text($0.label).tag($0.path) }
+                    }
+                }
+                Section("Precons") {
+                    ForEach(engine.decks, id: \.self) { Text($0).tag($0) }
+                }
             }
             .labelsHidden()
             .frame(width: 440)
@@ -260,7 +271,7 @@ struct LobbyView: View {
     }
 
     private func resolve(_ choice: String) -> String {
-        engine.decks.contains(choice) ? choice : (engine.decks.randomElement() ?? "")
+        engine.decks.contains(choice) || engine.ourDecks.contains { $0.path == choice } ? choice : (engine.decks.randomElement() ?? "")
     }
 }
 

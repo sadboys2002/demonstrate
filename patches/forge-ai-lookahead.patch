@@ -40,8 +40,25 @@ index a7222403..f18623fe 100644
                      SpellAbility root = sa.getRootAbility();
  
                      // a Living End style deck plays its cycling, fuel and cascade by its own rules, see ComboPlan
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilCost.java b/forge-ai/src/main/java/forge/ai/ComputerUtilCost.java
+index c055bb18..df1a2e9f 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilCost.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilCost.java
+@@ -207,6 +207,12 @@ public class ComputerUtilCost {
+         for (final CostPart part : cost.getCostParts()) {
+             if (part instanceof CostRemoveCounter remCounter) {
+                 final CounterType type = remCounter.counter;
++                if (type == null) {
++                    // "a counter of any kind" (Moxite Refinery). The checks below threw on it, which threw away
++                    // everything the AI was considering for that priority; and when let through, the AI chose the
++                    // ability every time and then could not pay for it. So it leaves such abilities alone.
++                    return false;
++                }
+                 if (!part.payCostFromSource()) {
+                     if (type.is(CounterEnumType.P1P1)) {
+                         return false;
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
-index 4ae16af5..a35a9e26 100644
+index 4ae16af5..ef82c5d0 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
 +++ b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
 @@ -150,6 +150,16 @@ public class GameCopier {
@@ -90,7 +107,17 @@ index 4ae16af5..a35a9e26 100644
                          c.addRemembered(find((GameObject) o));
                      } else {
                          System.err.println(c + " Remembered: " + o + "/" + o.getClass());
-@@ -314,11 +334,15 @@ public class GameCopier {
+@@ -244,6 +264,9 @@ public class GameCopier {
+             SpellAbility newSa = null;
+             if (origSa.isSpell()) {
+                 newSa = findSAInCard(origSa, newCard);
++                if (newSa == null && newCard != null) {
++                    newSa = findFreeSpellInCard(origSa, newCard, map.map(origSa.getActivatingPlayer()));
++                }
+             }
+             if (newSa != null) {
+                 newSa.setActivatingPlayer(map.map(origSa.getActivatingPlayer()));
+@@ -314,11 +337,15 @@ public class GameCopier {
  
          for (Card card : origGame.getCardsIn(ZoneType.Battlefield)) {
              Card otherCard = cardMap.get(card);
@@ -107,7 +134,7 @@ index 4ae16af5..a35a9e26 100644
                  GameEntity ge = gameObjectMap.map(card.getEntityAttachedTo());
                  otherCard.setEntityAttachedTo(ge);
                  ge.addAttachedCard(otherCard);
-@@ -347,6 +371,9 @@ public class GameCopier {
+@@ -347,6 +374,9 @@ public class GameCopier {
  
          for (Card card : origGame.getCardsIn(ZoneType.Command)) {
              Card otherCard = cardMap.get(card);
@@ -117,7 +144,7 @@ index 4ae16af5..a35a9e26 100644
              if (card.getEffectSource() != null) {
                  // this matters for correct MayPlay matching
                  otherCard.setEffectSource(cardMap.get(card.getEffectSource()));
-@@ -464,6 +491,12 @@ public class GameCopier {
+@@ -464,6 +494,12 @@ public class GameCopier {
  
      private void addCard(Game newGame, ZoneType zone, Card c, Player aiPlayer) {
          final Player owner = playerMap.get(c.getOwner());
@@ -130,6 +157,33 @@ index 4ae16af5..a35a9e26 100644
          final Card newCard = createCardCopy(newGame, owner, c, aiPlayer);
          cardMap.put(c, newCard);
  
+@@ -585,6 +621,26 @@ public class GameCopier {
+         }
+     }
+ 
++    /**
++     * A spell cast without paying its mana cost (from exile with Prosper, off a cascade) is not one of its card's own
++     * abilities but a copy of one, made by SpellAbility.copyWithNoManaCost, which is how it is rebuilt here. Without
++     * this the spell was missing from the copied stack, and a counterspell aimed at it could not be simulated.
++     */
++    private static SpellAbility findFreeSpellInCard(SpellAbility sa, Card c, Player activator) {
++        final String suffix = " (without paying its mana cost)";
++        final String saDesc = sa.getDescription();
++        if (saDesc == null || !saDesc.endsWith(suffix) || activator == null) {
++            return null;
++        }
++        final String baseDesc = saDesc.substring(0, saDesc.length() - suffix.length());
++        for (SpellAbility cardSa : c.getAllSpellAbilities()) {
++            if (cardSa.isSpell() && baseDesc.equals(cardSa.getDescription())) {
++                return cardSa.copyWithNoManaCost(activator);
++            }
++        }
++        return null;
++    }
++
+     private static SpellAbility findSAInCard(SpellAbility sa, Card c) {
+         String saDesc = sa.getDescription();
+         for (SpellAbility cardSa : c.getAllSpellAbilities()) {
 diff --git a/forge-game/src/main/java/forge/game/ability/AbilityUtils.java b/forge-game/src/main/java/forge/game/ability/AbilityUtils.java
 index 25c1f4b8..44e1e829 100644
 --- a/forge-game/src/main/java/forge/game/ability/AbilityUtils.java
@@ -161,6 +215,23 @@ index fb5172df..bc11c879 100644
                  if (dmg <= 0) {
                      continue;
                  }
+diff --git a/forge-game/src/main/java/forge/game/card/Card.java b/forge-game/src/main/java/forge/game/card/Card.java
+index 97d10e7c..8a06f19b 100644
+--- a/forge-game/src/main/java/forge/game/card/Card.java
++++ b/forge-game/src/main/java/forge/game/card/Card.java
+@@ -7646,6 +7646,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
+ 
+         final String name = getName();
+         final String set = getSetCode();
++        if (StringUtils.isBlank(name)) {
++            // A face-down copy has no name, and looking "" up in the card database threw
++            // ArrayIndexOutOfBoundsException. The AI makes such a copy to judge an ability that turns a creature
++            // face down, and the exception threw away everything it was considering for that priority.
++            return null;
++        }
+ 
+         if (StringUtils.isNotBlank(set)) {
+             cp = StaticData.instance().getVariantCards().getCard(name, set);
 diff --git a/forge-game/src/main/java/forge/game/card/CardProperty.java b/forge-game/src/main/java/forge/game/card/CardProperty.java
 index 008a8b37..2b45699b 100644
 --- a/forge-game/src/main/java/forge/game/card/CardProperty.java

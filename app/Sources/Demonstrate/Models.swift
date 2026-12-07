@@ -297,6 +297,26 @@ struct Envelope: Decodable {
 
 struct ReadyMessage: Decodable {
     var decks: [String]
+    var ours: [OurDeck]?
+}
+
+/// A deck from the project's decks/ folder. The engine reads it by its path and tags its cards (see Classifier in the bridge).
+struct OurDeck: Decodable, Identifiable, Hashable {
+    var path: String
+    var name: String
+    var commanders: [String]
+    var cards: Int
+    /// tag -> the cards that carry it, e.g. "alt-win": ["Jace, Wielder of Mysteries"]
+    var tags: [String: [String]]
+    var id: String { path }
+
+    /// What the lobby's menu shows: the name, the commander, and a warning when the engine could not read all 100 cards.
+    var label: String {
+        var text = name
+        if let c = commanders.first, !name.contains(c) { text += " — " + c }
+        if cards != 100 { text += " (\(cards) cards)" }
+        return text
+    }
 }
 
 struct GameOverMessage: Decodable {

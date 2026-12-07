@@ -13,6 +13,8 @@ final class Engine: ObservableObject {
 
     @Published var status: Status = .booting
     @Published var decks: [String] = []
+    /// Decks of our own, from the project's decks/ folder; started by path.
+    @Published var ourDecks: [OurDeck] = []
     @Published var state: GameState?
     @Published var log: [LogEntry] = []
     @Published var asks: [Ask] = []
@@ -166,6 +168,7 @@ final class Engine: ObservableObject {
                 let m = try decoder.decode(ReadyMessage.self, from: line)
                 DispatchQueue.main.async {
                     self.decks = m.decks
+                    self.ourDecks = m.ours ?? []
                     self.status = .lobby
                     self.sendStops()
                 }

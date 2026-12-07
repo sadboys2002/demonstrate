@@ -35,15 +35,20 @@ import forge.util.MyRandom;
  * Entry point: boots Forge with no GUI and serves one Commander game at a time over stdin/stdout.
  *
  *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"]}
+ *                  ("humanAi":true gives the first seat to an AI as well: nobody is asked anything, the game is only watched)
+ *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
- *   engine -> app: {"t":"ready","decks":[...]}  {"t":"state",...}  {"t":"ask","id":N,...}
+ *   engine -> app: {"t":"ready","decks":[...],"ours":[{"path","name","commanders","cards","tags","combos"},...]}
+ *                   {"t":"state",...}  {"t":"ask","id":N,...}
  *                  {"t":"notice",...}  {"t":"gameOver","winner":"..."}  {"t":"error","message":"..."}
  */
 public final class Main {
     private static Wire wire;
     private static volatile BridgeGui gui;
     private static volatile HostedMatch match;
+    /** The project folder: our own decks are in decks/, the combo list in bridge/data/. */
+    private static File root;
 
     public static void main(String[] args) throws Exception {
         String assets = null;
@@ -69,7 +74,13 @@ public final class Main {
             error("engine error in " + t.getName() + ": " + ex);
         });
 
-        GuiBase.setInterface(HeadlessGui.create(assets, () -> new BridgeGui(wire)));
+        root = new File(assets).getAbsoluteFile().getParentFile();
+        // Forge asks for a GUI of its own only for a game nobody plays in ("humanAi"), to watch it with
+        GuiBase.setInterface(HeadlessGui.create(assets, () -> {
+            BridgeGui g = new BridgeGui(wire);
+            gui = g;
+            return g;
+        }));
         HeadlessGui.onCrash = report -> {
             JsonObject o = new JsonObject();
             o.addProperty("t", "crash");
@@ -100,6 +111,8 @@ public final class Main {
             decks.add(name);
         }
         ready.add("decks", decks);
+        Classifier.loadCombos(new File(root, "bridge/data/combos.txt"));
+        ready.add("ours", ourDecks());
         wire.send(ready);
 
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
@@ -137,6 +150,18 @@ public final class Main {
                 BridgeGui.setStops(cmd);
             }
             case "setup" -> setup(cmd);
+            case "classify" -> {
+                JsonObject o = new JsonObject();
+                o.addProperty("t", "tags");
+                JsonArray list = new JsonArray();
+                for (JsonElement e : cmd.getAsJsonArray("decks")) {
+                    JsonObject d = Classifier.deck(loadDeck(e.getAsString()));
+                    d.addProperty("deck", e.getAsString());
+                    list.add(d);
+                }
+                o.add("decks", list);
+                wire.send(o);
+            }
             // test hook: an uncaught exception on a game thread, to see that it reaches the app
             case "crashTest" -> forge.util.ThreadUtil.invokeInGameThread(() -> {
                 throw new IllegalStateException("crash test");
@@ -158,17 +183,18 @@ public final class Main {
             }
             List<RegisteredPlayer> players = new ArrayList<>();
 
+            boolean humanAi = cmd.has("humanAi") && cmd.get("humanAi").getAsBoolean();
             Deck humanDeck = loadDeck(cmd.get("human").getAsString());
             RegisteredPlayer human = RegisteredPlayer.forCommander(humanDeck);
-            human.setPlayer(GamePlayerUtil.getGuiPlayer());
+            java.util.Set<String> names = new java.util.HashSet<>();
+            human.setPlayer(humanAi ? GamePlayerUtil.createAiPlayer(aiName(humanDeck, names), 0) : GamePlayerUtil.getGuiPlayer());
             players.add(human);
 
             int i = 1;
             for (JsonElement e : cmd.getAsJsonArray("ai")) {
                 Deck d = loadDeck(e.getAsString());
                 RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
-                String commander = d.getCommanders().isEmpty() ? d.getName() : d.getCommanders().get(0).getName();
-                rp.setPlayer(GamePlayerUtil.createAiPlayer(commander, i));
+                rp.setPlayer(GamePlayerUtil.createAiPlayer(aiName(d, names), i));
                 players.add(rp);
                 i++;
             }
@@ -177,7 +203,7 @@ public final class Main {
             if (previous != null) {
                 previous.retire();
             }
-            BridgeGui g = new BridgeGui(wire);
+            BridgeGui g = humanAi ? null : new BridgeGui(wire);
             gui = g;
             GameRules rules = HostedMatch.getDefaultRules(GameType.Commander);
             rules.setGamesPerMatch(1);
@@ -185,6 +211,9 @@ public final class Main {
             HostedMatch hm = new HostedMatch();
             match = hm;
             hm.startMatch(rules, EnumSet.of(GameType.Commander), players, human, g);
+            if (humanAi) {
+                dropPlaybackPauses(hm);
+            }
         } catch (Throwable ex) {
             ex.printStackTrace();
             error("could not start game: " + ex);
@@ -255,6 +284,62 @@ public final class Main {
         } catch (ReflectiveOperationException | RuntimeException ex) {
             System.err.println("[bridge] setup: could not clear the commander effect: " + ex);
         }
+    }
+
+    /** An AI is called after its commander; the same deck twice at one table gets "(2)", so a result names one player. */
+    private static String aiName(Deck d, java.util.Set<String> taken) {
+        String base = d.getCommanders().isEmpty() ? d.getName() : d.getCommanders().get(0).getName();
+        String name = base;
+        for (int n = 2; !taken.add(name); n++) {
+            name = base + " (" + n + ")";
+        }
+        return name;
+    }
+
+    /**
+     * For a game with no human in it Forge adds a listener that sleeps 200-400 ms at every phase, spell and
+     * combat, so that someone watching can follow. Nobody watches a test game; take the listener off again.
+     * It is created on the game thread just before the first turn, hence the wait.
+     */
+    private static void dropPlaybackPauses(HostedMatch hm) {
+        try {
+            java.lang.reflect.Field control = HostedMatch.class.getDeclaredField("playbackControl");
+            control.setAccessible(true);
+            java.lang.reflect.Field bus = forge.game.Game.class.getDeclaredField("events");
+            bus.setAccessible(true);
+            for (int tries = 0; tries < 500; tries++) {
+                Object playback = control.get(hm);
+                forge.game.Game game = hm.getGame();
+                if (playback != null && game != null) {
+                    ((com.google.common.eventbus.EventBus) bus.get(game)).unregister(playback);
+                    return;
+                }
+                Thread.sleep(10);
+            }
+            System.err.println("[bridge] the playback pauses were not found; the game will run slowly");
+        } catch (ReflectiveOperationException | RuntimeException | InterruptedException ex) {
+            System.err.println("[bridge] could not remove the playback pauses: " + ex);
+        }
+    }
+
+    /** Our own decks: every .dck in the project's decks/ folder, each with its tags. */
+    private static JsonArray ourDecks() {
+        JsonArray list = new JsonArray();
+        File[] files = new File(root, "decks").listFiles((dir, name) -> name.endsWith(".dck"));
+        if (files == null) {
+            return list;
+        }
+        Arrays.sort(files);
+        for (File f : files) {
+            try {
+                JsonObject d = Classifier.deck(loadDeck(f.getAbsolutePath()));
+                d.addProperty("path", f.getAbsolutePath());
+                list.add(d);
+            } catch (RuntimeException ex) {
+                System.err.println("[bridge] could not read " + f + ": " + ex);
+            }
+        }
+        return list;
     }
 
     /**
