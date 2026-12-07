@@ -429,8 +429,44 @@ final class DebugPilot {
             let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             try? (old + text).write(to: url, atomically: true, encoding: .utf8)
         }
+        // Watch every scrolling area of the window: a panel that scrolls without anyone turning the wheel is a bug.
+        func note(_ line: String) {
+            let url = URL(fileURLWithPath: "\(dir)/scroll.txt")
+            let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+        }
+        var wheel = 0, lastWheel = Date.distantPast
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+            wheel += 1
+            lastWheel = Date()
+            return e
+        }
+        func scrollViews(_ v: NSView) -> [NSScrollView] {
+            (v as? NSScrollView).map { [$0] } ?? [] + v.subviews.flatMap(scrollViews)
+        }
+        var offsets: [String: Int] = [:]
+        var shots = 0
+        note("watching scroll positions")
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { timer in
             guard let s = engine.state else { return }
+            if let root = NSApp.windows.first(where: { $0.contentView != nil })?.contentView {
+                for sv in scrollViews(root) {
+                    guard let doc = sv.documentView else { continue }
+                    let f = sv.convert(sv.bounds, to: nil)
+                    // the log scrolls by itself as lines arrive; only areas left of the sidebar are boards and the hand
+                    guard f.maxX < root.bounds.width - 300 else { continue }
+                    let id = "\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))"
+                    let visible = sv.documentVisibleRect
+                    let fromTop = Int(doc.isFlipped ? visible.minY : doc.bounds.height - visible.maxY)
+                    if offsets[id] ?? 0 != fromTop {
+                        let age = Date().timeIntervalSince(lastWheel)
+                        note("turn \(s.turn) \(s.phase ?? ""): area \(id) is now \(fromTop) pt from its top (content \(Int(doc.bounds.height)) pt); "
+                            + "wheel events so far \(wheel), last \(age < 1000 ? String(format: "%.1f s ago", age) : "never")")
+                        if fromTop != 0, shots < 12 { shots += 1; Self.snapshot(to: "\(dir)/scrolled\(shots)-turn\(s.turn).png") }
+                        offsets[id] = fromTop
+                    }
+                }
+            }
             if engine.gameOver || engine.crash != nil {
                 timer.invalidate()
                 shoot(s, engine.crash != nil ? "crash" : "end")
