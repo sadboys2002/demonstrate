@@ -19,6 +19,7 @@ Commander precons. The engine takes 10–15 seconds to load the card pool.
 |---|---|
 | `app/` | The SwiftUI app (Swift package, `swift build`). |
 | `bridge/` | ~1,400 lines of Java that run Forge headless and speak JSON lines on stdin/stdout. `bridge/build.sh` compiles it. |
+| `bridge/full_game.py` | Plays one whole game with random precons and a human who only passes; used to look for AI look-ahead failures in the engine log. |
 | `bridge/smoke.py` | Plays a whole game through the bridge with a scripted player. `SMOKE_PLAY=1` makes it cast spells. |
 | `engine/` | Forge's working folder: `res` links to Forge's card data; preferences, cache and `bridge.log` live here. |
 | `vendor/forge/` | Forge source checkout (GPL-3). |
@@ -57,7 +58,7 @@ The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.jav
 
 | Patch | Why |
 |---|---|
-| `forge-ai-game-copy.patch` | The AI copies the game before each look-ahead. A commander melded into another permanent (Bruna into Brisela), or an effect card that had left the command zone (the monarch after it changed hands), could not be found in the copy, which made every look-ahead fail for as long as that lasted and left the opponents on their fallback rules. The copy now skips what it cannot find. |
+| `forge-ai-lookahead.patch` | The AI copies the game before each look-ahead. The copy threw, and the look-ahead was lost for as long as the situation lasted (often the rest of the game), on: a commander melded into another permanent (Bruna into Brisela); an effect card that had left the command zone (the monarch after it changed hands); a card that remembers an earlier object of a card that has since moved; a card left behind by a player who is out of the game. The copy now skips what it cannot find. A simulated turn also stops instead of throwing when something on the stack will not resolve. |
 
 After changing Forge's source, save the change with `git diff > ../../patches/<name>.patch` from `vendor/forge`.
 

@@ -16,7 +16,7 @@ class Bridge:
         cp = open(f"{ROOT}/bridge/build/run.classpath").read().strip()
         self.proc = subprocess.Popen(
             [f"{ROOT}/tools/jdk/Contents/Home/bin/java", "-Xmx4g", "-cp", cp, "demonstrate.bridge.Main", "--assets", f"{ROOT}/engine/"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(f"{ROOT}/bridge/build/combat.stderr", "w"), text=True, bufsize=1)
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.environ.get("BRIDGE_STDERR", f"{ROOT}/bridge/build/combat.stderr"), "w"), text=True, bufsize=1)
         self.q = queue.Queue()
         self.state = None
         self.asks = []          # every ask seen, for assertions

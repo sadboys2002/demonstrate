@@ -1,0 +1,87 @@
+diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
+index 4ae16af5..9e2bc01b 100644
+--- a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
++++ b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
+@@ -160,9 +160,13 @@ public class GameCopier {
+ 
+         for (Player origPlayer : playerMap.keySet()) {
+             Player newPlayer = playerMap.get(origPlayer);
+-            origPlayer.copyCommandersToSnapshot(newPlayer, gameObjectMap::map);
++            // Look these up without the "couldn't map" exception: a commander that is melded into another
++            // permanent, or an effect card (the monarch, the initiative...) that left the command zone but
++            // still claims to be in it, has no counterpart in the copy. Both callees cope with null; throwing
++            // here made every simulation fail for as long as that state lasted.
++            origPlayer.copyCommandersToSnapshot(newPlayer, cardMap::get);
+             origPlayer.copyKnownTopCardToSnapshot(newPlayer, gameObjectMap::map);
+-            origPlayer.copyEffectCardsToSnapshot(newPlayer, gameObjectMap::map);
++            origPlayer.copyEffectCardsToSnapshot(newPlayer, cardMap::get);
+             ((PlayerZoneBattlefield) newPlayer.getZone(ZoneType.Battlefield)).setTriggers(true);
+         }
+         newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
+@@ -183,6 +187,12 @@ public class GameCopier {
+                         if (o instanceof SpellAbility) {
+                             continue;
+                         }
++                        // A remembered card can also be an earlier object of a card that has since changed zones
++                        // (it still names its old zone, so the check above lets it through). It has no counterpart
++                        // in the copy; throwing here failed every simulation while such a card was around.
++                        if (o instanceof Card && !cardMap.containsKey(o)) {
++                            continue;
++                        }
+                         c.addRemembered(find((GameObject) o));
+                     } else {
+                         System.err.println(c + " Remembered: " + o + "/" + o.getClass());
+@@ -314,11 +324,15 @@ public class GameCopier {
+ 
+         for (Card card : origGame.getCardsIn(ZoneType.Battlefield)) {
+             Card otherCard = cardMap.get(card);
++            if (otherCard == null) {
++                continue; // not copied, see addCard
++            }
+             otherCard.setGameTimestamp(card.getGameTimestamp());
+             otherCard.setLayerTimestamp(card.getLayerTimestamp());
+             otherCard.setSickness(card.hasSickness());
+             otherCard.setState(card.getCurrentStateName(), false);
+-            if (card.isAttachedToEntity()) {
++            if (card.isAttachedToEntity()
++                    && !(card.getEntityAttachedTo() instanceof Card && !cardMap.containsKey(card.getEntityAttachedTo()))) {
+                 GameEntity ge = gameObjectMap.map(card.getEntityAttachedTo());
+                 otherCard.setEntityAttachedTo(ge);
+                 ge.addAttachedCard(otherCard);
+@@ -347,6 +361,9 @@ public class GameCopier {
+ 
+         for (Card card : origGame.getCardsIn(ZoneType.Command)) {
+             Card otherCard = cardMap.get(card);
++            if (otherCard == null) {
++                continue; // not copied, see addCard
++            }
+             if (card.getEffectSource() != null) {
+                 // this matters for correct MayPlay matching
+                 otherCard.setEffectSource(cardMap.get(card.getEffectSource()));
+@@ -464,6 +481,12 @@ public class GameCopier {
+ 
+     private void addCard(Game newGame, ZoneType zone, Card c, Player aiPlayer) {
+         final Player owner = playerMap.get(c.getOwner());
++        if (owner == null || (zone == ZoneType.Battlefield && playerMap.get(c.getController()) == null)) {
++            // Left behind by a player who is out of the game. The copy only has the players still in it, and a
++            // card without an owner there breaks the simulation (it used to end every one with a
++            // NullPointerException), so such a card is not copied; what refers to it skips it below.
++            return;
++        }
+         final Card newCard = createCardCopy(newGame, owner, c, aiPlayer);
+         cardMap.put(c, newCard);
+ 
+diff --git a/forge-game/src/main/java/forge/game/phase/PhaseHandler.java b/forge-game/src/main/java/forge/game/phase/PhaseHandler.java
+index 19206268..93bd0864 100644
+--- a/forge-game/src/main/java/forge/game/phase/PhaseHandler.java
++++ b/forge-game/src/main/java/forge/game/phase/PhaseHandler.java
+@@ -1363,6 +1363,9 @@ public class PhaseHandler implements IHasForgeLog {
+             if (resolver != null) {
+                 resolver.run();
+             }
++            if (!game.getStack().isEmpty()) {
++                return false; // something on the stack would not resolve: the phase cannot end, so stop here
++            }
+             onPhaseEnd();
+             // ending a phase (end of turn effects, cleanup) can put triggers on the stack: they must be gone before the next one
+             for (int i = 0; resolver != null && i < 3 && !game.getStack().isEmpty() && !game.isGameOver(); i++) {
