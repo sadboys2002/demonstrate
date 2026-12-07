@@ -44,6 +44,9 @@ final class Engine: ObservableObject {
     }
     /// True once you chose to keep watching a game you are out of.
     @Published var watching = false
+    /// Counts the engine's "setupDone" messages: a board setup (test hook) is applied on another engine thread, and
+    /// nothing may be sent to the game until it has finished.
+    @Published var setupsDone = 0
     /// Set when the engine reported an uncaught error during a game; the game is probably stuck.
     @Published var crash: String?
     /// Steps where the engine stops for me even with an empty stack, on my turn and on opponents' turns.
@@ -201,6 +204,8 @@ final class Engine: ObservableObject {
                         }
                     }
                 }
+            case "setupDone":
+                DispatchQueue.main.async { self.setupsDone += 1 }
             case "crash":
                 let m = try decoder.decode(NoticeMessage.self, from: line)
                 DispatchQueue.main.async { self.crash = m.message ?? "Unknown error" }

@@ -320,7 +320,7 @@ final class DebugPilot {
     //
     // DEMONSTRATE_SCRIPT=<file of JSON lines>. The pilot passes priority until it is my first main phase, then
     // runs one step every 0.6 s:
-    //   {"setup": ["p0battlefield=...", ...]}   replace the board (bridge test hook)
+    //   {"setup": ["p0battlefield=...", ...]}   replace the board (bridge test hook); the next step waits for it to finish
     //   {"send": {"t": "crashTest"}}             any raw message to the engine
     //   {"ok": true} / {"cancel": true}          press a prompt button
     //   {"card": "Name", "of": 0, "n": 0}        click the n-th card of that name; "of" 0 is me, 1-3 the opponents
@@ -368,8 +368,11 @@ final class DebugPilot {
         let s = engine.state
         func owner(_ i: Int) -> PlayerState? { i == 0 ? s?.mePlayer : s?.opponents.dropFirst(i - 1).first }
         if let lines = step["setup"] as? [String] {
+            // The engine replaces the board on another thread: the next step waits until it says it has finished.
+            let before = engine.setupsDone
             engine.send(["t": "setup", "lines": lines])
-            delay = 1.5
+            afterSetup(before, engine, deadline: Date().addingTimeInterval(30)) { self.step(steps.dropFirst(), engine) }
+            return
         } else if let raw = step["send"] as? [String: Any] {
             engine.send(raw)
         } else if step["ok"] != nil {
@@ -400,6 +403,17 @@ final class DebugPilot {
             NSApp.terminate(nil)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.step(steps.dropFirst(), engine) }
+    }
+
+    /// Runs `next` once the engine has reported the setup finished, and the new board has had a moment to arrive.
+    private func afterSetup(_ before: Int, _ engine: Engine, deadline: Date, _ next: @escaping () -> Void) {
+        if engine.setupsDone > before {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: next)
+        } else if Date() > deadline {
+            NSLog("Demonstrate script: the engine never reported the setup finished; stopping the script")
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.afterSetup(before, engine, deadline: deadline, next) }
+        }
     }
 
     /// A made-up question of each kind, built from cards on the table, so the dialogs can be looked at.
