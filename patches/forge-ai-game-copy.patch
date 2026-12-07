@@ -1,0 +1,20 @@
+diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
+index 4ae16af5..047d1c75 100644
+--- a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
++++ b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
+@@ -160,9 +160,13 @@ public class GameCopier {
+ 
+         for (Player origPlayer : playerMap.keySet()) {
+             Player newPlayer = playerMap.get(origPlayer);
+-            origPlayer.copyCommandersToSnapshot(newPlayer, gameObjectMap::map);
++            // Look these up without the "couldn't map" exception: a commander that is melded into another
++            // permanent, or an effect card (the monarch, the initiative...) that left the command zone but
++            // still claims to be in it, has no counterpart in the copy. Both callees cope with null; throwing
++            // here made every simulation fail for as long as that state lasted.
++            origPlayer.copyCommandersToSnapshot(newPlayer, cardMap::get);
+             origPlayer.copyKnownTopCardToSnapshot(newPlayer, gameObjectMap::map);
+-            origPlayer.copyEffectCardsToSnapshot(newPlayer, gameObjectMap::map);
++            origPlayer.copyEffectCardsToSnapshot(newPlayer, cardMap::get);
+             ((PlayerZoneBattlefield) newPlayer.getZone(ZoneType.Battlefield)).setTriggers(true);
+         }
+         newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);

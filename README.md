@@ -43,11 +43,23 @@ The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.jav
 1. Unpack a JDK 17 (Temurin) to `tools/jdk` and Maven 3.9 to `tools/maven`.
 2. Clone Forge into `vendor/forge` (`https://github.com/Card-Forge/forge`); this project was built against commit
    `71f1d26221218f88270a59de611bb846335119cb`.
-3. Build Forge with the command under "Rebuilding Forge".
-4. Write the classpath the bridge compiles against, from `vendor/forge`:
+3. Apply this project's Forge patches, from `vendor/forge`: `git apply ../../patches/*.patch`
+   (see "Forge patches").
+4. Build Forge with the command under "Rebuilding Forge".
+5. Write the classpath the bridge compiles against, from `vendor/forge`:
    `mvn -Dmaven.repo.local=../../tools/m2 -pl forge-gui -am org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.includeScope=runtime -Dmdep.outputFile=../../bridge/build/forge.classpath`
    (same `JAVA_HOME` and `mvn` as the build command).
-5. `./run.sh`
+6. `./run.sh`
+
+## Forge patches
+
+`vendor/forge` is upstream Forge at the commit above plus the patches in `patches/`:
+
+| Patch | Why |
+|---|---|
+| `forge-ai-game-copy.patch` | The AI copies the game before each look-ahead. A commander melded into another permanent (Bruna into Brisela), or an effect card that had left the command zone (the monarch after it changed hands), could not be found in the copy, which made every look-ahead fail for as long as that lasted and left the opponents on their fallback rules. The copy now skips what it cannot find. |
+
+After changing Forge's source, save the change with `git diff > ../../patches/<name>.patch` from `vendor/forge`.
 
 ## Rebuilding Forge
 
