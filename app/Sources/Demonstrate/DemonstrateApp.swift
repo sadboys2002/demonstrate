@@ -243,7 +243,7 @@ struct LobbyView: View {
 }
 
 /// Test scaffolding, driven by environment variables so it never runs in normal use:
-///   DEMONSTRATE_AUTOSTART=1         start a game with the first four precons as soon as the engine is ready
+///   DEMONSTRATE_AUTOSTART=1         start a game with the first four precons as soon as the engine is ready (2: the next four...)
 ///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
 ///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25) and quit
 ///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
@@ -258,7 +258,9 @@ final class DebugPilot {
         if env["DEMONSTRATE_AUTOSTART"] != nil {
             engine.$decks.filter { $0.count >= 4 }.first().sink { decks in
                 // @Published fires in willSet; start after the engine has finished handling "ready"
-                DispatchQueue.main.async { engine.startGame(human: decks[0], ai: Array(decks[1...3])) }
+                // DEMONSTRATE_AUTOSTART=2, 3... takes the next four precons instead of the first four
+                let from = (max(1, Int(env["DEMONSTRATE_AUTOSTART"] ?? "") ?? 1) - 1) * 4 % max(1, decks.count - 3)
+                DispatchQueue.main.async { engine.startGame(human: decks[from], ai: Array(decks[(from + 1)...(from + 3)])) }
             }.store(in: &bag)
         }
         if let until = env["DEMONSTRATE_AUTOPILOT"].flatMap(Int.init) {
