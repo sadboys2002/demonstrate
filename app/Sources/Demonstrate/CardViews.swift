@@ -99,6 +99,8 @@ struct CardTile: View {
     let card: Card
     var large = false
     var interactive = true
+    /// Lines the name may take; a card under another one shows only a strip, where a second line would be cut off.
+    var nameLines = 2
 
     private var width: CGFloat { large ? 118 : 92 }
     private var height: CGFloat { large ? 86 : 62 }
@@ -126,7 +128,7 @@ struct CardTile: View {
             HStack(alignment: .top, spacing: 3) {
                 Text(card.name)
                     .font(.system(size: large ? 11.5 : 10, weight: .semibold))
-                    .lineLimit(2)
+                    .lineLimit(nameLines)
                     .minimumScaleFactor(0.85)
                     .foregroundStyle(.black.opacity(0.88))
                 Spacer(minLength: 0)

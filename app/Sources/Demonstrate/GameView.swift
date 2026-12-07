@@ -217,8 +217,8 @@ struct CardStack: View {
     private static let strip: CGFloat = 17
 
     /// Card tiles are slightly see-through; in a stack the card underneath must not show through.
-    private func solid(_ c: Card) -> some View {
-        CardTile(card: c).background(RoundedRectangle(cornerRadius: 6).fill(Theme.panel))
+    private func solid(_ c: Card, strip: Bool = false) -> some View {
+        CardTile(card: c, nameLines: strip ? 1 : 2).background(RoundedRectangle(cornerRadius: 6).fill(Theme.panel))
     }
 
     var body: some View {
@@ -227,7 +227,7 @@ struct CardStack: View {
         } else {
             ZStack(alignment: .top) {
                 ForEach(Array(attached.enumerated()), id: \.element.id) { i, a in
-                    solid(a).padding(.top, CGFloat(i) * Self.strip)
+                    solid(a, strip: true).padding(.top, CGFloat(i) * Self.strip)
                 }
                 solid(card).padding(.top, CGFloat(attached.count) * Self.strip)
             }
