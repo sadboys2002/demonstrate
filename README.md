@@ -93,6 +93,12 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
 - **Blocking:** click an attacker, then the creatures that block it. Several blockers on one attacker is fine.
 - **Damage:** Forge follows the current rules, so there is no blocker-ordering step. When damage can be split
   (several blockers, trample) a dialog asks for the split and enforces lethal-before-trample.
+- **Can't lose, can't win:** a card that keeps a player in the game is named in their name bar ("Can't lose · Platinum
+  Angel", "No loss at 0 life · Phyrexian Unlife", "Damage stops at 1 · Worship", "One rescue · Exquisite Archangel").
+  Once it is the only thing keeping them in (0 or less life, ten poison, 21 commander damage) the line is filled in,
+  "KEPT IN BY Platinum Angel", and the life total turns blue. "Can't win · ..." is the yellow line. Hover for the sentence.
+  A trigger that returns every time it resolves (Transcendence at 20 life beside Platinum Angel) is passed for you from
+  the fourth repeat; Forge ends that game as a draw after 50.
 - **Stops:** the Stops button on the turn strip chooses the steps where the game waits for you.
   "Pass until end of turn" is in the … menu next to the prompt buttons.
 
@@ -150,6 +156,13 @@ Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refr
   or at my end step (Revel in Riches with ten Treasures and not with nine, Mechanized Production, Simic Ascendancy,
   Biovisionary) with every other player marked as lost to that card, and a card that knocks only me out (Phage the
   Untouchable) while the game goes on.
+- `python3 -I -u bridge/cantlose_test.py` checks "you can't lose" and "you can't win" cards the same way: a player at 0 or
+  less life kept in by Platinum Angel (me, and an opponent with ten poison counters), with the card named in the state
+  (`shields`); the loss with its real reason the moment the card leaves; 21 commander damage and a tenth poison counter
+  against Platinum Angel; an alternate win stopped by it (an opponent's Revel in Riches, my own Thassa's Oracle);
+  Phyrexian Unlife turning damage into poison; Angel's Grace running out; Worship; Exquisite Archangel; Lich's Mastery;
+  Abyssal Persecutor keeping three opponents at 0 in until it is sacrificed; and Transcendence beside Platinum Angel,
+  a loop that ends in a draw after four presses of OK.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

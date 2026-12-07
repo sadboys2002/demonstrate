@@ -189,7 +189,7 @@ final class Engine: ObservableObject {
             case "gameOver":
                 let m = try decoder.decode(GameOverMessage.self, from: line)
                 DispatchQueue.main.async {
-                    self.winner = m.winner
+                    self.winner = m.winner?.isEmpty == false ? m.winner : nil   // a draw comes with an empty name
                     self.gameOver = true
                 }
             case "notice":

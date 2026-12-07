@@ -121,7 +121,8 @@ def play(seed, mode, decks, out, timeout):
                     end = time.time() + 1.5   # the last snapshot, with everybody's outcome, may follow the event
                     while time.time() < end:
                         x = get(0.2)
-                        if x and x["t"] == "state": state = x
+                        # (after a draw an all-AI match goes straight on to another game: keep to the one that ended)
+                        if x and x["t"] == "state" and x["gameOver"]: state = x
                     break
             if mode == "pass" and state and time.time() - last_act > 0.25 and q.empty():
                 p = state["prompt"]; act = None
@@ -185,6 +186,7 @@ def report(res, out=sys.stdout):
     for i, p in enumerate(res["players"]):
         deck = deck_label(decks[i]) if i < len(decks) else "?"
         if p["won"]: how = "WON" + (f" by {p['winSource']}" if p["winSource"] else " as the last player left")
+        elif p["lossReason"] == "draw": how = "draw"
         elif p["lost"] or p["lossReason"]:
             how = "lost on turn %s: %s" % (p["lostOnTurn"] or "?", REASONS.get(p["lossReason"], p["lossReason"] or "no reason given"))
             if p["lossSource"]: how += f" ({p['lossSource']})"

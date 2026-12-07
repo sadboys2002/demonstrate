@@ -70,12 +70,20 @@ struct PlayerHeader: View {
     /// Commander damage this player has taken, one entry per dealing commander.
     private var commanderDamageToMe: [CommanderDamage] { state.commanderDamage(to: player) }
 
+    /// The card keeping this player in a game they would otherwise be out of by now.
+    private var keptIn: Shield? {
+        guard state.wouldBeOut(player) != nil else { return nil }
+        let shields = player.shields ?? []
+        return shields.first { $0.kind == "cantLose" } ?? (player.life <= 0 ? shields.first { $0.kind == "zeroLife" } : nil)
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             Text("\(player.life)")
                 .font(.system(size: 22, weight: .bold, design: .rounded))
-                .foregroundStyle(player.lost ? Theme.dim : Theme.ink)
+                .foregroundStyle(player.lost ? Theme.dim : keptIn != nil ? Theme.chosen : Theme.ink)
                 .frame(minWidth: 38)
+                .help(keptIn.map { state.shieldSentence($0, for: player) } ?? "")
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(player.name)
@@ -111,6 +119,12 @@ struct PlayerHeader: View {
                         .font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.danger)
                         .lineLimit(1)
                         .help(state.lossSentence(player) ?? "")
+                }
+                if !player.lost {
+                    ForEach(["cantLose", "zeroLife", "rescue", "lifeFloor", "cantWin"], id: \.self) { kind in
+                        let of = (player.shields ?? []).filter { $0.kind == kind }
+                        if !of.isEmpty { ShieldChip(state: state, player: player, kind: kind, shields: of) }
+                    }
                 }
                 HStack(spacing: 8) {
                     Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait").help("Cards in hand")
@@ -157,6 +171,61 @@ struct PlayerHeader: View {
         .contentShape(Rectangle())
         .onTapGesture { engine.click(player: player.id) }
         .accessibilityLabel(Text("\(player.name), \(player.life) life"))
+    }
+}
+
+/// One line of a name bar for the cards that keep the player in the game ("Can't lose · Platinum Angel"), or from
+/// winning it. Filled in once they are the only thing keeping the player in: at 0 or less life, ten poison, 21
+/// commander damage. All the cards of one kind share a line, so four Platinum Angels do not fill the bar.
+struct ShieldChip: View {
+    let state: GameState
+    let player: PlayerState
+    let kind: String
+    let shields: [Shield]
+
+    /// The player would be out by now without these cards.
+    private var holding: Bool {
+        guard state.wouldBeOut(player) != nil else { return false }
+        return kind == "cantLose" || (kind == "zeroLife" && player.life <= 0)
+    }
+    private var words: String {
+        switch kind {
+        case "cantLose": return holding ? "KEPT IN BY" : "Can't lose ·"
+        case "zeroLife": return holding ? "KEPT IN BY" : "No loss at 0 life ·"
+        case "rescue": return "One rescue ·"
+        case "lifeFloor": return "Damage stops at 1 ·"
+        case "cantWin": return "Can't win ·"
+        default: return kind
+        }
+    }
+    /// "Platinum Angel (yours)", or for several cards their names, each once.
+    private var sources: String {
+        if shields.count == 1 { return state.shieldSource(shields[0], for: player) }
+        var names: [String] = []
+        for s in shields where !names.contains(s.source) { names.append(s.source) }
+        return names.map { n in
+            let count = shields.filter { $0.source == n }.count
+            return count > 1 ? "\(count) × \(n)" : n
+        }.joined(separator: ", ")
+    }
+    private var tip: String { shields.map { state.shieldSentence($0, for: player) }.joined(separator: "\n") }
+    private var tint: Color { kind == "cantWin" ? Theme.selectable : Theme.chosen }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Image(systemName: kind == "cantWin" ? "nosign" : "shield.lefthalf.filled")
+            // up to three lines: my own bar is narrow, and the card's name is the point of the line
+            Text("\(words) \(sources)")
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: 9.5, weight: holding ? .heavy : .semibold))
+        .foregroundStyle(holding ? Color.black : tint)
+        .padding(.horizontal, holding ? 5 : 0)
+        .padding(.vertical, holding ? 1 : 0)
+        .background(RoundedRectangle(cornerRadius: 6).fill(holding ? tint : .clear))
+        .help(tip)
+        .accessibilityLabel(Text(tip))
     }
 }
 

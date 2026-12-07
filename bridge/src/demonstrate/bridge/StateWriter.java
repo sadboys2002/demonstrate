@@ -27,6 +27,12 @@ final class StateWriter {
             MagicColor.GREEN, MagicColor.COLORLESS };
 
     private final Predicate<CardView> mayView;
+    /** "Can't lose" and "can't win" log lines already sent in the current turn. */
+    private final java.util.Set<String> saidThisTurn = new java.util.HashSet<>();
+    private final java.util.Set<String> saidLastTurn = new java.util.HashSet<>();
+    /** Stack lines of the run of repeats being read, with how often each has come, and how many were left out. */
+    private final java.util.Map<String, Integer> run = new java.util.HashMap<>();
+    private int runSkipped;
 
     StateWriter(Predicate<CardView> mayView) {
         this.mayView = mayView;
@@ -68,6 +74,44 @@ final class StateWriter {
                 if (e.message() != null && e.message().endsWith("has restored control over themself")) {
                     continue;   // Forge says this of every player as a game ends; it tells the reader nothing
                 }
+                // Forge logs "You can't lose the game" each time its state check is stopped by Platinum Angel and the
+                // like: with a player at 0 life that is several lines per spell, 198 in two turns of one test game.
+                // It is said once, and again only after a whole turn in which it did not come up.
+                if (e.type() == forge.game.GameLogEntryType.TURN) {
+                    saidLastTurn.clear();
+                    saidLastTurn.addAll(saidThisTurn);
+                    saidThisTurn.clear();
+                } else if (e.type() == forge.game.GameLogEntryType.EFFECT_REPLACED && e.message() != null
+                        && (e.message().contains("lose the game") || e.message().contains("win the game"))
+                        && (!saidThisTurn.add(e.message()) || saidLastTurn.contains(e.message()))) {
+                    continue;
+                }
+                // A trigger that keeps coming back (Transcendence beside Platinum Angel, 50 times before Forge calls the
+                // draw) writes the same two lines each time. Three of each are shown, then a count when it stops.
+                boolean stackLine = e.type() == forge.game.GameLogEntryType.STACK_ADD || e.type() == forge.game.GameLogEntryType.STACK_RESOLVE;
+                Integer seen = stackLine && e.message() != null ? run.get(e.message()) : null;
+                if (seen != null) {
+                    run.put(e.message(), seen + 1);
+                    if (seen >= 3) {
+                        runSkipped++;
+                        continue;
+                    }
+                } else if (stackLine && e.message() != null && run.size() < 2 && runSkipped == 0) {
+                    run.put(e.message(), 1);   // "X triggered", then what the trigger says: the two lines of one repeat
+                } else {
+                    if (runSkipped > 0) {
+                        JsonObject more = new JsonObject();
+                        more.addProperty("type", "INFORMATION");
+                        more.addProperty("text", "(the same " + (run.size() == 1 ? "line" : run.size() + " lines") + " "
+                                + runSkipped / Math.max(1, run.size()) + " more times)");
+                        log.add(more);
+                    }
+                    run.clear();
+                    runSkipped = 0;
+                    if (stackLine && e.message() != null) {
+                        run.put(e.message(), 1);
+                    }
+                }
                 JsonObject le = new JsonObject();
                 le.addProperty("type", e.type().name());
                 le.addProperty("text", BridgeGui.tidy(e.message()));
@@ -87,6 +131,7 @@ final class StateWriter {
         o.addProperty("life", p.getLife());
         o.addProperty("lost", p.getHasLost());
         outcome(o, p, gv);
+        o.add("shields", shields(p, gv));
         o.addProperty("hasPriority", p.getHasPriority());
         o.add("counters", counters(p));
 
@@ -174,6 +219,78 @@ final class StateWriter {
         if (out.loseConditionSpell != null) {
             o.addProperty("lossSource", out.loseConditionSpell);
         }
+    }
+
+    /**
+     * The cards that stand between this player and the end of their game, asked of Forge the way its own state check
+     * asks: [{"kind", "source", "controller"}], where kind is
+     *   cantLose   "you can't lose the game" (Platinum Angel; for an opponent of its controller, Abyssal Persecutor)
+     *   zeroLife   "you don't lose the game for having 0 or less life" (Phyrexian Unlife)
+     *   rescue     "if you would lose the game, instead ..." (Exquisite Archangel): it works once
+     *   lifeFloor  "damage that would reduce your life total to less than 1 reduces it to 1 instead" (Worship)
+     *   cantWin    this player can't win the game (an opponent's Platinum Angel, their own Abyssal Persecutor)
+     * "source" is the card to name: for a spell's or an emblem's lasting effect, the card it came from.
+     * Empty for a player who is out and once the game is over.
+     */
+    private JsonArray shields(PlayerView p, GameView gv) {
+        JsonArray a = new JsonArray();
+        forge.game.Game game = gv.getGame();
+        forge.game.player.Player pl = game == null ? null : game.getPlayer(p);
+        if (pl == null || gv.isGameOver() || pl.getOutcome() != null) {
+            return a;
+        }
+        forge.game.replacement.ReplacementHandler rh = game.getReplacementHandler();
+        java.util.Set<forge.game.replacement.ReplacementEffect> seen = new java.util.HashSet<>();
+        // a loss to a card's effect is stopped only by a blanket "can't lose"; what else stops a loss for life is narrower
+        for (forge.game.player.GameLossReason reason : List.of(forge.game.player.GameLossReason.SpellEffect,
+                forge.game.player.GameLossReason.LifeReachedZero)) {
+            java.util.Map<forge.game.ability.AbilityKey, Object> params = forge.game.ability.AbilityKey.mapFromAffected(pl);
+            params.put(forge.game.ability.AbilityKey.LoseReason, reason);
+            for (forge.game.replacement.ReplacementEffect re : rh.getReplacementList(forge.game.replacement.ReplacementType.GameLoss, params, null)) {
+                if (!seen.add(re)) {
+                    continue;
+                }
+                boolean cant = re.getLayer() == forge.game.replacement.ReplacementLayer.CantHappen;
+                shield(a, !cant ? "rescue" : reason == forge.game.player.GameLossReason.SpellEffect ? "cantLose" : "zeroLife", re);
+            }
+        }
+        for (forge.game.replacement.ReplacementEffect re : rh.getReplacementList(forge.game.replacement.ReplacementType.GameWin,
+                forge.game.ability.AbilityKey.mapFromAffected(pl), null)) {
+            if (re.getLayer() == forge.game.replacement.ReplacementLayer.CantHappen) {
+                shield(a, "cantWin", re);
+            }
+        }
+        if (pl.getLife() >= 1) {
+            // "what if damage took all of it?"
+            java.util.Map<forge.game.ability.AbilityKey, Object> params = forge.game.ability.AbilityKey.mapFromAffected(pl);
+            params.put(forge.game.ability.AbilityKey.Amount, pl.getLife());
+            params.put(forge.game.ability.AbilityKey.IsDamage, true);
+            for (forge.game.replacement.ReplacementEffect re : rh.getReplacementList(forge.game.replacement.ReplacementType.LifeReduced, params, null)) {
+                if ("LT1".equals(re.getParam("Result"))) {
+                    shield(a, "lifeFloor", re);
+                }
+            }
+        }
+        return a;
+    }
+
+    private static void shield(JsonArray a, String kind, forge.game.replacement.ReplacementEffect re) {
+        forge.game.card.Card host = re.getHostCard();
+        forge.game.card.Card from = host == null ? null : host.getEffectSource();
+        String name = from != null ? from.getName() : host == null ? "" : host.getName();
+        for (com.google.gson.JsonElement e : a) {
+            JsonObject x = e.getAsJsonObject();
+            if (x.get("kind").getAsString().equals(kind) && x.get("source").getAsString().equals(name)) {
+                return;   // one line per card: Platinum Angel's two halves, or two copies of it
+            }
+        }
+        JsonObject o = new JsonObject();
+        o.addProperty("kind", kind);
+        o.addProperty("source", name);
+        if (host != null && host.getController() != null) {
+            o.addProperty("controller", host.getController().getId());
+        }
+        a.add(o);
     }
 
     /** Hidden zones list only the cards the local player may look at; the count is sent separately. */

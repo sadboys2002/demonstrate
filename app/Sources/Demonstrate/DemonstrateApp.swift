@@ -125,14 +125,24 @@ struct StatusView: View {
 struct GameOverOverlay: View {
     @EnvironmentObject var engine: Engine
 
+    /// Forge ended the game for everyone at once with nobody winning.
+    private var isDraw: Bool {
+        guard let players = engine.state?.players, !players.isEmpty else { return false }
+        return players.allSatisfy { $0.lossReason == "draw" }
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(spacing: 14) {
                 Text("Game over").font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.ink)
                 Text(engine.state?.players.first { $0.won == true }?.id == engine.state?.me && engine.state?.me != nil
-                     ? "You win" : engine.winner.map { "\($0) wins" } ?? "No winner").font(.system(size: 15)).foregroundStyle(Theme.dim)
-                if let state = engine.state {
+                     ? "You win" : engine.winner.map { "\($0) wins" } ?? (isDraw ? "A draw" : "No winner")).font(.system(size: 15)).foregroundStyle(Theme.dim)
+                if isDraw, let state = engine.state, let me = state.mePlayer {
+                    // one sentence, not the same one under "OUT" four times: nobody is out
+                    Text(state.lossSentence(me) ?? "").font(.system(size: 12.5)).foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center).frame(maxWidth: 440)
+                } else if let state = engine.state {
                     // how it ended for each player, in seat order
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(state.players) { p in

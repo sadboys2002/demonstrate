@@ -134,13 +134,14 @@ final class Classifier {
             String who = m.find() ? m.group(1) : "Player";
             boolean you = !who.startsWith("Opp");
             boolean opponents = !who.equals("You");
+            // "Players can't lose the game or win the game this turn" (Everybody Lives!) is all four at once
             if (line.contains("Event$ GameLoss")) {
                 if (you) tags.add("cant-lose");
-                else tags.add("opponents-cant-lose");
+                if (opponents) tags.add("opponents-cant-lose");
             }
             if (line.contains("Event$ GameWin")) {
                 if (opponents) tags.add("opponents-cant-win");
-                else tags.add("cant-win");
+                if (you) tags.add("cant-win");
             }
         }
         if (line.contains("CounterType$ POISON") || line.contains("$ Poison")) {

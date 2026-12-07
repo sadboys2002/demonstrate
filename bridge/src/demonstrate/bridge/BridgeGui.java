@@ -105,6 +105,7 @@ final class BridgeGui extends AbstractGuiGame {
                 try {
                     JsonObject state = writer.game(gv, me, logSent);
                     state.addProperty("t", "state");
+                    watchForLoop(gv);
                     state.add("prompt", prompt());
                     logSent = state.get("logSize").getAsInt();
                     out(state);
@@ -114,6 +115,52 @@ final class BridgeGui extends AbstractGuiGame {
                 }
             }
             touch(); // try again shortly
+        }
+    }
+
+    // A trigger that comes straight back each time it resolves, with nothing else on the stack: Transcendence at 20
+    // life or more beside Platinum Angel ("you lose the game", "you can't lose the game"). Forge calls the game a
+    // draw after 50 repeats (MagicStack.isRepeatingTrigger), but hands the local player priority on every one of
+    // them, which is 50 presses of OK on a stack that never changes. From the fourth repeat on we pass for them.
+    private static final int LOOP_REPEATS = 4;
+    private int loopItem = -1;
+    private int loopPassed = -1;
+    private int loopCount;
+    private String loopKey = "";
+    /** While we are passing for the player: what to tell them instead of "Priority: You". */
+    private String loopNote;
+
+    private void watchForLoop(GameView gv) {
+        loopNote = null;
+        forge.util.collect.FCollectionView<StackItemView> stack = gv.getStack();
+        if (gv.isGameOver() || stack == null || stack.isEmpty()) {
+            return;   // between two repeats the stack is empty for a moment: keep the count
+        }
+        StackItemView top = stack.getFirst();
+        if (stack.size() != 1 || !top.isTrigger() || top.isOptionalTrigger() || top.getSourceCard() == null) {
+            loopCount = 0;
+            loopKey = "";
+            return;
+        }
+        // the same trigger of the same card, in the same step of the same turn
+        String key = gv.getTurn() + "|" + gv.getPhase() + "|" + top.getSourceCard().getId() + "|" + top.getText();
+        if (top.getId() != loopItem) {
+            loopCount = key.equals(loopKey) ? loopCount + 1 : 1;
+            loopKey = key;
+            loopItem = top.getId();
+        }
+        if (loopCount >= LOOP_REPEATS && okEnabled && promptMessage.startsWith("Priority")) {
+            loopNote = top.getSourceCard().getName() + "'s trigger comes back every time it resolves and nothing changes (repeat "
+                    + loopCount + "). Passing for you: if nobody breaks the loop, the game is a draw after 50 repeats.";
+            if (loopPassed != top.getId()) {
+                loopPassed = top.getId();
+                HeadlessGui.later(() -> {
+                    IGameController gc = getGameController();
+                    if (gc != null) {
+                        gc.selectButtonOk();
+                    }
+                });
+            }
         }
     }
 
@@ -263,11 +310,12 @@ final class BridgeGui extends AbstractGuiGame {
             }
             return p;
         }
-        p.addProperty("message", energyQuestion(tidy(promptMessage)));
+        String looping = loopNote;
+        p.addProperty("message", looping != null ? looping : energyQuestion(tidy(promptMessage)));
         p.addProperty("okLabel", okLabel);
         p.addProperty("cancelLabel", cancelLabel);
-        p.addProperty("okEnabled", okEnabled);
-        p.addProperty("cancelEnabled", cancelEnabled);
+        p.addProperty("okEnabled", okEnabled && looping == null);
+        p.addProperty("cancelEnabled", cancelEnabled && looping == null);
         CardView about = promptCard;
         if (about != null) {
             p.add("card", writer.card(about));
