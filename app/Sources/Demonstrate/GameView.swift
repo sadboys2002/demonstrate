@@ -171,27 +171,66 @@ struct ZoneButton: View {
     }
 }
 
+/// One player's permanents in three rows: creatures, then artifacts, enchantments and the rest, then lands.
+/// Auras and equipment are not given a place of their own: they sit behind the card they are attached to.
 struct Battlefield: View {
+    @EnvironmentObject var engine: Engine
     let cards: [Card]
+    /// Keep all three rows at card height even when empty (my own board), so cards do not jump between rows' places.
+    var fixedRows = false
 
     var body: some View {
-        let lands = cards.filter { $0.isLand && !$0.isCreature }
-        let creatures = cards.filter { $0.isCreature }
-        let other = cards.filter { !$0.isLand && !$0.isCreature }
+        // Whatever is attached to one of these cards, whoever controls it (an opponent's Pacifism on my creature).
+        let everything = engine.state?.players.flatMap(\.battlefield) ?? cards
+        let mine = Set(cards.map(\.id))
+        let onBoard = Set(everything.map(\.id))
+        let attachments = Dictionary(grouping: everything.filter { $0.attachedTo.map(mine.contains) ?? false }, by: { $0.attachedTo! })
+        // A card of mine attached to a card on any battlefield is drawn there, with its host.
+        let free = cards.filter { !($0.attachedTo.map(onBoard.contains) ?? false) }
+        let rows = [free.filter { $0.isCreature },
+                    free.filter { !$0.isLand && !$0.isCreature },
+                    free.filter { $0.isLand && !$0.isCreature }]
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                if !creatures.isEmpty { row(creatures) }
-                if !other.isEmpty { row(other) }
-                if !lands.isEmpty { row(lands) }
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(0..<3, id: \.self) { i in
+                    if fixedRows || !rows[i].isEmpty {
+                        if i > 0 && (fixedRows || rows[..<i].contains { !$0.isEmpty }) {
+                            Rectangle().fill(Theme.panelEdge.opacity(0.6)).frame(height: 1)
+                        }
+                        FlowLayout(spacing: 5) {
+                            ForEach(rows[i]) { CardStack(card: $0, attached: attachments[$0.id] ?? []) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: fixedRows ? 62 : 0, alignment: .topLeading)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
         }
     }
+}
 
-    private func row(_ cards: [Card]) -> some View {
-        FlowLayout(spacing: 5) {
-            ForEach(cards) { CardTile(card: $0) }
+/// A permanent with what is attached to it: each aura or equipment shows its name strip above the card it is on.
+struct CardStack: View {
+    let card: Card
+    let attached: [Card]
+    private static let strip: CGFloat = 17
+
+    /// Card tiles are slightly see-through; in a stack the card underneath must not show through.
+    private func solid(_ c: Card) -> some View {
+        CardTile(card: c).background(RoundedRectangle(cornerRadius: 6).fill(Theme.panel))
+    }
+
+    var body: some View {
+        if attached.isEmpty {
+            CardTile(card: card)
+        } else {
+            ZStack(alignment: .top) {
+                ForEach(Array(attached.enumerated()), id: \.element.id) { i, a in
+                    solid(a).padding(.top, CGFloat(i) * Self.strip)
+                }
+                solid(card).padding(.top, CGFloat(attached.count) * Self.strip)
+            }
         }
     }
 }
@@ -235,7 +274,7 @@ struct MyBoard: View {
                     Spacer(minLength: 0)
                 }
                 .frame(width: 210)
-                Battlefield(cards: me.battlefield)
+                Battlefield(cards: me.battlefield, fixedRows: true)
             }
         }
     }
