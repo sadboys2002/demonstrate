@@ -18,7 +18,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import forge.ai.AiProfileUtil;
 import forge.deck.Deck;
 import forge.deck.io.DeckSerializer;
 import forge.game.GameRules;
@@ -35,7 +34,7 @@ import forge.util.MyRandom;
 /**
  * Entry point: boots Forge with no GUI and serves one Commander game at a time over stdin/stdout.
  *
- *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"],"difficulty":"Default"|"Hard"|"Hardest"}
+ *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"],"difficulty":"easy"|"normal"|"hard"}
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
  *   engine -> app: {"t":"ready","decks":[...]}  {"t":"state",...}  {"t":"ask","id":N,...}
@@ -164,20 +163,31 @@ public final class Main {
             human.setPlayer(GamePlayerUtil.getGuiPlayer());
             players.add(human);
 
-            // The opponents' Forge AI profile (res/ai/<name>.ai); anything unknown falls back to Default
-            String profile = cmd.has("difficulty") ? cmd.get("difficulty").getAsString() : "Default";
-            if (!AiProfileUtil.getAvailableProfiles().contains(profile)) {
-                System.err.println("[bridge] unknown AI difficulty " + profile + ", using Default");
-                profile = "Default";
+            // How hard the opponents play. Forge's profiles (Default, Hard, Hardest) made no measurable difference in
+            // AI-only games (lab/, difficulty ladder), the look-ahead did, so the difficulty sets that instead:
+            // easy = the heuristic AI alone, normal = the look-ahead sized by the Default profile,
+            // hard = Forge's desktop maximum (what every game got before). Without a difficulty nothing is overridden.
+            String search = null;
+            if (cmd.has("difficulty")) {
+                String difficulty = cmd.get("difficulty").getAsString();
+                search = switch (difficulty) {
+                    case "easy" -> "off";
+                    case "normal" -> "profile";
+                    case "hard" -> "max";
+                    default -> {
+                        System.err.println("[bridge] unknown AI difficulty " + difficulty + ", using hard");
+                        yield "max";
+                    }
+                };
+                System.err.println("[bridge] AI difficulty: " + difficulty + " (look-ahead " + search + ")");
             }
-            System.err.println("[bridge] AI difficulty: " + profile);
 
             int i = 1;
             for (JsonElement e : cmd.getAsJsonArray("ai")) {
                 Deck d = loadDeck(e.getAsString());
                 RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
                 String commander = d.getCommanders().isEmpty() ? d.getName() : d.getCommanders().get(0).getName();
-                rp.setPlayer(GamePlayerUtil.createAiPlayer(commander, i, profile));
+                rp.setPlayer(GamePlayerUtil.createAiPlayer(commander, i, "Default"));
                 players.add(rp);
                 i++;
             }
@@ -188,6 +198,7 @@ public final class Main {
             }
             BridgeGui g = new BridgeGui(wire);
             gui = g;
+            g.setAiSearch(search);
             GameRules rules = HostedMatch.getDefaultRules(GameType.Commander);
             rules.setGamesPerMatch(1);
             rules.setWarnAboutAICards(false); // three pop-ups listing cards the AI plays badly, before every game

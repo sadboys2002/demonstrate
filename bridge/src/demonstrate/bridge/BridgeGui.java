@@ -977,6 +977,13 @@ final class BridgeGui extends AbstractGuiGame {
     }
 
     /** Experiment switches, read from the environment: DEMONSTRATE_AI_SEARCH=max|standard|lite, DEMONSTRATE_AI_TIMEOUT=seconds. */
+    /** The opponents' look-ahead from the lobby's difficulty: "off", "profile", "max", or null to leave Forge's setting. */
+    private volatile String aiSearch;
+
+    void setAiSearch(String search) {
+        aiSearch = search;
+    }
+
     private void applyAiTuning() {
         GameView gv = getGameView();
         forge.game.Game game = gv == null ? null : gv.getGame();
@@ -987,6 +994,14 @@ final class BridgeGui extends AbstractGuiGame {
         if (search != null) {
             game.AI_FLAT_MONTE_CARLO_MAX = "max".equals(search);
             game.AI_FLAT_MONTE_CARLO_LITE = "lite".equals(search);
+        } else if (aiSearch != null) {
+            // The lobby's difficulty, set on each AI opponent: "off", "profile" or "max" (see Main.start)
+            for (forge.game.player.Player p : game.getPlayers()) {
+                if (p.getController() instanceof forge.ai.PlayerControllerAi pc) {
+                    pc.getAi().setFlatMonteCarloOverride(!"off".equals(aiSearch));
+                    pc.getAi().setFlatMonteCarloMaxOverride("max".equals(aiSearch));
+                }
+            }
         }
         String timeout = System.getenv("DEMONSTRATE_AI_TIMEOUT");
         if (timeout != null) {

@@ -188,15 +188,16 @@ struct LobbyView: View {
     @AppStorage("lobby.ai1") private var ai1 = ""
     @AppStorage("lobby.ai2") private var ai2 = ""
     @AppStorage("lobby.ai3") private var ai3 = ""
-    @AppStorage("lobby.difficulty") private var difficulty = "Default"
+    @AppStorage("lobby.aiLevel") private var difficulty = "normal"
     @AppStorage("showCardImages") private var showImages = true
 
     private static let random = "Random precon"
-    /// Forge's AI profiles, weakest first. Harder ones search further ahead and take longer per turn.
-    private static let difficulties: [(profile: String, label: String, note: String)] = [
-        ("Default", "Normal", "Forge's standard AI. Quickest turns."),
-        ("Hard", "Hard", "Looks further ahead before each play and gets defensive sooner. Turns take a little longer."),
-        ("Hardest", "Hardest", "Searches the most before each play. AI turns are noticeably slower."),
+    /// How much the opponents play out before each move, weakest first (see Main.start in the bridge).
+    /// Measured in AI-only games with the lab; harder levels win more and take longer per turn.
+    private static let difficulties: [(level: String, label: String, note: String)] = [
+        ("easy", "Easy", "Plays by rules of thumb without looking ahead. Quick turns."),
+        ("normal", "Normal", "Tries out its main options before it plays. Turns take a few seconds."),
+        ("hard", "Hard", "Tries out the most lines, including your next turn, before it plays. The slowest turns."),
     ]
 
     var body: some View {
@@ -217,12 +218,12 @@ struct LobbyView: View {
                     Text("Difficulty").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
                     VStack(alignment: .leading, spacing: 4) {
                         Picker("Difficulty", selection: $difficulty) {
-                            ForEach(Self.difficulties, id: \.profile) { Text($0.label).tag($0.profile) }
+                            ForEach(Self.difficulties, id: \.level) { Text($0.label).tag($0.level) }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         .frame(width: 300)
-                        Text(Self.difficulties.first { $0.profile == difficulty }?.note ?? "")
+                        Text(Self.difficulties.first { $0.level == difficulty }?.note ?? "")
                             .font(.system(size: 11)).foregroundStyle(Theme.dim)
                     }
                 }
@@ -233,7 +234,7 @@ struct LobbyView: View {
                 Spacer()
                 Button("Start game") {
                     engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
-                                     difficulty: Self.difficulties.contains { $0.profile == difficulty } ? difficulty : "Default")
+                                     difficulty: Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal")
                 }
                 .keyboardShortcut(.defaultAction)
                 .controlSize(.large)
