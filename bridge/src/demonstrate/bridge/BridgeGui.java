@@ -263,7 +263,7 @@ final class BridgeGui extends AbstractGuiGame {
             }
             return p;
         }
-        p.addProperty("message", tidy(promptMessage));
+        p.addProperty("message", energyQuestion(tidy(promptMessage)));
         p.addProperty("okLabel", okLabel);
         p.addProperty("cancelLabel", cancelLabel);
         p.addProperty("okEnabled", okEnabled);
@@ -882,6 +882,37 @@ final class BridgeGui extends AbstractGuiGame {
     private static final java.util.regex.Pattern VOTE_ENTRY = java.util.regex.Pattern.compile("(?:^|, )([^=\\[\\]]+)=\\[([^\\]]*)\\]");
 
     /** Card names without Forge's internal "(123)" id. */
+    private static final java.util.regex.Pattern SPEND_ENERGY = java.util.regex.Pattern.compile("Do you want to spend (\\d+) Energy counters?\\?");
+
+    /**
+     * Forge asks for energy that is not part of an activation cost (Satya's "sacrifice that token unless you pay",
+     * Harnessed Lightning) as "Do you want to spend 4 Energy counter?", with no word on what it is for or how much
+     * there is. Ask it the way activation costs are asked, "Pay {E}{E}{E}{E}? (You have 6 {E})", and add the
+     * ability on top of the stack when the question does not already carry its effect.
+     */
+    private String energyQuestion(String message) {
+        java.util.regex.Matcher m = message == null ? null : SPEND_ENERGY.matcher(message);
+        PlayerView local = me;
+        if (m == null || !m.find() || local == null) {
+            return message;
+        }
+        int amount = Integer.parseInt(m.group(1));
+        int have = local.getCounters(forge.game.card.CounterEnumType.ENERGY);
+        String cost = amount == 0 ? "Pay no {E}" : amount <= 6 ? "Pay " + "{E}".repeat(amount) : "Pay " + amount + " {E}";
+        String rest = message.substring(m.end()).trim();
+        if (rest.startsWith("-")) {
+            rest = rest.substring(1).trim();
+        }
+        if (rest.isEmpty()) {
+            GameView gv = getGameView();
+            StackItemView top = gv == null ? null : gv.peekStack();
+            if (top != null && top.getText() != null) {
+                rest = tidy(top.getText()).replaceAll("\\(\\[([^\\]]*)\\]\\)", "($1)").replaceAll("\\s*\\[[^\\]]*\\]\\s*$", "").trim();
+            }
+        }
+        return message.substring(0, m.start()) + cost + "? (You have " + have + " {E})" + (rest.isEmpty() ? "" : "\n" + rest);
+    }
+
     static String tidy(String s) {
         return s == null ? null : CARD_ID.matcher(s).replaceAll("");
     }

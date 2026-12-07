@@ -138,6 +138,9 @@ Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refr
   damage outside combat, a commander someone else controls, partners), the reason each player is out, and mulligans.
   Pass scenario names to run only some. The board cannot be replaced once a player is out, so a scenario that
   eliminates someone starts a new game when it is done.
+- `python3 -I -u bridge/energy_test.py` checks energy ({E}) the same way: the counts for me and an opponent, "you get
+  {E}{E}" triggers, energy as an activation cost and its refusal with too little, "pay any amount of {E}", Aether Hub
+  while paying for a spell, and Satya's "sacrifice unless you pay" at the end step.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

@@ -117,13 +117,30 @@ struct PlayerHeader: View {
                     Label("\(player.libraryCount)", systemImage: "square.stack.3d.up").help("Cards in library")
                     ZoneButton(title: "Graveyard", icon: "leaf", cards: player.graveyard)
                     ZoneButton(title: "Exile", icon: "circle.dashed", cards: player.exile)
-                    ForEach(player.counters.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
-                        Text("\(v) \(k)").foregroundStyle(Theme.danger)
-                    }
                 }
                 .font(.system(size: 10.5))
                 .foregroundStyle(Theme.dim)
                 .labelStyle(.titleAndIcon)
+                if !player.counters.isEmpty {
+                    // a row of its own: my own bar is 210 points wide, and one more item in the row above squeezed
+                    // every number in it (hand, library, the counters themselves) down to nothing
+                    HStack(spacing: 8) {
+                        if let energy = player.counters["Energy"] {
+                            // a resource, not a threat: its own chip instead of the red of poison and the like
+                            Label("\(energy)", systemImage: "bolt.circle.fill")
+                                .font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.selectable)
+                                .help("\(energy) energy counter\(energy == 1 ? "" : "s") ({E})")
+                                .accessibilityLabel(Text("\(energy) energy"))
+                        }
+                        ForEach(player.counters.filter { $0.key != "Energy" }.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
+                            Text("\(v) \(k)").foregroundStyle(Theme.danger)
+                        }
+                    }
+                    .font(.system(size: 10.5))
+                    .labelStyle(.titleAndIcon)
+                    .lineLimit(1)
+                    .fixedSize()
+                }
                 if !commanderDamageToMe.isEmpty {
                     // a row of its own: with two or three commanders at the table it would push the counts above off the bar
                     HStack(spacing: 5) {
