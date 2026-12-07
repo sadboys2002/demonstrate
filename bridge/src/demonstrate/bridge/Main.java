@@ -269,7 +269,7 @@ public final class Main {
         return new File(ForgeConstants.RES_DIR + "quest/commanderprecons");
     }
 
-    private static List<String> preconNames() {
+    static List<String> preconNames() {
         List<String> names = new ArrayList<>();
         File[] files = preconDir().listFiles((dir, name) -> name.endsWith(".dck"));
         if (files != null) {
@@ -282,7 +282,7 @@ public final class Main {
     }
 
     /** A deck is either the name of a bundled Commander precon or an absolute path to a .dck file. */
-    private static Deck loadDeck(String nameOrPath) {
+    static Deck loadDeck(String nameOrPath) {
         File f = new File(nameOrPath);
         if (!f.isAbsolute()) {
             f = new File(preconDir(), nameOrPath + ".dck");

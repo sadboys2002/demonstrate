@@ -13,3 +13,6 @@
 /engine/bridge.log
 /engine/forge.profile.properties
 __pycache__/
+
+# AI lab results, logs and merged profiles (see lab/server.py)
+/lab/run/

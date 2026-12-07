@@ -24,6 +24,7 @@ Commander precons. The engine takes 10–15 seconds to load the card pool.
 | `engine/` | Forge's working folder: `res` links to Forge's card data; preferences, cache and `bridge.log` live here. |
 | `vendor/forge/` | Forge source checkout (GPL-3). |
 | `tools/` | Project-local JDK 17, Maven and Maven repository. Nothing is installed system-wide. |
+| `lab/` | The AI lab: plays AI-only games to measure and compare AI strength (see "AI lab"). |
 
 ## How the pieces talk
 
@@ -69,6 +70,34 @@ cd vendor/forge && JAVA_HOME=../../tools/jdk/Contents/Home ../../tools/maven/bin
 ```
 
 Then run `bridge/build.sh`.
+
+## AI lab
+
+```bash
+lab/lab.sh
+```
+
+then open http://127.0.0.1:8765. The lab plays four-player Commander games with only Forge AIs at the table and
+shows how strong each AI configuration is, so a change to the AI can be judged by results instead of by feel.
+
+- **An AI** is a profile (Forge's `res/ai/*.ai` or a variant in `lab/profiles/`), a search mode and an engine build.
+  Search modes: *desktop max* is what the app does on a Mac (every profile raised to Forge's largest look-ahead),
+  *profile search* uses the look-ahead sizes written in the profile, *no look-ahead* is Forge's plain rule-of-thumb AI.
+  The engine build is a fingerprint of the forge-ai, forge-game and forge-core classes: after rebuilding Forge the
+  lab sees a new build, and running workers restart onto it by themselves. Name builds in the dashboard header.
+- **Experiments** are played in deals: four random precons, four games, the lineup moved one seat each game, so
+  every AI plays every deck. A *challenge* puts one candidate against three copies of a field AI; the verdict says
+  whether it wins more than the 25% an equal AI would. Telling 25% from 30% takes a few hundred games.
+- **Ratings** are a Plackett-Luce fit (multiplayer Elo, winner only) over every finished game, in points relative to
+  the app's AI (Default profile, desktop max, newest build). "Table win" turns that into the share of games it would
+  win against three copies of that AI.
+- **Profiles:** the Profiles tab makes a variant from a base profile and a few changed settings (with the comment
+  for each setting from `Default.ai`). Variants are files in `lab/profiles/`; editing one makes a new AI in the
+  ratings, past results stay with the old version.
+- **Workers** are Forge processes (`demonstrate.bridge.SimWorker`) playing one game each, about 2.5 GB and one core
+  apiece; set how many in the dashboard. A game at desktop max takes one to three minutes.
+- Results are in `lab/run/lab.db` (SQLite), game logs in `lab/run/logs/`, worker logs in `lab/run/workers/`.
+  `lab/run/` is not in the repository.
 
 ## Test hooks
 

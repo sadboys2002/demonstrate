@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Demonstrate · AI lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: dark;
+    --table: #121a1c;
+    --panel: #1c2629;
+    --panel-2: #222e31;
+    --edge: rgba(255,255,255,0.08);
+    --ink: #ebede6;
+    --dim: #99a39e;
+    --faint: #6d7773;
+    --grid: rgba(255,255,255,0.07);
+    --axis: rgba(255,255,255,0.22);
+    --accent: #5cc785;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+    --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23;
+    --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+    --neutral: #383838;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--table); color: var(--ink); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; }
+  header { display: flex; align-items: center; gap: 18px; padding: 14px 24px; border-bottom: 1px solid var(--edge); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { white-space: nowrap; font-size: 17px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+  header h1 span { color: var(--dim); font-weight: 500; }
+  nav { display: flex; gap: 2px; margin-left: 12px; }
+  nav button { white-space: nowrap; background: none; border: 0; color: var(--dim); font: inherit; font-weight: 600; padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  nav button.on { background: var(--panel-2); color: var(--ink); }
+  nav button:hover { color: var(--ink); }
+  .spacer { flex: 1; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--edge); color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .chip b { color: var(--ink); font-weight: 600; }
+  .chip button { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }
+  main { padding: 22px 24px 60px; max-width: 1380px; margin: 0 auto; }
+  section { display: none; }
+  section.on { display: block; }
+  .grid { display: grid; gap: 16px; }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g32 { grid-template-columns: 3fr 2fr; }
+  @media (max-width: 1000px) { .g4 { grid-template-columns: repeat(2, 1fr); } .g2, .g32 { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+  .card h2 { font-size: 13px; margin: 0 0 2px; font-weight: 650; }
+  .card .sub { color: var(--dim); font-size: 12px; margin: 0 0 12px; }
+  .tile .label { color: var(--dim); font-size: 12px; }
+  .tile .value { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; margin: 2px 0; }
+  .tile .note { color: var(--dim); font-size: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button.btn { background: var(--panel-2); color: var(--ink); border: 1px solid var(--edge); border-radius: 7px; padding: 5px 11px; font: inherit; font-weight: 550; cursor: pointer; }
+  button.btn:hover { border-color: rgba(255,255,255,0.2); }
+  button.btn.primary { background: #2c7a4f; border-color: #3a9963; }
+  button.btn.primary:hover { background: #318a59; }
+  button.btn.danger { color: #ff9b8f; }
+  button.btn:disabled { opacity: 0.45; cursor: default; }
+  button.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+  input, select, textarea { background: var(--table); color: var(--ink); border: 1px solid var(--edge); border-radius: 7px; padding: 5px 8px; font: inherit; }
+  textarea { font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; width: 100%; }
+  label.f { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--dim); font-weight: 550; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--edge); white-space: nowrap; }
+  td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: rgba(255,255,255,0.03); }
+  tr.sel td { background: rgba(92,199,133,0.08); }
+  .muted { color: var(--dim); }
+  .faint { color: var(--faint); }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+  .agent { font-weight: 600; }
+  .agent small { color: var(--dim); font-weight: 400; }
+  .status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+  .status i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .bar { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); border-radius: 3px; }
+  .alert { margin: 0 0 16px; padding: 10px 14px; border-radius: 9px; background: rgba(220,60,61,0.12); border: 1px solid rgba(220,60,61,0.4); }
+  .verdict { padding: 12px 14px; border-radius: 9px; background: var(--panel-2); border-left: 3px solid var(--dim); margin-bottom: 14px; }
+  .verdict.better { border-left-color: var(--good); }
+  .verdict.worse { border-left-color: var(--critical); }
+  .verdict.unclear { border-left-color: var(--warning); }
+  .verdict b { display: block; margin-bottom: 2px; }
+  .empty { color: var(--dim); padding: 22px 0; text-align: center; }
+  svg { display: block; overflow: visible; }
+  svg text { fill: var(--dim); font-size: 11px; }
+  svg .lbl { fill: var(--ink); font-size: 12px; }
+  .seat { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .presets button.on { border-color: var(--accent); color: var(--accent); }
+  #tip { position: fixed; pointer-events: none; background: #0c1214; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 7px 10px; font-size: 12px; max-width: 320px; display: none; z-index: 20; box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+  #tip b { color: var(--ink); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 4px 0 8px; font-size: 12px; color: var(--dim); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; align-items: center; justify-content: center; z-index: 30; }
+  .modal.on { display: flex; }
+  .modal .card { width: min(1000px, 92vw); max-height: 86vh; display: flex; flex-direction: column; }
+  .modal pre { overflow: auto; flex: 1; margin: 10px 0 0; font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); white-space: pre-wrap; }
+  .keys { max-height: 260px; overflow: auto; border: 1px solid var(--edge); border-radius: 7px; }
+  .keys div { padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,0.04); cursor: pointer; }
+  .keys div:hover { background: rgba(255,255,255,0.04); }
+  .keys .doc { color: var(--dim); font-size: 11px; }
+  .decklist { max-height: 180px; overflow: auto; border: 1px solid var(--edge); border-radius: 7px; padding: 4px 8px; columns: 2; font-size: 12px; }
+  .decklist label { display: block; break-inside: avoid; }
+  details summary { cursor: pointer; color: var(--dim); font-size: 12px; margin: 6px 0; }
+  .help { color: var(--dim); font-size: 12px; margin: 6px 0 0; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; background: var(--panel-2); color: var(--dim); border: 1px solid var(--edge); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Demonstrate <span>AI lab</span></h1>
+  <nav>
+    <button data-tab="overview" class="on">Strength</button>
+    <button data-tab="experiments">Experiments</button>
+    <button data-tab="profiles">Profiles</button>
+    <button data-tab="health">Workers &amp; health</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="chip" id="engineChip"></span>
+  <span class="chip" id="workerChip"></span>
+</header>
+<main>
+  <div id="alert"></div>
+
+  <!-- ===================================================== strength -->
+  <section id="overview" class="on">
+    <div class="grid g4" id="tiles" style="margin-bottom:16px"></div>
+    <div class="grid g32" style="margin-bottom:16px">
+      <div class="card">
+        <h2>Strength ratings</h2>
+        <p class="sub" id="boardSub">Rating points from every finished game. 0 is the AI the app ships with (Default profile, desktop max search, newest build). Bars show the 95% range.</p>
+        <div id="boardChart"></div>
+      </div>
+      <div class="card">
+        <h2>Head to head</h2>
+        <p class="sub">Share of tables the row AI wins against three copies of the column AI, from the ratings. An equal AI wins 25%.</p>
+        <div id="matrix"></div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card">
+        <h2>Strength against speed</h2>
+        <p class="sub">Seconds each AI spends on its own turn, against its rating. Up and to the left is better for the app.</p>
+        <div id="speedChart"></div>
+      </div>
+      <div class="card">
+        <h2>Progress across engine builds</h2>
+        <p class="sub">Rating of each profile and search mode on each build of the engine. A new build appears when the Forge AI code is rebuilt.</p>
+        <div id="timeline"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>All AIs</h2>
+      <p class="sub">Table view of the ratings. "Table win" is the share of games it would win against three copies of the anchor AI.</p>
+      <div id="boardTable"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================== experiments -->
+  <section id="experiments">
+    <div class="grid g32" style="margin-bottom:16px; align-items:start">
+      <div class="card">
+        <h2>Experiments</h2>
+        <p class="sub">Run one after another in the order they were made. Click one to see its results.</p>
+        <div id="expList"></div>
+      </div>
+      <div class="card">
+        <h2>New experiment</h2>
+        <p class="sub">Each deal is four random precons played four times, with the lineup moved one seat each time, so every AI plays every deck.</p>
+        <div class="presets" id="presets"></div>
+        <div id="seats"></div>
+        <p class="help" id="presetHelp"></p>
+        <div class="row" style="margin-top:10px">
+          <label class="f" style="flex:2">Name<input id="xName"></label>
+          <label class="f" style="width:90px">Deals<input id="xDeals" type="number" min="1" value="25"></label>
+          <label class="f" style="width:110px">Timeout (s)<input id="xTimeout" type="number" min="60" value="900"></label>
+        </div>
+        <label class="f" style="margin-top:8px">Why (notes)<input id="xNotes" placeholder="What you changed and what you expect"></label>
+        <details><summary>Limit the deck pool (default: every precon)</summary>
+          <input id="deckFilter" placeholder="Filter decks" style="width:100%; margin-bottom:6px">
+          <div class="decklist" id="deckList"></div>
+          <div class="row" style="margin-top:6px"><button class="link" id="deckNone">Clear</button><span class="muted" id="deckCount"></span></div>
+        </details>
+        <div class="row" style="margin-top:12px">
+          <button class="btn primary" id="xCreate">Queue experiment</button>
+          <span class="muted" id="xEstimate"></span>
+        </div>
+        <div id="xError" class="muted" style="color:#ff9b8f; margin-top:6px"></div>
+      </div>
+    </div>
+    <div id="expDetail"></div>
+  </section>
+
+  <!-- ===================================================== profiles -->
+  <section id="profiles">
+    <div class="grid g2" style="align-items:start">
+      <div class="card">
+        <h2>AI profiles</h2>
+        <p class="sub">Forge's own profiles and the lab's variants (lab/profiles). Editing a variant makes a new AI in the ratings; old results stay with the old version.</p>
+        <div id="profileTable"></div>
+        <div id="profileDiff" style="margin-top:14px"></div>
+      </div>
+      <div class="card">
+        <h2>New variant</h2>
+        <p class="sub">A copy of a base profile with some settings changed. Saving under an existing variant's name replaces it.</p>
+        <div class="row">
+          <label class="f" style="flex:1">Name<input id="pName" placeholder="e.g. HardAggro"></label>
+          <label class="f" style="flex:1">Base<select id="pBase"></select></label>
+        </div>
+        <label class="f" style="margin-top:8px">Note<input id="pNote" placeholder="What this variant tries"></label>
+        <label class="f" style="margin-top:8px">Changed settings (KEY=VALUE, one per line)<textarea id="pOverrides" rows="7" placeholder="CHANCE_TO_ATTACK_INTO_TRADE=40"></textarea></label>
+        <div class="row" style="margin-top:8px"><button class="btn primary" id="pSave">Save variant</button><span id="pError" style="color:#ff9b8f"></span></div>
+        <h2 style="margin-top:18px">Settings</h2>
+        <p class="sub">Click one to add it with the base profile's value.</p>
+        <input id="keyFilter" placeholder="Search settings" style="width:100%; margin-bottom:6px">
+        <div class="keys" id="keyList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== health -->
+  <section id="health">
+    <div class="card" style="margin-bottom:16px">
+      <h2>Workers</h2>
+      <p class="sub">Each worker is a Forge process playing one game at a time. A worker restarts by itself when the engine is rebuilt or a profile changes.</p>
+      <div id="workerTable"></div>
+    </div>
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card">
+        <h2>Engine builds</h2>
+        <p class="sub">Timeouts, crashes and look-ahead failures per build. Look-ahead failures should stay at 0.</p>
+        <div id="healthTable"></div>
+      </div>
+      <div class="card">
+        <h2>How players are knocked out</h2>
+        <p class="sub">Across every finished game.</p>
+        <div id="lossChart"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Decks</h2>
+      <p class="sub">Share of games each precon won, whichever AI played it. An even deck wins about 25%; decks far below may be ones the AI cannot play well.</p>
+      <div id="deckTable"></div>
+    </div>
+  </section>
+</main>
+
+<div id="tip"></div>
+<div class="modal" id="logModal"><div class="card"><div class="row"><h2 id="logTitle" style="flex:1"></h2><button class="btn" id="logClose">Close</button></div><pre id="logText"></pre></div></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = (p, d = 0) => p == null ? "–" : (p * 100).toFixed(d) + "%";
+const num = (v, d = 0) => v == null ? "–" : Number(v).toFixed(d);
+const signed = v => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(0);
+const dur = s => s == null ? "–" : s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)"];
+const SEARCH_LABEL = { max: "desktop max", profile: "profile search", off: "no look-ahead" };
+const specName = s => `${s.profile} · ${SEARCH_LABEL[s.search] || s.search}`;
+const specKey = k => { const [p, s] = k.split("·"); return `${p} · ${SEARCH_LABEL[s] || s}`; };
+
+let S = null, A = null, selectedExp = null, expData = null, selectedProfile = null, profileKeys = [];
+
+async function api(path, body, method) {
+  const opts = body === undefined ? { method: method || "GET" } : { method: method || "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opts);
+  const ct = r.headers.get("Content-Type") || "";
+  const data = ct.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(data.error || data);
+  return data;
+}
+
+// ------------------------------------------------------------------ tabs
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("section").forEach(x => x.classList.toggle("on", x.id === b.dataset.tab));
+  location.hash = b.dataset.tab;
+});
+if (location.hash) document.querySelector(`nav button[data-tab="${location.hash.slice(1)}"]`)?.click();
+
+// ------------------------------------------------------------------ tooltip
+const tip = $("#tip");
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.innerHTML = t.dataset.tip;
+  tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + "px";
+  tip.style.top = (e.clientY + 16 + h > innerHeight ? e.clientY - h - 10 : e.clientY + 16) + "px";
+});
+
+// stable colours: a profile·search keeps its colour whatever else is shown
+const colorOf = (() => { const m = new Map(); return key => { if (!m.has(key)) m.set(key, m.size < SERIES.length ? SERIES[m.size] : "var(--faint)"); return m.get(key); }; })();
+
+function setHTML(el, html) { if (el.__html !== html) { el.innerHTML = html; el.__html = html; } }
+
+// ------------------------------------------------------------------ polling
+async function pollState() {
+  try { S = await api("/api/state"); renderState(); } catch (e) { setHTML($("#alert"), `<div class="alert">The lab server is not answering (${esc(e.message)}).</div>`); }
+}
+async function pollAnalysis() {
+  try { A = await api("/api/analysis"); renderAnalysis(); } catch (e) { /* shown by state */ }
+}
+async function pollExperiment() {
+  if (selectedExp == null) return;
+  try { expData = await api(`/api/experiments/${selectedExp}`); renderExperiment(); } catch (e) { selectedExp = null; setHTML($("#expDetail"), ""); }
+}
+let lastGames = -1;
+setInterval(async () => { await pollState(); if (S && S.gamesTotal !== lastGames) { lastGames = S.gamesTotal; pollAnalysis(); } pollExperiment(); }, 2500);
+pollState().then(() => { lastGames = S ? S.gamesTotal : -1; pollAnalysis(); initForm(); });
+
+// ------------------------------------------------------------------ header & tiles
+function renderState() {
+  setHTML($("#alert"), S.alert ? `<div class="alert">${esc(S.alert)}</div>` : "");
+  const e = S.engine || {};
+  setHTML($("#engineChip"), `Engine <b>${esc(e.label || "?")}</b> <span class="mono">${esc((e.hash || "").slice(0, 7))}</span> <button id="renameEngine">Rename</button>`);
+  const playing = S.workers.filter(w => w.state === "playing").length;
+  setHTML($("#workerChip"), `Workers <b>${playing}/${S.target}</b> playing
+     <button data-w="-1" title="One fewer">−</button><button data-w="1" title="One more">+</button>`);
+  const running = S.experiments.find(x => x.status === "queued");
+  setHTML($("#tiles"), `
+    <div class="card tile"><div class="label">Games finished</div><div class="value">${S.gamesTotal}</div><div class="note">${S.gamesLastHour} in the last hour</div></div>
+    <div class="card tile"><div class="label">Average game</div><div class="value">${dur(S.avgGameSec)}</div><div class="note">four AIs, the whole game, last hour</div></div>
+    <div class="card tile"><div class="label">Queued games</div><div class="value">${S.remaining}</div><div class="note">${S.remaining ? (S.etaSec ? "about " + dur(S.etaSec) + " left at this pace" : "start workers to play them") : "nothing waiting"}</div></div>
+    <div class="card tile"><div class="label">Now playing</div><div class="value" style="font-size:18px; line-height:1.6">${running ? esc(running.name) : "–"}</div><div class="note">${running ? `${running.done} of ${running.deals * 4} games` : `<button class="link" data-goto="experiments">Queue an experiment</button>`}</div></div>`);
+  renderExpList();
+  renderWorkers();
+  renderProfiles();
+}
+document.addEventListener("click", async e => {
+  const w = e.target.closest("[data-w]");
+  if (w) { await api("/api/workers", { count: Math.max(0, S.target + Number(w.dataset.w)) }); return pollState(); }
+  if (e.target.id === "renameEngine") {
+    const label = prompt("Name this engine build (e.g. what changed):", S.engine.label || "");
+    if (label) { await api("/api/engine-label", { hash: S.engine.hash, label }); pollState(); pollAnalysis(); }
+  }
+  const g = e.target.closest("[data-goto]");
+  if (g) document.querySelector(`nav button[data-tab="${g.dataset.goto}"]`).click();
+});
+
+// ------------------------------------------------------------------ strength charts
+function agentLabel(b, html = true) {
+  const name = `${b.profile} · ${SEARCH_LABEL[b.search] || b.search}`;
+  return html ? `<span class="agent">${esc(name)} <small>${esc(b.engineLabel)}</small></span>` : `${name} (${b.engineLabel})`;
+}
+function renderAnalysis() {
+  if (!A) return;
+  const board = A.board;
+  if (!board.length) {
+    const empty = `<div class="empty">No finished games yet. Queue an experiment and start a worker or two.</div>`;
+    ["#boardChart", "#matrix", "#speedChart", "#timeline", "#boardTable"].forEach(s => setHTML($(s), empty));
+  } else {
+    boardChart(board); matrixChart(); speedChart(board); timelineChart(); boardTable(board);
+  }
+  healthTables();
+}
+
+function boardChart(board) {
+  const rows = board.slice(0, 14), W = 640, rowH = 30, left = 230, right = 40, top = 22;
+  const H = top + rows.length * rowH + 24;
+  let lo = Math.min(-50, ...rows.map(b => b.rating - b.ci)), hi = Math.max(50, ...rows.map(b => b.rating + b.ci));
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const x = v => left + (v - lo) / (hi - lo) * (W - left - right);
+  const step = niceStep(hi - lo, 6);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+    s += `<line x1="${x(v)}" x2="${x(v)}" y1="${top - 6}" y2="${H - 20}" stroke="var(--grid)"/><text x="${x(v)}" y="${H - 6}" text-anchor="middle">${signed(v)}</text>`;
+  s += `<line x1="${x(0)}" x2="${x(0)}" y1="${top - 10}" y2="${H - 20}" stroke="var(--axis)"/><text x="${x(0)}" y="${top - 12}" text-anchor="middle">shipped AI</text>`;
+  rows.forEach((b, i) => {
+    const y = top + i * rowH + rowH / 2, c = "var(--series-1)";
+    const t = `<b>${esc(agentLabel(b, false))}</b><br>${signed(b.rating)} ± ${num(b.ci)} points<br>Wins ${pct(b.tableWin)} against three of the anchor<br>${b.seatGames} games, ${b.wins} won${b.secPerTurn ? `<br>${num(b.secPerTurn, 1)} s per own turn` : ""}`;
+    s += `<g data-tip="${esc(t)}"><rect x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" fill="transparent"/>
+      <text class="lbl" x="${left - 12}" y="${y + 4}" text-anchor="end">${esc(b.profile)} · ${esc(SEARCH_LABEL[b.search] || b.search)}</text>
+      <text x="${left - 12}" y="${y + 16}" text-anchor="end" font-size="10">${esc(b.engineLabel)}${b.anchor ? " · anchor" : ""}</text>
+      <line x1="${x(b.rating - b.ci)}" x2="${x(b.rating + b.ci)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+      <circle cx="${x(b.rating)}" cy="${y}" r="5" fill="${c}" stroke="var(--panel)" stroke-width="2"/></g>`;
+  });
+  s += `</svg>`;
+  if (board.length > rows.length) s += `<p class="help">${board.length - rows.length} more in the table below.</p>`;
+  setHTML($("#boardChart"), s);
+}
+
+function niceStep(range, target) {
+  const raw = range / target, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  return [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) || raw;
+}
+
+function mix(a, b, t) { // hex colours
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const A_ = p(a), B = p(b);
+  return "#" + A_.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+function matrixChart() {
+  const m = A.matrix, byId = Object.fromEntries(A.board.map(b => [b.id, b]));
+  if (m.agents.length < 2) { setHTML($("#matrix"), `<div class="empty">Needs at least two AIs with results.</div>`); return; }
+  const cell = (p, r, c) => {
+    const d = Math.max(-1, Math.min(1, (p - 0.25) / 0.15)); // ±15 points = full colour
+    const bg = d >= 0 ? mix("#2a3437", "#338ced", d) : mix("#2a3437", "#eb6263", -d);
+    const t = `<b>${esc(agentLabel(byId[r], false))}</b><br>against three × ${esc(agentLabel(byId[c], false))}<br>wins about ${pct(p)} of tables`;
+    return `<td class="num" style="background:${bg}; border:2px solid var(--panel); color:var(--ink)" data-tip="${esc(t)}">${r === c ? "25%" : pct(p)}</td>`;
+  };
+  let h = `<table style="table-layout:fixed"><tr><th style="width:38%">Row AI vs three of →</th>${m.agents.map((a, i) => `<th class="num" title="${esc(agentLabel(byId[a], false))}">${i + 1}</th>`).join("")}</tr>`;
+  m.agents.forEach((r, i) => { h += `<tr><td><span class="muted">${i + 1}.</span> ${agentLabel(byId[r])}</td>${m.cells[i].map((p, j) => cell(p, r, m.agents[j])).join("")}</tr>`; });
+  h += `</table><div class="legend" style="margin-top:8px"><span><i style="background:#eb6263"></i>loses more often</span><span><i style="background:#2a3437; border:1px solid var(--edge)"></i>even (25%)</span><span><i style="background:#338ced"></i>wins more often</span></div>`;
+  setHTML($("#matrix"), h);
+}
+
+function speedChart(board) {
+  const pts = board.filter(b => b.secPerTurn != null && b.seatGames >= 4).slice(0, 12);
+  if (pts.length < 1) { setHTML($("#speedChart"), `<div class="empty">Not enough games yet.</div>`); return; }
+  const W = 560, H = 300, L = 48, R = 20, T = 16, B = 36;
+  let xMax = Math.max(1, ...pts.map(p => p.secPerTurn)) * 1.15;
+  let yLo = Math.min(-50, ...pts.map(p => p.rating - 20)), yHi = Math.max(50, ...pts.map(p => p.rating + 20));
+  const x = v => L + v / xMax * (W - L - R), y = v => T + (yHi - v) / (yHi - yLo) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  const ys = niceStep(yHi - yLo, 5), xs = niceStep(xMax, 6);
+  for (let v = Math.ceil(yLo / ys) * ys; v <= yHi; v += ys) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? "var(--axis)" : "var(--grid)"}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${signed(v)}</text>`;
+  for (let v = 0; v <= xMax; v += xs) s += `<text x="${x(v)}" y="${H - B + 16}" text-anchor="middle">${v.toFixed(xs < 1 ? 1 : 0)} s</text>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">seconds per own turn</text>`;
+  pts.forEach(p => {
+    const t = `<b>${esc(agentLabel(p, false))}</b><br>${signed(p.rating)} points · ${num(p.secPerTurn, 1)} s per turn<br>${p.seatGames} games`;
+    s += `<g data-tip="${esc(t)}"><circle cx="${x(p.secPerTurn)}" cy="${y(p.rating)}" r="14" fill="transparent"/><circle cx="${x(p.secPerTurn)}" cy="${y(p.rating)}" r="5" fill="var(--series-1)" stroke="var(--panel)" stroke-width="2"/>
+      <text class="lbl" x="${x(p.secPerTurn) + (x(p.secPerTurn) > W * 0.6 ? -9 : 9)}" y="${y(p.rating) + 4}" font-size="11" text-anchor="${x(p.secPerTurn) > W * 0.6 ? "end" : "start"}">${esc(p.profile)} · ${esc(SEARCH_LABEL[p.search] || p.search)}</text></g>`;
+  });
+  setHTML($("#speedChart"), s + `</svg>`);
+}
+
+function timelineChart() {
+  const tl = A.timeline, engines = tl.engines;
+  if (!engines.length) { setHTML($("#timeline"), `<div class="empty">No builds yet.</div>`); return; }
+  const series = tl.series.slice(0, 6);
+  const W = 560, H = 300, L = 48, R = 20, T = 16, B = 40;
+  const all = series.flatMap(s => s.points);
+  let yLo = Math.min(-50, ...all.map(p => p.rating - p.ci)), yHi = Math.max(50, ...all.map(p => p.rating + p.ci));
+  const n = engines.length, xi = Object.fromEntries(engines.map((e, i) => [e.hash, i]));
+  const x = i => n === 1 ? (L + W - R) / 2 : L + 20 + i / (n - 1) * (W - L - R - 40), y = v => T + (yHi - v) / (yHi - yLo) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  const ys = niceStep(yHi - yLo, 5);
+  for (let v = Math.ceil(yLo / ys) * ys; v <= yHi; v += ys) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? "var(--axis)" : "var(--grid)"}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${signed(v)}</text>`;
+  engines.forEach((e, i) => s += `<text x="${x(i)}" y="${H - B + 18}" text-anchor="middle">${esc(e.label.length > 18 ? e.label.slice(0, 17) + "…" : e.label)}</text>`);
+  series.forEach(se => {
+    const c = colorOf(se.name), pts = se.points.map(p => [x(xi[p.engine]), y(p.rating), p]);
+    if (pts.length > 1) s += `<polyline points="${pts.map(p => p[0] + "," + p[1]).join(" ")}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+    pts.forEach(([px, py, p]) => {
+      const t = `<b>${esc(specKey(se.name))}</b><br>${esc(engines[xi[p.engine]].label)}: ${signed(p.rating)} ± ${num(p.ci)} points<br>${p.games} games`;
+      s += `<g data-tip="${esc(t)}"><circle cx="${px}" cy="${py}" r="12" fill="transparent"/><circle cx="${px}" cy="${py}" r="5" fill="${c}" stroke="var(--panel)" stroke-width="2"/></g>`;
+    });
+  });
+  s += `</svg>`;
+  const legend = `<div class="legend">${series.map(se => `<span><i style="background:${colorOf(se.name)}"></i>${esc(specKey(se.name))}</span>`).join("")}</div>`;
+  setHTML($("#timeline"), legend + s);
+}
+
+function boardTable(board) {
+  setHTML($("#boardTable"), `<table><tr><th>AI</th><th>Build</th><th class="num">Rating</th><th class="num">95% range</th><th class="num">Table win</th><th class="num">Games</th><th class="num">Won</th><th class="num">s / own turn</th><th>Profile version</th></tr>
+    ${board.map(b => `<tr><td class="agent">${esc(b.profile)} <small>· ${esc(SEARCH_LABEL[b.search] || b.search)}</small>${b.anchor ? ' <span class="pill">anchor</span>' : ""}</td><td>${esc(b.engineLabel)}</td>
+      <td class="num">${signed(b.rating)}</td><td class="num">${signed(b.rating - b.ci)} to ${signed(b.rating + b.ci)}</td><td class="num">${pct(b.tableWin)}</td>
+      <td class="num">${b.seatGames}</td><td class="num">${b.wins}</td><td class="num">${num(b.secPerTurn, 1)}</td><td class="mono faint">${esc(b.profileHash)}</td></tr>`).join("")}</table>`);
+}
+
+// ------------------------------------------------------------------ experiments
+const PRESETS = {
+  challenge: { label: "Challenge", help: "One candidate AI against three copies of a field AI. The verdict says whether it wins more than the 25% an equal AI would.",
+    seats: [["Hard", "max"], ["Default", "max"], ["Default", "max"], ["Default", "max"]], linked: true },
+  ladder: { label: "Difficulty ladder", help: "The app's three difficulties at one table, plus the plain rule-of-thumb AI, all with the search the app uses.",
+    seats: [["Default", "max"], ["Hard", "max"], ["Hardest", "max"], ["Default", "off"]] },
+  search: { label: "Search modes", help: "The same profile with each amount of look-ahead: how much the search is worth, and what it costs in time.",
+    seats: [["Default", "max"], ["Default", "profile"], ["Default", "off"], ["Default", "max"]] },
+  custom: { label: "Custom", help: "Any four seats. Results are reported per profile and search mode.", seats: null },
+};
+let preset = "challenge";
+function initForm() {
+  if (!S) return;
+  renderPresets();
+  applyPreset(preset);
+  renderDeckList();
+  refreshProfileOptions();
+  api("/api/profile-keys").then(k => { profileKeys = k; renderKeys(); });
+}
+function renderPresets() {
+  $("#presets").innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="btn${k === preset ? " on" : ""}" data-preset="${k}">${p.label}</button>`).join("");
+}
+// new or deleted profiles: refresh the lists, keep what is selected
+function refreshProfileOptions() {
+  const base = $("#pBase"), keep = base.value || "Default";
+  base.innerHTML = S.profiles.map(p => `<option${p.name === keep ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+  const seats = readSeats();
+  if (seats.length === 4) {
+    const p = PRESETS[preset];
+    $("#seats").innerHTML = seats.map((s, i) => seatRow(i, s.profile, s.search, p.linked ? (i === 0 ? "Candidate" : i === 1 ? "Field ×3" : "") : `Seat ${i + 1}`, p.linked && i > 1)).join("")
+      .replace(/<div class="seat"><span class="muted"><\/span>/g, `<div class="seat" style="display:none"><span class="muted"></span>`);
+  }
+}
+$("#presets").addEventListener("click", e => { const b = e.target.closest("[data-preset]"); if (b) { preset = b.dataset.preset; renderPresets(); applyPreset(preset); } });
+function seatRow(i, profile, search, label, disabled) {
+  const opts = S.profiles.map(p => `<option${p.name === profile ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+  const sopts = Object.keys(S.searchModes).map(m => `<option value="${m}"${m === search ? " selected" : ""} title="${esc(S.searchModes[m])}">${SEARCH_LABEL[m]}</option>`).join("");
+  return `<div class="seat"><span class="muted">${label}</span><select data-seat="${i}" data-k="profile"${disabled ? " disabled" : ""}>${opts}</select><select data-seat="${i}" data-k="search"${disabled ? " disabled" : ""}>${sopts}</select></div>`;
+}
+function applyPreset(k) {
+  const p = PRESETS[k], cur = readSeats();
+  const seats = p.seats || (cur.length === 4 ? cur.map(s => [s.profile, s.search]) : PRESETS.ladder.seats);
+  $("#seats").innerHTML = seats.map((s, i) => seatRow(i, s[0], s[1], p.linked ? (i === 0 ? "Candidate" : i === 1 ? "Field ×3" : "") : `Seat ${i + 1}`, p.linked && i > 1)).join("")
+    .replace(/<div class="seat"><span class="muted"><\/span>/g, `<div class="seat" style="display:none"><span class="muted"></span>`);
+  $("#presetHelp").textContent = p.help;
+  suggestName(); estimate();
+}
+$("#seats").addEventListener("change", e => {
+  if (PRESETS[preset].linked && e.target.dataset.seat === "1") {
+    document.querySelectorAll(`[data-k="${e.target.dataset.k}"]`).forEach(s => { if (Number(s.dataset.seat) > 1) s.value = e.target.value; });
+  }
+  suggestName();
+});
+function readSeats() { const out = []; for (let i = 0; i < 4; i++) { const p = document.querySelector(`[data-seat="${i}"][data-k="profile"]`), s = document.querySelector(`[data-seat="${i}"][data-k="search"]`); if (p && s) out.push({ profile: p.value, search: s.value }); } return out; }
+let nameTouched = false;
+$("#xName").addEventListener("input", () => nameTouched = true);
+function suggestName() {
+  if (nameTouched) return;
+  const s = readSeats();
+  if (s.length < 4) return;
+  $("#xName").value = PRESETS[preset].linked ? `${specName(s[0])} vs ${specName(s[1])}` : PRESETS[preset].label + ": " + [...new Set(s.map(specName))].join(", ");
+}
+["#xDeals"].forEach(sel => $(sel).addEventListener("input", estimate));
+function estimate() {
+  const games = Math.max(1, Number($("#xDeals").value) || 0) * 4;
+  const per = S && S.avgGameSec ? S.avgGameSec : 75, w = S ? Math.max(1, S.target) : 1;
+  $("#xEstimate").textContent = `${games} games · about ${dur(games * per / w)} with ${w} worker${w === 1 ? "" : "s"}`;
+}
+function renderDeckList() {
+  const f = $("#deckFilter").value.toLowerCase(), checked = new Set([...document.querySelectorAll("#deckList input:checked")].map(i => i.value));
+  $("#deckList").innerHTML = (S.decks || []).filter(d => d.toLowerCase().includes(f) || checked.has(d)).map(d => `<label><input type="checkbox" value="${esc(d)}"${checked.has(d) ? " checked" : ""}> ${esc(d)}</label>`).join("");
+  deckCount();
+}
+function deckCount() { const n = document.querySelectorAll("#deckList input:checked").length; $("#deckCount").textContent = n ? `${n} chosen` : `all ${S.decks.length} precons`; }
+$("#deckFilter").addEventListener("input", renderDeckList);
+$("#deckList").addEventListener("change", deckCount);
+$("#deckNone").onclick = () => { document.querySelectorAll("#deckList input").forEach(i => i.checked = false); deckCount(); };
+$("#xCreate").onclick = async () => {
+  $("#xError").textContent = "";
+  try {
+    const r = await api("/api/experiments", { name: $("#xName").value, notes: $("#xNotes").value, deals: Number($("#xDeals").value), timeout: Number($("#xTimeout").value),
+      lineup: readSeats(), decks: [...document.querySelectorAll("#deckList input:checked")].map(i => i.value) });
+    nameTouched = false; $("#xNotes").value = "";
+    selectedExp = r.id; await pollState(); pollExperiment(); suggestName();
+    if (!S.target) $("#xError").innerHTML = `<span class="muted">Queued. No workers are running: </span><button class="link" data-w="2">start two</button>`;
+  } catch (e) { $("#xError").textContent = e.message; }
+};
+
+const STATUS = { queued: ["var(--good)", "running"], paused: ["var(--warning)", "paused"], done: ["var(--dim)", "done"], cancelled: ["var(--faint)", "stopped"] };
+function renderExpList() {
+  const xs = S.experiments;
+  if (!xs.length) { setHTML($("#expList"), `<div class="empty">No experiments yet.</div>`); return; }
+  setHTML($("#expList"), `<table><tr><th>Experiment</th><th>Lineup</th><th style="width:150px">Progress</th><th>State</th><th></th></tr>
+    ${xs.map(x => {
+      const total = x.deals * 4, st = STATUS[x.status] || ["var(--dim)", x.status];
+      const lineup = [...new Set(x.lineup.map(specName))].join(" · ");
+      const acts = x.status === "queued" ? `<button class="btn" data-act="pause" data-id="${x.id}">Pause</button>`
+        : x.status === "paused" ? `<button class="btn" data-act="resume" data-id="${x.id}">Resume</button>`
+        : `<button class="btn" data-act="extend" data-id="${x.id}" title="25 more deals (100 games)">+100 games</button>`;
+      return `<tr class="click${x.id === selectedExp ? " sel" : ""}" data-exp="${x.id}"><td><b>${esc(x.name)}</b>${x.notes ? `<div class="muted">${esc(x.notes)}</div>` : ""}</td><td class="muted">${esc(lineup)}</td>
+        <td><div class="bar"><div style="width:${Math.min(100, x.done / total * 100)}%"></div></div><span class="muted">${x.done} / ${total}${x.running ? ` · ${x.running} playing` : ""}</span></td>
+        <td><span class="status"><i style="background:${st[0]}"></i>${st[1]}</span></td><td style="white-space:nowrap">${acts}</td></tr>`;
+    }).join("")}</table>`);
+}
+$("#expList").addEventListener("click", async e => {
+  const a = e.target.closest("[data-act]");
+  if (a) { e.stopPropagation(); try { await api(`/api/experiments/${a.dataset.id}/${a.dataset.act}`, {}); } catch (err) { alert(err.message); } return pollState(); }
+  const r = e.target.closest("[data-exp]");
+  if (r) { selectedExp = Number(r.dataset.exp); expData = null; setHTML($("#expDetail"), ""); renderExpList(); pollExperiment(); }
+});
+
+function renderExperiment() {
+  const d = expData; if (!d) return;
+  const x = d.experiment, total = x.deals * 4;
+  let h = `<div class="card"><div class="row" style="margin-bottom:10px"><div style="flex:1"><h2 style="font-size:15px">${esc(x.name)}</h2>
+     <div class="muted">${esc(x.notes || "")}</div></div>
+     ${["queued", "paused"].includes(x.status) ? `<button class="btn" data-xa="stop">Stop</button>` : ""}<button class="btn danger" data-xa="delete">Delete</button></div>`;
+  if (d.verdict) h += `<div class="verdict ${d.verdict.state}"><b>${esc(specKey(d.verdict.candidate))} against three × ${esc(specKey(d.verdict.field))}</b>${esc(d.verdict.text)}</div>`;
+  h += `<div class="grid g32"><div><h2>Win share as games come in</h2><p class="sub">Share of its seats each AI won, with the 95% range. An equal AI settles at 25%.</p><div id="convChart"></div></div>
+      <div><h2>Results</h2><p class="sub">${d.counts.ok} decided games of ${total} · ${d.counts.draw || 0} draws · ${d.counts.timeout || 0} timeouts · ${(d.counts.error || 0) + (d.counts.crash || 0)} errors · average ${num(d.avgTurns, 0)} turns, ${num(d.avgMinutes, 1)} min</p>
+      <table><tr><th>AI</th><th class="num">Seats</th><th class="num">Games</th><th class="num">Won</th><th class="num">Win share</th><th class="num">95% range</th><th class="num">s / turn</th></tr>
+      ${d.stats.map(s => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${colorOf(s.spec)};margin-right:6px"></i><span class="agent">${esc(specKey(s.spec))}</span></td><td class="num">${s.seats}</td><td class="num">${s.games}</td><td class="num">${s.wins}</td><td class="num">${pct(s.share, 1)}</td><td class="num">${pct(s.lo)}–${pct(s.hi)}</td><td class="num">${num(s.secPerTurn, 1)}</td></tr>`).join("")}</table>
+      <p class="help">Seed ${x.seed} · ${x.decks.length ? x.decks.length + " chosen decks" : "all precons"} · timeout ${x.timeout} s</p></div></div>`;
+  h += `<h2 style="margin-top:16px">Games</h2><p class="sub">Newest first. Click a game to read its log.</p><div style="max-height:420px; overflow:auto"><table><tr><th>#</th><th>Deal</th><th>Winner</th><th>Seats (deck · AI)</th><th class="num">Turns</th><th class="num">Min</th><th>Result</th></tr>
+    ${d.games.map(g => {
+      const seats = g.decks.map((dk, i) => `<div${g.winner === i ? ' style="color:var(--ink); font-weight:600"' : ' class="muted"'}>${esc(dk)} · ${esc(specKey(g.seatSpecs[i]))}${g.seatInfo && g.seatInfo[i] && g.seatInfo[i].lossReason ? ` <span class="faint">(${esc(lossText(g.seatInfo[i].lossReason))}, turn ${g.seatInfo[i].lostTurn})</span>` : ""}</div>`).join("");
+      const res = g.status === "ok" ? (g.winCondition && g.winCondition !== "AllOpponentsLost" ? esc(g.winCondition) : "won") : `<span style="color:${g.status === "running" ? "var(--good)" : "var(--serious)"}">${esc(g.status)}</span>${g.error ? `<div class="faint">${esc(g.error.slice(0, 80))}</div>` : ""}`;
+      return `<tr class="click" data-log="${g.id}"><td class="faint">${g.id}</td><td class="muted">${g.deal + 1}.${g.rot + 1}</td><td>${g.winner >= 0 ? esc(specKey(g.seatSpecs[g.winner])) : "–"}</td><td>${seats}</td><td class="num">${g.turns ?? "–"}</td><td class="num">${g.ms ? num(g.ms / 60000, 1) : "–"}</td><td>${res}</td></tr>`;
+    }).join("")}</table></div></div>`;
+  setHTML($("#expDetail"), h);
+  convergenceChart(d);
+}
+const LOSS = { LifeReachedZero: "life", CommanderDamage: "commander damage", Milled: "decked", Poisoned: "poison", SpellEffect: "card effect", Conceded: "conceded", OpponentWon: "an opponent won" };
+const lossText = r => LOSS[r] || r;
+$("#expDetail").addEventListener("click", async e => {
+  const a = e.target.closest("[data-xa]");
+  if (a) {
+    if (a.dataset.xa === "delete" && !confirm("Delete this experiment and all its games? This cannot be undone.")) return;
+    try { await api(`/api/experiments/${selectedExp}/${a.dataset.xa}`, {}); } catch (err) { return alert(err.message); }
+    if (a.dataset.xa === "delete") { selectedExp = null; setHTML($("#expDetail"), ""); }
+    pollState(); pollExperiment(); pollAnalysis(); return;
+  }
+  const g = e.target.closest("[data-log]");
+  if (g) openLog(g.dataset.log);
+});
+function convergenceChart(d) {
+  const el = $("#convChart");
+  const keys = Object.keys(d.series), n = Math.max(0, ...keys.map(k => d.series[k].length ? d.series[k][d.series[k].length - 1].n : 0));
+  if (!n) { setHTML(el, `<div class="empty">Waiting for the first decided game.</div>`); return; }
+  const W = 620, H = 260, L = 44, R = 16, T = 12, B = 30;
+  const yMax = Math.min(1, Math.max(0.5, ...keys.flatMap(k => d.series[k].map(p => p.hi || 0))) + 0.05);
+  const x = v => L + (n === 1 ? 0.5 : (v - 1) / (n - 1)) * (W - L - R), y = v => T + (yMax - v) / yMax * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  for (let v = 0; v <= yMax + 1e-9; v += 0.1) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(0.25)}" y2="${y(0.25)}" stroke="var(--axis)"/><text x="${W - R}" y="${y(0.25) - 5}" text-anchor="end">equal AI</text>`;
+  const xs = niceStep(n, 6);
+  for (let v = xs; v <= n; v += xs) s += `<text x="${x(v)}" y="${H - B + 16}" text-anchor="middle">${v}</text>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle">decided games</text>`;
+  keys.forEach(k => {
+    const pts = d.series[k].filter(p => p.p != null), c = colorOf(k);
+    if (!pts.length) return;
+    const band = pts.map(p => `${x(p.n)},${y(p.hi)}`).concat(pts.slice().reverse().map(p => `${x(p.n)},${y(p.lo)}`)).join(" ");
+    s += `<polygon points="${band}" fill="${c}" opacity="0.09"/>`;
+    s += `<polyline points="${pts.map(p => `${x(p.n)},${y(p.p)}`).join(" ")}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+    const last = pts[pts.length - 1];
+    s += `<circle cx="${x(last.n)}" cy="${y(last.p)}" r="4" fill="${c}" stroke="var(--panel)" stroke-width="2"/>`;
+  });
+  // crosshair layer
+  s += `<rect id="convHit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/><line id="convX" y1="${T}" y2="${H - B}" stroke="var(--axis)" visibility="hidden"/></svg>`;
+  const legend = `<div class="legend">${keys.map(k => `<span><i style="background:${colorOf(k)}"></i>${esc(specKey(k))}</span>`).join("")}</div>`;
+  setHTML(el, legend + s);
+  const svg = el.querySelector("svg"), hit = el.querySelector("#convHit"), line = el.querySelector("#convX");
+  hit.onmousemove = e => {
+    const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * W;
+    const i = Math.max(1, Math.min(n, Math.round(1 + (vx - L) / (W - L - R) * (n - 1))));
+    line.setAttribute("x1", x(i)); line.setAttribute("x2", x(i)); line.setAttribute("visibility", "visible");
+    const rows = keys.map(k => { const p = d.series[k].reduce((best, q) => q.n <= i ? q : best, null); return p && p.p != null ? `${esc(specKey(k))}: <b>${pct(p.p, 1)}</b> (${pct(p.lo)}–${pct(p.hi)})` : ""; }).filter(Boolean);
+    hit.dataset.tip = `After ${i} games<br>${rows.join("<br>")}`;
+  };
+  hit.onmouseleave = () => line.setAttribute("visibility", "hidden");
+}
+async function openLog(id) {
+  $("#logTitle").textContent = `Game ${id}`;
+  $("#logText").textContent = "Loading…";
+  $("#logModal").classList.add("on");
+  try { $("#logText").textContent = (await api(`/api/games/${id}/log`)).split("\n").filter(l => !l.startsWith("PHASE\t")).map(l => l.replace(/^[A-Z_]+\t/, "")).join("\n"); } catch (e) { $("#logText").textContent = e.message; }
+}
+$("#logClose").onclick = () => $("#logModal").classList.remove("on");
+$("#logModal").onclick = e => { if (e.target.id === "logModal") $("#logModal").classList.remove("on"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#logModal").classList.remove("on"); });
+
+// ------------------------------------------------------------------ profiles
+function renderProfiles() {
+  const ps = S.profiles;
+  setHTML($("#profileTable"), `<table><tr><th>Profile</th><th>Kind</th><th>Differs from</th><th class="num">Changes</th><th>Version</th><th></th></tr>
+    ${ps.map(p => `<tr class="click${p.name === selectedProfile ? " sel" : ""}" data-prof="${esc(p.name)}"><td class="agent">${esc(p.name)}${p.note ? `<div class="muted" style="font-weight:400">${esc(p.note)}</div>` : ""}</td><td class="muted">${p.builtin ? "Forge" : "lab"}</td>
+      <td class="muted">${esc(p.diffBase || "–")}</td><td class="num">${p.diff ? p.diff.length : "–"}</td><td class="mono faint">${esc(p.hash)}</td>
+      <td>${p.builtin ? "" : `<button class="btn" data-edit="${esc(p.name)}">Edit</button> <button class="btn danger" data-del="${esc(p.name)}">Delete</button>`}</td></tr>`).join("")}</table>`);
+  const p = ps.find(x => x.name === selectedProfile);
+  setHTML($("#profileDiff"), !p ? `<p class="help">Click a profile to see how it differs from its base.</p>` : !p.diff ? `<p class="help">${esc(p.name)} is the reference profile.</p>` :
+    `<h2>${esc(p.name)} against ${esc(p.diffBase)}</h2><table><tr><th>Setting</th><th class="num">${esc(p.diffBase)}</th><th class="num">${esc(p.name)}</th></tr>
+     ${p.diff.map(r => `<tr><td class="mono">${esc(r.key)}</td><td class="num mono">${esc(r.base ?? "(unset)")}</td><td class="num mono" style="color:var(--ink)">${esc(r.value ?? "(unset)")}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">No differences.</td></tr>`}</table>`);
+}
+$("#profileTable").addEventListener("click", async e => {
+  const del = e.target.closest("[data-del]"), edit = e.target.closest("[data-edit]"), row = e.target.closest("[data-prof]");
+  if (del) {
+    e.stopPropagation();
+    if (!confirm(`Delete the profile ${del.dataset.del}? Its file in lab/profiles is removed; past results stay.`)) return;
+    try { await api(`/api/profiles/${del.dataset.del}`, undefined, "DELETE"); } catch (err) { alert(err.message); }
+    await pollState();
+    return refreshProfileOptions();
+  }
+  if (edit) {
+    e.stopPropagation();
+    const p = S.profiles.find(x => x.name === edit.dataset.edit);
+    $("#pName").value = p.name; $("#pBase").value = p.base || "Default"; $("#pNote").value = p.note || "";
+    $("#pOverrides").value = (p.diff || []).filter(r => r.value != null).map(r => `${r.key}=${r.value}`).join("\n");
+    return;
+  }
+  if (row) { selectedProfile = row.dataset.prof; renderProfiles(); }
+});
+$("#pSave").onclick = async () => {
+  $("#pError").textContent = "";
+  try {
+    await api("/api/profiles", { name: $("#pName").value, base: $("#pBase").value, note: $("#pNote").value, overrides: $("#pOverrides").value });
+    selectedProfile = $("#pName").value; await pollState(); refreshProfileOptions();
+    $("#pError").innerHTML = `<span style="color:var(--good)">Saved. Workers restart to load it.</span>`;
+  } catch (e) { $("#pError").textContent = e.message; }
+};
+function renderKeys() {
+  const f = $("#keyFilter").value.toLowerCase();
+  $("#keyList").innerHTML = profileKeys.filter(k => !f || k.key.toLowerCase().includes(f) || (k.doc || "").toLowerCase().includes(f)).slice(0, 200)
+    .map(k => `<div data-key="${esc(k.key)}"><span class="mono">${esc(k.key)}</span> <span class="faint mono">${esc(k.default ?? "")}</span>${k.doc ? `<div class="doc">${esc(k.doc)}</div>` : ""}</div>`).join("");
+}
+$("#keyFilter").addEventListener("input", renderKeys);
+$("#keyList").addEventListener("click", async e => {
+  const d = e.target.closest("[data-key]"); if (!d) return;
+  const key = d.dataset.key;
+  let value = profileKeys.find(k => k.key === key)?.default ?? "";
+  try { const text = await api(`/api/profiles/${$("#pBase").value}`); const m = text.match(new RegExp(`^${key}=(.*)$`, "m")); if (m) value = m[1]; } catch (_) {}
+  const ta = $("#pOverrides");
+  if (!new RegExp(`^${key}=`, "m").test(ta.value)) ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + `${key}=${value}`;
+  ta.focus();
+});
+
+// ------------------------------------------------------------------ workers & health
+function renderWorkers() {
+  const ws = S.workers;
+  setHTML($("#workerTable"), `<div class="row" style="margin-bottom:10px"><span class="muted">Games at once:</span>
+      ${[0, 1, 2, 3, 4, 6].map(n => `<button class="btn${n === S.target ? " primary" : ""}" data-set="${n}">${n === 0 ? "Stop" : n}</button>`).join("")}
+      <span class="help" style="margin:0">Each uses one CPU core and up to ${(S.heapMb / 1024).toFixed(1)} GB. The AI's look-ahead has time limits, so a busy machine makes every AI weaker: stay well under ${S.cores} cores and leave room for the app.</span></div>
+    ${ws.length ? `<table><tr><th>Worker</th><th>State</th><th>Experiment</th><th>Seats</th><th class="num">Turn</th><th class="num">For</th><th>Build</th></tr>
+    ${ws.map(w => `<tr><td>${w.idx}</td><td><span class="status"><i style="background:${w.state === "playing" ? "var(--good)" : w.state === "booting" ? "var(--warning)" : "var(--faint)"}"></i>${w.state}</span></td>
+      <td>${w.meta ? esc(w.meta.expName) + ` <span class="faint">#${w.game}</span>` : "–"}</td>
+      <td class="muted">${w.meta ? w.meta.decks.map((d, i) => `${esc(d)} · ${esc(specKey(w.meta.seats[i]))}`).join("<br>") : ""}</td>
+      <td class="num">${w.state === "playing" ? w.turn : "–"}</td><td class="num">${dur(S.now - w.since)}</td><td class="mono faint">${esc((w.engine || "").slice(0, 7))}</td></tr>`).join("")}</table>`
+    : `<div class="empty">No workers running.</div>`}`);
+}
+$("#workerTable").addEventListener("click", async e => { const b = e.target.closest("[data-set]"); if (b) { await api("/api/workers", { count: Number(b.dataset.set) }); pollState(); } });
+
+function healthTables() {
+  setHTML($("#healthTable"), A.health.length ? `<table><tr><th>Build</th><th class="num">Games</th><th class="num">Avg turns</th><th class="num">Avg min</th><th class="num">Draws</th><th class="num">Timeouts</th><th class="num">Errors</th><th class="num">Look-ahead failures</th></tr>
+    ${A.health.map(h => `<tr><td>${esc(h.label)} <span class="mono faint">${esc(h.engine.slice(0, 7))}</span></td><td class="num">${h.games}</td><td class="num">${num(h.avgTurns)}</td><td class="num">${num(h.avgMinutes, 1)}</td>
+      <td class="num">${h.draw || 0}</td><td class="num"${h.timeout ? ' style="color:var(--serious)"' : ""}>${h.timeout || 0}</td><td class="num"${(h.error || 0) + (h.crash || 0) ? ' style="color:var(--critical)"' : ""}>${(h.error || 0) + (h.crash || 0)}</td>
+      <td class="num"${h.mcFailures ? ' style="color:var(--critical)"' : ""}>${h.mcFailures}</td></tr>`).join("")}</table>` : `<div class="empty">No games yet.</div>`);
+  const loss = A.loss, max = Math.max(1, ...loss.map(l => l[1])), total = loss.reduce((a, l) => a + l[1], 0);
+  setHTML($("#lossChart"), loss.length ? loss.map(([r, n]) => `<div class="row" style="margin-bottom:6px" data-tip="${esc(`${lossText(r)}: ${n} players (${pct(n / total)})`)}"><span style="width:130px">${esc(lossText(r))}</span>
+      <div style="flex:1; height:12px"><div style="width:${n / max * 100}%; height:100%; background:var(--series-1); border-radius:0 4px 4px 0"></div></div><span class="num muted" style="width:70px; text-align:right">${n} · ${pct(n / total)}</span></div>`).join("")
+    : `<div class="empty">No games yet.</div>`);
+  const decks = A.decks.filter(d => d.games >= 4);
+  setHTML($("#deckTable"), decks.length ? `<div style="max-height:420px; overflow:auto"><table><tr><th>Deck</th><th class="num">Games</th><th class="num">Won</th><th class="num">Win share</th><th style="width:30%"></th></tr>
+    ${decks.map(d => `<tr><td>${esc(d.deck)}</td><td class="num">${d.games}</td><td class="num">${d.wins}</td><td class="num">${pct(d.wins / d.games)}</td>
+      <td><div class="bar" style="background:var(--panel-2)"><div style="width:${d.wins / d.games * 100}%; background:var(--series-1)"></div></div></td></tr>`).join("")}</table></div>`
+    : `<div class="empty">Decks show up after four games each.</div>`);
+}
+</script>
+</body>
+</html>
