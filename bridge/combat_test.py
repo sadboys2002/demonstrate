@@ -8,6 +8,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERBOSE = bool(os.environ.get("VERBOSE"))
 
 
+SKIP = object()   # an ask handler returns this to leave the question unanswered
+
+
 class Bridge:
     def __init__(self):
         cp = open(f"{ROOT}/bridge/build/run.classpath").read().strip()
@@ -50,6 +53,8 @@ class Bridge:
         elif t == "ask":
             self.asks.append(m)
             v = self.ask_handler(m) if self.ask_handler else NotImplemented
+            if v is SKIP:
+                print(f"   ask {m['kind']}: {m.get('title')!r} left unanswered"); return m
             if v is NotImplemented: v = self.default_answer(m)
             print(f"   ask {m['kind']}: {m.get('title')!r} {(m.get('message') or '')[:80]!r} -> {v}")
             self.send({"t": "answer", "id": m["id"], "value": v})

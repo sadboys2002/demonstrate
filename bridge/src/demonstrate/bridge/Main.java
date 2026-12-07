@@ -173,6 +173,10 @@ public final class Main {
                 i++;
             }
 
+            BridgeGui previous = gui;
+            if (previous != null) {
+                previous.retire();
+            }
             BridgeGui g = new BridgeGui(wire);
             gui = g;
             GameRules rules = HostedMatch.getDefaultRules(GameType.Commander);
@@ -204,7 +208,14 @@ public final class Main {
             }
             forge.game.GameState state = new forge.game.GameState();
             state.parse(lines);
-            state.applyToGame(hm.getGame());
+            forge.game.Game game = hm.getGame();
+            game.getAction().invoke(() -> {
+                state.applyToGame(game);
+                // The setup empties zones without telling the views (the command zone kept showing commanders that were gone).
+                for (forge.game.player.Player p : game.getPlayers()) {
+                    p.updateAllZonesForView();
+                }
+            });
         } catch (Throwable ex) {
             ex.printStackTrace();
             error("setup failed: " + ex);

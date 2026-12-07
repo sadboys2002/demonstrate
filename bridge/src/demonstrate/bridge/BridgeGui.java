@@ -107,7 +107,7 @@ final class BridgeGui extends AbstractGuiGame {
                     state.addProperty("t", "state");
                     state.add("prompt", prompt());
                     logSent = state.get("logSize").getAsInt();
-                    wire.send(state);
+                    out(state);
                     return;
                 } catch (RuntimeException ex) {
                     // most likely a concurrent modification while the engine is mid-update
@@ -147,11 +147,59 @@ final class BridgeGui extends AbstractGuiGame {
         ConcedeAtNextPriority pending = new ConcedeAtNextPriority(game, human);
         game.subscribeToEvents(pending);
         pendingConcede = pending;
+        wire.cancelAll(); // a dialog that is open now would otherwise have to be answered before the concession counts
         releaseInputsForPendingConcede();
         touch();
     }
 
     private volatile ConcedeAtNextPriority pendingConcede;
+
+    /** Set once the app has left this game: nothing more is reported from it. */
+    private volatile boolean retired;
+
+    private void out(JsonObject o) {
+        if (!retired) {
+            wire.send(o);
+        }
+    }
+
+    /**
+     * The app has gone back to the lobby. Forge only detaches from a game that is still running (three AIs
+     * playing on after a concession), so it would keep thinking in the background and its updates would be
+     * mixed into the next game's. Go quiet, and have the game thread end the game at its next priority.
+     */
+    void retire() {
+        if (retired) {
+            return;
+        }
+        retired = true;
+        wire.cancelAll();
+        GameView gv = getGameView();
+        forge.game.Game game = gv == null ? null : gv.getGame();
+        if (game != null && !game.isGameOver()) {
+            game.subscribeToEvents(new EndAtNextPriority(game));
+            if (getGameController() instanceof forge.player.PlayerControllerHuman pch) {
+                pch.getInputQueue().onGameOver(true);
+            }
+        }
+    }
+
+    /** One-shot listener; Forge posts its events on the game thread. */
+    public static final class EndAtNextPriority {
+        private final forge.game.Game game;
+
+        EndAtNextPriority(forge.game.Game game) {
+            this.game = game;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPriority(forge.game.event.GameEventPlayerPriority ev) {
+            if (!game.isGameOver()) {
+                game.setGameOver(forge.game.GameEndReason.Draw);
+                forge.gamemodes.match.DrawOfferCoordinator.releaseInputQueues(game);
+            }
+        }
+    }
 
     /**
      * Until the game thread has carried the concession out, let go of anything it asks this player. Called for
@@ -339,7 +387,10 @@ final class BridgeGui extends AbstractGuiGame {
             case "concede" -> {
                 concedeOnGameThread(gv, gc);
             }
-            case "quitMatch" -> gc.nextGameDecision(NextGameDecision.QUIT);
+            case "quitMatch" -> {
+                retire();
+                gc.nextGameDecision(NextGameDecision.QUIT);
+            }
             default -> System.err.println("[bridge] unknown action: " + type);
         }
         touch();
@@ -411,6 +462,13 @@ final class BridgeGui extends AbstractGuiGame {
     }
 
     private JsonElement ask(JsonObject request) {
+        if (retired) {
+            return com.google.gson.JsonNull.INSTANCE;
+        }
+        ConcedeAtNextPriority conceding = pendingConcede;
+        if (conceding != null && !conceding.done) {
+            return com.google.gson.JsonNull.INSTANCE; // on the way out: every question gets its default answer
+        }
         flush(); // the app should see the board this question is about
         return wire.ask(request);
     }
@@ -790,7 +848,7 @@ final class BridgeGui extends AbstractGuiGame {
         o.addProperty("kind", kind);
         o.addProperty("title", title);
         o.addProperty("message", message);
-        wire.send(o);
+        out(o);
     }
 
     @Override
@@ -881,7 +939,7 @@ final class BridgeGui extends AbstractGuiGame {
         JsonObject o = new JsonObject();
         o.addProperty("t", "gameOver");
         o.addProperty("winner", gv == null ? null : gv.getWinningPlayerName());
-        wire.send(o);
+        out(o);
     }
 
     // ------------------------------------------------------------------ prompt + board updates

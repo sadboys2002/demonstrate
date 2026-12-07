@@ -170,6 +170,7 @@ final class Engine: ObservableObject {
                 let s = try decoder.decode(GameState.self, from: line)
                 DispatchQueue.main.async {
                     self.state = s
+                    if s.mePlayer?.lost == true, !self.asks.isEmpty { self.asks = [] }
                     if !s.log.isEmpty {
                         self.log.append(contentsOf: s.log)
                         if self.log.count > 600 { self.log.removeFirst(self.log.count - 600) }
@@ -250,7 +251,11 @@ final class Engine: ObservableObject {
     func click(stack: Int) { send(["t": "stack", "id": stack]) }
     func pay(mana: String) { send(["t": "mana", "color": mana]) }
     func undo() { send(["t": "undo"]) }
-    func concede() { send(["t": "concede"]) }
+    /// Leaving the game also closes whatever the engine was asking; it takes the default answers from here on.
+    func concede() {
+        send(["t": "concede"])
+        asks = []
+    }
 
     func answer(_ ask: Ask, value: Any?) {
         send(["t": "answer", "id": ask.id, "value": value ?? NSNull()])

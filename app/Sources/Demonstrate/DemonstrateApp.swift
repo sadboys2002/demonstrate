@@ -328,14 +328,18 @@ final class DebugPilot {
     //   {"player": 2}                            click opponent 2
     //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input)
     //   {"dismiss": true}                        close the sample dialog
+    //   {"manual": true}                         stop answering real questions; leave their dialogs up
     //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
+
+    /// Set by a {"manual": true} step: from then on real questions stay up for whoever is driving the window.
+    private var manualAsks = false
 
     private func runScript(_ steps: [[String: Any]], _ engine: Engine) {
         var started = false
         var lastKey = ""
         engine.$asks.receive(on: DispatchQueue.main).sink { asks in
             // real questions get the default answer; sample dialogs (negative ids) stay up
-            guard let a = asks.first, a.id >= 0 else { return }
+            guard let a = asks.first, a.id >= 0, !self.manualAsks else { return }
             switch a.kind {
             case "confirm": engine.answer(a, value: a.default ?? 0)
             case "choose": engine.answer(a, value: Array(0..<max(0, a.min ?? 0)))
@@ -384,6 +388,8 @@ final class DebugPilot {
         } else if let kind = step["ask"] as? String {
             engine.asks.removeAll { $0.id < 0 }
             if let a = Self.sampleAsk(kind, s) { engine.asks.append(a) }
+        } else if step["manual"] != nil {
+            manualAsks = true
         } else if step["dismiss"] != nil {
             engine.asks.removeAll { $0.id < 0 }
         } else if let secs = step["sleep"] as? Double {

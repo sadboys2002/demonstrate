@@ -5,7 +5,7 @@ activated abilities, equipment, scry, modal spells, undo, discard to hand size, 
 and starting a second game. usage: play_test.py [name ...]   (no names = all)"""
 import os, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from combat_test import Bridge, check, start
+from combat_test import Bridge, SKIP, check, start
 
 LIB = ";".join(["Forest"] * 30)
 
@@ -271,6 +271,44 @@ def t_end_turn_discard(b):
     s = b.wait(lambda s: s["turn"] > turn and s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"], "my next turn", 90, idle_ok=True)
     check(len(b.me()["hand"]) == 8, f"seven kept plus the draw for the new turn ({len(b.me()['hand'])})")
     check(s["turn"] > turn, "the game came back round to my main phase")
+
+
+def t_concede_dialog(b):
+    print("== concede while a dialog is open")
+    board(b, "Swamp;Swamp;Swamp", "Demonic Tutor", "Hill Giant", extra=["p0library=Forest;Shivan Dragon;" + LIB])
+    seen = []
+    def on_ask(m):
+        seen.append(m)
+        if len(seen) == 1: b.send({"t": "concede"})
+        return SKIP
+    b.ask_handler = on_ask
+    click(b, hand(b, "Demonic Tutor")); pay(b, auto=True)
+    b.send({"t": "ok"})
+    try:
+        s = b.wait(lambda s: b.me()["lost"], "me to be out of the game", 15)
+    except SystemExit as ex:
+        print("  ", ex)
+    b.ask_handler = None
+    check(len(seen) >= 1, f"the search opened a dialog ({len(seen)})")
+    check(b.me()["lost"] and not b.state["gameOver"], "conceding with the dialog still open takes me out of the game")
+    check(len(seen) == 1, f"no further questions are put to me ({len(seen)})")
+    t0 = b.state["turn"]
+    try:
+        b.wait(lambda s: s["turn"] > t0, "the AIs to play on", 40)
+    except SystemExit:
+        pass
+    check(b.state["turn"] > t0, f"the three AIs play on (turn {t0} -> {b.state['turn']})")
+    b.send({"t": "quitMatch"}); b.settle(1.0)
+    b.state = None
+    b.send({"t": "start", "human": b.decks[0], "ai": b.decks[1:4], "seed": 7})
+    stale = 0; end = time.time() + 8
+    while time.time() < end:
+        m = b.pump(0.3)
+        if m and m["t"] == "state" and (m["turn"] > 3 or any(p["lost"] for p in m["players"])): stale += 1
+        if m and m["t"] == "gameOver": stale += 1
+    check(stale == 0, f"the abandoned game (AIs were still playing) sends nothing more ({stale})")
+    b.wait(lambda s: not s["gameOver"] and s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"]
+           and not b.me()["lost"], "my first main phase of a fresh game", 120, idle_ok=True)
 
 
 def t_restart(b):
@@ -705,7 +743,7 @@ def t_mulligan(b):
 TESTS = {f.__name__[2:]: f for f in [t_target_creature, t_target_player_cancel, t_x_spell, t_counter_own_spell, t_commander,
                                      t_abilities, t_undo_mana, t_scry_modal, t_end_turn_discard, t_planeswalker, t_vehicle, t_respond, t_tutor_aura_tokens,
                                      t_graveyard_sacrifice, t_first_strike_deathtouch, t_split_block_damage, t_deathtouch_trample,
-                                     t_monarch_vote, t_goad, t_restart, t_killed, t_mulligan]}
+                                     t_monarch_vote, t_goad, t_concede_dialog, t_restart, t_killed, t_mulligan]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
