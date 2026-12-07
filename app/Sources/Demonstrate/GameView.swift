@@ -211,6 +211,7 @@ struct ZoneButton: View {
 /// Auras and equipment are not given a place of their own: they sit behind the card they are attached to.
 struct Battlefield: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var tiles = TileSettings.shared
     let cards: [Card]
     /// Keep all three rows at card height even when empty (my own board), so cards do not jump between rows' places.
     var fixedRows = false
@@ -227,7 +228,7 @@ struct Battlefield: View {
                         FlowLayout(spacing: 5) {
                             ForEach(rows[i]) { CardStack(card: $0, attached: attached[$0.id] ?? []) }
                         }
-                        .frame(maxWidth: .infinity, minHeight: fixedRows ? 62 : 0, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, minHeight: fixedRows ? tiles.style.size(large: false).height : 0, alignment: .topLeading)
                     }
                 }
             }
@@ -259,13 +260,14 @@ extension Battlefield {
 
 /// A permanent with what is attached to it: each aura or equipment shows its name strip above the card it is on.
 struct CardStack: View {
+    @ObservedObject private var tiles = TileSettings.shared
     let card: Card
     let attached: [Card]
-    private static let strip: CGFloat = 17
+    private var strip: CGFloat { tiles.style.strip }
 
     /// Card tiles are slightly see-through; in a stack the card underneath must not show through.
     private func solid(_ c: Card, strip: Bool = false) -> some View {
-        CardTile(card: c, nameLines: strip ? 1 : 2).background(RoundedRectangle(cornerRadius: 6).fill(Theme.panel))
+        CardTile(card: c, nameLines: strip ? 1 : 2).background(RoundedRectangle(cornerRadius: tiles.style.corner).fill(Theme.panel))
     }
 
     var body: some View {
@@ -274,9 +276,9 @@ struct CardStack: View {
         } else {
             ZStack(alignment: .top) {
                 ForEach(Array(attached.enumerated()), id: \.element.id) { i, a in
-                    solid(a, strip: true).padding(.top, CGFloat(i) * Self.strip)
+                    solid(a, strip: true).padding(.top, CGFloat(i) * strip)
                 }
-                solid(card).padding(.top, CGFloat(attached.count) * Self.strip)
+                solid(card).padding(.top, CGFloat(attached.count) * strip)
             }
         }
     }
@@ -328,6 +330,7 @@ struct MyBoard: View {
 }
 
 struct HandView: View {
+    @ObservedObject private var tiles = TileSettings.shared
     let me: PlayerState
 
     var body: some View {
@@ -338,13 +341,14 @@ struct HandView: View {
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
         }
-        .frame(height: 104)
+        .frame(height: tiles.style.size(large: true).height + 18)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.25)))
     }
 }
 
 /// Cards the prompt lets you pick that are not on the table (graveyards, exile): shown in a strip so they can be clicked.
 struct OffBoardSelectables: View {
+    @ObservedObject private var tiles = TileSettings.shared
     let state: GameState
 
     var body: some View {
@@ -358,7 +362,7 @@ struct OffBoardSelectables: View {
                     HStack(spacing: 5) { ForEach(elsewhere) { CardTile(card: $0) } }.padding(4)
                 }
             }
-            .frame(height: 76)
+            .frame(height: tiles.style.size(large: false).height + 14)
         }
     }
 }

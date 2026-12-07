@@ -72,6 +72,14 @@ cd vendor/forge && JAVA_HOME=../../tools/jdk/Contents/Home ../../tools/maven/bin
 
 Then run `bridge/build.sh`.
 
+## Card styles
+
+Settings (⌘,), the lobby and the Game menu choose how cards are drawn: **Illustrated** (the default: name, art crop,
+mana cost, power/toughness), **Card scans** (the printed card at 63:88) or **Text only**. Pictures come from Scryfall,
+looked up a board at a time and cached in `engine/cache/demonstrate-images`; tokens and face-down cards are always
+drawn. A new style is a case in `TileStyle` and a face in `CardTile` (`app/Sources/Demonstrate/CardViews.swift`).
+`DEMONSTRATE_TILES=art|scan|text` picks a style for one run.
+
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app

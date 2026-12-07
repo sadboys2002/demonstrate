@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct DemonstrateApp: App {
     @StateObject private var engine = Engine()
+    @ObservedObject private var tiles = TileSettings.shared
 
     init() {
         // Running as a bare SwiftPM executable (no .app bundle): become a regular foreground app.
@@ -37,7 +38,14 @@ struct DemonstrateApp: App {
                     .disabled(!engine.canAct)
                 Button("Back to the Lobby") { engine.backToLobby() }
                     .disabled(!(engine.status == .playing && (engine.gameOver || engine.state?.mePlayer?.lost == true)))
+                Divider()
+                Picker("Card Style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
+                    ForEach(TileStyle.allCases) { Text($0.label).tag($0) }
+                }
             }
+        }
+        Settings {
+            SettingsView().preferredColorScheme(.dark)
         }
     }
 }
@@ -211,6 +219,7 @@ struct LobbyView: View {
     @AppStorage("lobby.ai2") private var ai2 = ""
     @AppStorage("lobby.ai3") private var ai3 = ""
     @AppStorage("showCardImages") private var showImages = true
+    @ObservedObject private var tiles = TileSettings.shared
 
     private static let random = "Random precon"
 
@@ -233,7 +242,13 @@ struct LobbyView: View {
                 Text(deck.tags.keys.sorted().map { "\($0): \(deck.tags[$0]!.joined(separator: ", "))" }.joined(separator: "\n"))
                     .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
-            Toggle("Show card pictures from Scryfall when hovering a card", isOn: $showImages)
+            HStack(spacing: 14) {
+                Picker("Card style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
+                    ForEach(TileStyle.allCases) { Text($0.label).tag($0) }
+                }
+                .fixedSize()
+                Toggle("Show card pictures from Scryfall", isOn: $showImages)
+            }
                 .font(.system(size: 12)).foregroundStyle(Theme.dim)
             HStack {
                 Spacer()
@@ -369,6 +384,8 @@ final class DebugPilot {
     //   {"manual": true}                         stop answering real questions; leave their dialogs up
     //   {"autoplay": "/dir", "every": 4}         play the game out (cards from hand, no attacks); every 4th turn a picture of the window goes
     //                                            to /dir with the attached cards listed in /dir/attached.txt; quits at the end
+    //   {"tiles": "scan"}                        draw cards as "art", "scan" or "text" for this run (see TileStyle)
+    //   {"inspect": "Name", "of": 0}             show that card in the inspector, as hovering it would
     //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
 
     /// Set by a {"manual": true} step: from then on real questions stay up for whoever is driving the window.
@@ -419,6 +436,10 @@ final class DebugPilot {
             engine.ok()
         } else if step["cancel"] != nil {
             engine.cancel()
+        } else if let style = (step["tiles"] as? String).flatMap(TileStyle.init(rawValue:)) {
+            TileSettings.shared.style = style
+        } else if let name = step["inspect"] as? String {
+            engine.inspected = owner(step["of"] as? Int ?? 0)?.battlefield.first { $0.name == name }
         } else if let name = (step["card"] ?? step["remove"]) as? String {
             let cards = owner(step["of"] as? Int ?? 0).map { $0.battlefield + $0.hand + $0.command }?.filter { $0.name == name } ?? []
             if let c = cards.dropFirst(step["n"] as? Int ?? 0).first {

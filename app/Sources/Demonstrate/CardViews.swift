@@ -93,17 +93,109 @@ enum CardHighlight {
     case none, actionable, selectable, chosen
 }
 
-/// A text-rendered card. Small on the battlefield, larger in hand.
+/// How a card is drawn on the table, chosen in Settings. To add a style: a case here with its label, sizes and
+/// picture, and a face in `CardTile`. The raw value is what Settings stores, so do not rename a case.
+enum TileStyle: String, CaseIterable, Identifiable {
+    /// A small card of our own: name bar, the art, the mana cost and power/toughness. The default.
+    case art
+    /// Real card proportions (63:88), showing the Scryfall scan.
+    case scan
+    /// Frame colour, name and status text; no pictures.
+    case text
+
+    static let standard = TileStyle.art
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .art: return "Illustrated"
+        case .scan: return "Card scans"
+        case .text: return "Text only"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .art: return "Name, art, mana cost and power/toughness. Names stay readable, also on attached cards."
+        case .scan: return "The printed card, smaller. More cards fit in a row; hover a card to read it."
+        case .text: return "Coloured tiles with the name. Nothing is downloaded for the table."
+        }
+    }
+
+    /// The Scryfall picture a tile of this style and width is drawn from.
+    func picture(width: CGFloat) -> ImageVersion? {
+        switch self {
+        case .art: return .art
+        case .scan: return width * 2 <= 146 ? .small : .normal
+        case .text: return nil
+        }
+    }
+
+    func size(large: Bool) -> CGSize {
+        switch self {
+        case .scan: return large ? CGSize(width: 66, height: 92) : CGSize(width: 58, height: 81)
+        case .text, .art: return large ? CGSize(width: 118, height: 86) : CGSize(width: 92, height: 62)
+        }
+    }
+
+    /// How much of an attached card shows above the card it is on.
+    var strip: CGFloat { self == .scan ? 12 : 17 }
+    var corner: CGFloat { self == .scan ? 4 : 6 }
+}
+
+/// The card style in use. Settings, the lobby and the Game menu change and remember it; DEMONSTRATE_TILES=art|scan|text
+/// picks one for a single run (test hook).
+final class TileSettings: ObservableObject {
+    static let shared = TileSettings()
+    @Published var style: TileStyle
+
+    private init() {
+        let named = ProcessInfo.processInfo.environment["DEMONSTRATE_TILES"] ?? UserDefaults.standard.string(forKey: "tileStyle")
+        style = named.flatMap(TileStyle.init(rawValue:)) ?? .standard
+    }
+
+    func choose(_ s: TileStyle) {
+        style = s
+        UserDefaults.standard.set(s.rawValue, forKey: "tileStyle")
+    }
+}
+
+/// What a face-down card shows.
+struct CardBack: View {
+    private static let tan = Color(red: 0.80, green: 0.66, blue: 0.42)
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.30, green: 0.22, blue: 0.15), Color(red: 0.17, green: 0.12, blue: 0.09)],
+                           startPoint: .top, endPoint: .bottom)
+            RoundedRectangle(cornerRadius: 3).strokeBorder(Self.tan.opacity(0.45), lineWidth: 1).padding(3)
+            Image(systemName: "eye.slash.fill").font(.system(size: 13)).foregroundStyle(Self.tan.opacity(0.7))
+        }
+    }
+}
+
+/// A card on the table, in the hand or in a list. Small on the battlefield, larger in hand.
 struct CardTile: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var tiles = TileSettings.shared
+    @ObservedObject private var images = CardImages.shared
+    @AppStorage("showCardImages") private var showImages = true
     let card: Card
     var large = false
     var interactive = true
     /// Lines the name may take; a card under another one shows only a strip, where a second line would be cut off.
     var nameLines = 2
 
-    private var width: CGFloat { large ? 118 : 92 }
-    private var height: CGFloat { large ? 86 : 62 }
+    private var style: TileStyle { tiles.style }
+    private var size: CGSize { style.size(large: large) }
+
+    /// The picture this style draws the card from, if any and if pictures are wanted.
+    private var picture: ImageVersion? { showImages ? style.picture(width: size.width) : nil }
+    /// That picture, once it has arrived. Tokens and face-down cards have none.
+    private var pictureImage: NSImage? {
+        guard !card.token, !card.faceDown, let picture else { return nil }
+        return images.image(for: card, picture)
+    }
 
     private var highlight: CardHighlight {
         guard interactive, let p = engine.state?.prompt else { return .none }
@@ -122,56 +214,23 @@ struct CardTile: View {
         }
     }
 
+    private var frameColor: Color { Theme.frame(card.colors, land: card.isLand) }
+    private var frameFill: LinearGradient {
+        LinearGradient(colors: [frameColor, frameColor.opacity(0.78)], startPoint: .top, endPoint: .bottom)
+    }
+
     var body: some View {
-        let frame = Theme.frame(card.colors, land: card.isLand)
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .top, spacing: 3) {
-                Text(card.name)
-                    .font(.system(size: large ? 11.5 : 10, weight: .semibold))
-                    .lineLimit(nameLines)
-                    .minimumScaleFactor(0.85)
-                    .foregroundStyle(.black.opacity(0.88))
-                Spacer(minLength: 0)
-                if large { ManaCostView(symbols: card.costSymbols, size: 12).fixedSize().layoutPriority(1) }
-            }
-            Spacer(minLength: 0)
-            if let note = combatNote {
-                Text(note)
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, 3)
-                    .background(RoundedRectangle(cornerRadius: 3).fill((card.attacking ? Theme.danger : Theme.chosen).opacity(0.9)))
-            }
-            HStack(alignment: .bottom, spacing: 3) {
-                Text(badges)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.black.opacity(0.7))
-                    .lineLimit(2)
-                Spacer(minLength: 0)
-                if let p = card.power, let t = card.toughness {
-                    Text("\(p)/\(t)")
-                        .font(.system(size: large ? 12 : 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(card.damage > 0 ? Theme.danger : .black.opacity(0.9))
-                        .padding(.horizontal, 4)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.55)))
-                } else if let l = card.loyalty, !l.isEmpty {
-                    Text(l)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 5)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(.black.opacity(0.7)))
-                }
+        Group {
+            switch style {
+            case .text: textFace
+            case .scan: scanFace
+            case .art: artFace
             }
         }
-        .padding(5)
-        .frame(width: width, height: height)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(LinearGradient(colors: [frame, frame.opacity(0.78)], startPoint: .top, endPoint: .bottom))
-        )
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: style.corner))
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: style.corner)
                 .strokeBorder(borderColor, lineWidth: highlight == .none ? 1 : 2.5)
         )
         .shadow(color: highlight == .none ? .clear : borderColor.opacity(0.7), radius: 5)
@@ -197,6 +256,8 @@ struct CardTile: View {
         }
         .saturation(card.tapped ? 0.35 : 1)
         .opacity(card.tapped ? 0.78 : 1)
+        // a scan turns like a real card, but only part of the way: a quarter turn would take the room of two cards
+        .rotationEffect(.degrees(style == .scan && card.tapped ? 14 : 0))
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { engine.inspected = card }
@@ -211,6 +272,173 @@ struct CardTile: View {
         }
         .help(card.name)
         .accessibilityLabel(Text("\(card.name)\(card.tapped ? ", tapped" : "")"))
+        .task(id: "\(card.name)|\(style.rawValue)|\(card.faceDown)|\(showImages)") {
+            if let picture { images.load(card, picture) }
+        }
+    }
+
+    // MARK: faces
+
+    /// The text-only tile.
+    private var textFace: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: 3) {
+                Text(card.name)
+                    .font(.system(size: large ? 11.5 : 10, weight: .semibold))
+                    .lineLimit(nameLines)
+                    .minimumScaleFactor(0.85)
+                    .foregroundStyle(.black.opacity(0.88))
+                Spacer(minLength: 0)
+                if large { ManaCostView(symbols: card.costSymbols, size: 12).fixedSize().layoutPriority(1) }
+            }
+            Spacer(minLength: 0)
+            combatPill
+            HStack(alignment: .bottom, spacing: 3) {
+                Text(badges())
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.black.opacity(0.7))
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                strengthBox
+            }
+        }
+        .padding(5)
+        .frame(width: size.width, height: size.height)
+        .background(frameFill)
+    }
+
+    /// The scan, with what the scan cannot know (current power/toughness, counters, combat) drawn over it.
+    private var scanFace: some View {
+        ZStack {
+            if card.faceDown {
+                CardBack()
+                if card.name != "Face-down card" { drawnName.padding(4) }
+            } else if let img = pictureImage {
+                Image(nsImage: img).resizable().interpolation(.high)
+            } else {
+                // tokens have no scan; a card whose scan has not arrived looks the same until it does
+                frameFill
+                VStack(spacing: 2) {
+                    drawnName
+                    Spacer(minLength: 0)
+                }
+                .padding(4)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Spacer(minLength: 0)
+                combatPill
+                statusPill(badges(short: true))
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    strengthBox
+                }
+            }
+            .padding(2)
+        }
+    }
+
+    private var drawnName: some View {
+        VStack(spacing: 1) {
+            Text(card.name)
+                .font(.system(size: 9, weight: .semibold))
+                .lineLimit(3)
+                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(card.faceDown ? Color.white.opacity(0.85) : .black.opacity(0.88))
+            if card.token {
+                Text("TOKEN").font(.system(size: 7, weight: .heavy)).foregroundStyle(.black.opacity(0.55))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// A small card of our own: name bar in the frame colour, the art, the cost and power/toughness.
+    private var artFace: some View {
+        let bar: CGFloat = large ? 17 : 14
+        return VStack(spacing: 0) {
+            HStack(spacing: 3) {
+                Text(card.name.isEmpty ? "Face-down" : card.name)
+                    .padding(.leading, card.tapped ? 7 : 0)   // the tapped mark sits on this corner
+                    .font(.system(size: large ? 11 : 9.5, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .foregroundStyle(.black.opacity(0.9))
+                Spacer(minLength: 0)
+                if large { ManaCostView(symbols: card.costSymbols, size: 11).fixedSize().layoutPriority(1) }
+            }
+            .padding(.horizontal, 4)
+            .frame(height: bar)
+            .background(frameColor)
+            ZStack {
+                if card.faceDown {
+                    CardBack()
+                } else if let img = pictureImage {
+                    Image(nsImage: img).resizable().interpolation(.high).scaledToFill()
+                        .frame(width: size.width, height: size.height - bar).clipped()
+                } else {
+                    frameFill.opacity(0.8)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Spacer(minLength: 0)
+                    combatPill
+                    statusPill(badges())
+                    HStack(alignment: .bottom, spacing: 3) {
+                        if !large, !card.costSymbols.isEmpty {
+                            ManaCostView(symbols: card.costSymbols, size: 10)
+                                .padding(1.5)
+                                .background(Capsule().fill(.black.opacity(0.55)))
+                        }
+                        Spacer(minLength: 0)
+                        strengthBox
+                    }
+                }
+                .padding(3)
+            }
+            .frame(width: size.width, height: size.height - bar)
+        }
+    }
+
+    // MARK: parts the faces share
+
+    @ViewBuilder private var combatPill: some View {
+        if let note = combatNote {
+            Text(note)
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 3)
+                .background(RoundedRectangle(cornerRadius: 3).fill((card.attacking ? Theme.danger : Theme.chosen).opacity(0.9)))
+        }
+    }
+
+    /// Status text that has to stay readable on top of a picture.
+    @ViewBuilder private func statusPill(_ text: String) -> some View {
+        if !text.isEmpty {
+            Text(text)
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(style == .scan ? 2 : 1)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 1)
+                .background(RoundedRectangle(cornerRadius: 3).fill(.black.opacity(0.72)))
+        }
+    }
+
+    @ViewBuilder private var strengthBox: some View {
+        let onPicture = style != .text
+        if let p = card.power, let t = card.toughness {
+            Text("\(p)/\(t)")
+                .font(.system(size: large ? 12 : 11, weight: .bold, design: .rounded))
+                .foregroundStyle(card.damage > 0 ? Theme.danger : .black.opacity(0.9))
+                .padding(.horizontal, 4)
+                .background(RoundedRectangle(cornerRadius: 3).fill(.white.opacity(onPicture ? 0.92 : 0.55)))
+        } else if let l = card.loyalty, !l.isEmpty {
+            Text(l)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .background(RoundedRectangle(cornerRadius: 3).fill(.black.opacity(onPicture ? 0.85 : 0.7)))
+        }
     }
 
     /// "→ defender" on an attacker, "⛨ attacker" on a blocker.
@@ -228,11 +456,12 @@ struct CardTile: View {
         return (card.attacking && s.declaringAttackers) || (card.blocking && s.declaringBlockers)
     }
 
-    private var badges: String {
+    /// `short` leaves out what a narrow card has no room for: what it is attached to, and that it is a token.
+    private func badges(short: Bool = false) -> String {
         var parts: [String] = []
-        if let host = card.attachedTo, let name = engine.state?.card(host)?.name { parts.append("on \(name)") }
+        if !short, let host = card.attachedTo, let name = engine.state?.card(host)?.name { parts.append("on \(name)") }
         if card.commander { parts.append("Cmdr") }
-        if card.token { parts.append("Token") }
+        if !short, card.token { parts.append("Token") }
         if card.sick && card.isCreature && !card.tapped { parts.append("Sick") }
         for (name, n) in card.counters.sorted(by: { $0.key < $1.key }) {
             parts.append("\(n) \(name)")
@@ -242,54 +471,147 @@ struct CardTile: View {
     }
 }
 
-/// Fetches card pictures from Scryfall by name, one at a time, and caches them on disk.
+enum ImageVersion: String {
+    /// 146×204, for a scan the size of a tile.
+    case small
+    /// 488×680, the readable scan.
+    case normal
+    /// The illustration alone, about 626×457.
+    case art = "art_crop"
+}
+
+/// Fetches card pictures from Scryfall by name and caches them on disk. Everything asked for within a moment
+/// (a whole board appearing) is looked up in one request.
 final class CardImages: ObservableObject {
     static let shared = CardImages()
+    /// Keyed by card name and version.
     @Published private(set) var images: [String: NSImage] = [:]
     private var inFlight: Set<String> = []
     private var missing: Set<String> = []
+    private var waiting: [Wanted] = []
+    private var flushPlanned = false
     private var lastRequest = Date.distantPast
+    /// Picture addresses by card name, then by version. Touched on `queue` only.
+    private var addresses: [String: [String: String]] = [:]
     private let queue = DispatchQueue(label: "demonstrate.images")
     var cacheDir: URL?
 
-    private func key(_ card: Card) -> String { card.name }
+    private struct Wanted {
+        let name: String, version: ImageVersion, key: String
+    }
 
-    func image(for card: Card) -> NSImage? { images[key(card)] }
+    private func key(_ card: Card, _ version: ImageVersion) -> String { card.name + "|" + version.rawValue }
 
-    func load(_ card: Card) {
-        let k = key(card)
-        guard !card.faceDown, !card.token, !k.isEmpty, images[k] == nil, !inFlight.contains(k), !missing.contains(k) else { return }
+    func image(for card: Card, _ version: ImageVersion = .normal) -> NSImage? { images[key(card, version)] }
+
+    func load(_ card: Card, _ version: ImageVersion = .normal) {
+        let k = key(card, version)
+        guard !card.faceDown, !card.token, !card.name.isEmpty, images[k] == nil, !inFlight.contains(k), !missing.contains(k) else { return }
         inFlight.insert(k)
-        let file = cacheDir?.appendingPathComponent(k.replacingOccurrences(of: "/", with: "_") + ".jpg")
-        queue.async {
-            if let file, let img = NSImage(contentsOf: file) {
-                self.finish(k, img)
+        waiting.append(Wanted(name: card.name, version: version, key: k))
+        guard !flushPlanned else { return }
+        flushPlanned = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            let batch = self.waiting
+            self.waiting = []
+            self.flushPlanned = false
+            self.queue.async { self.fetch(batch) }
+        }
+    }
+
+    private func file(_ name: String, _ suffix: String) -> URL? {
+        cacheDir?.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_") + suffix)
+    }
+
+    private func file(_ w: Wanted) -> URL? {
+        file(w.name, (w.version == .normal ? "" : "." + w.version.rawValue) + ".jpg")
+    }
+
+    private func fetch(_ batch: [Wanted]) {
+        if let cacheDir { try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true) }
+        // 1. what is on disk already
+        var todo: [Wanted] = []
+        for w in batch {
+            if let f = file(w), let img = NSImage(contentsOf: f) { finish(w.key, img) } else { todo.append(w) }
+        }
+        guard !todo.isEmpty else { return }
+        // 2. where the pictures are: one request for up to 75 names
+        var unknown: [String] = []
+        for name in Set(todo.map(\.name)) where addresses[name] == nil {
+            if let f = file(name, ".urls.json"), let data = try? Data(contentsOf: f),
+               let known = try? JSONDecoder().decode([String: String].self, from: data) {
+                addresses[name] = known
+            } else {
+                unknown.append(name)
+            }
+        }
+        for start in stride(from: 0, to: unknown.count, by: 75) {
+            let names = Array(unknown[start..<min(start + 75, unknown.count)])
+            let body = try? JSONSerialization.data(withJSONObject: ["identifiers": names.map { ["name": $0] }])
+            let reply = api(URL(string: "https://api.scryfall.com/cards/collection")!, body: body)
+            let cards = reply?["data"] as? [[String: Any]] ?? []
+            for name in names {
+                // a split card's full name is not found this way; ask for it alone
+                var found = cards.lazy.compactMap { Self.pictures(of: $0, named: name) }.first
+                if found == nil, reply != nil {
+                    var comps = URLComponents(string: "https://api.scryfall.com/cards/named")!
+                    comps.queryItems = [URLQueryItem(name: "exact", value: name)]
+                    found = api(comps.url!, body: nil).flatMap { Self.pictures(of: $0, named: nil) }
+                }
+                addresses[name] = found ?? [:]
+                if let found, let f = file(name, ".urls.json"), let data = try? JSONEncoder().encode(found) { try? data.write(to: f) }
+            }
+        }
+        // 3. the pictures themselves, from Scryfall's image servers, a few at a time
+        let known = addresses
+        DispatchQueue.concurrentPerform(iterations: todo.count) { i in
+            let w = todo[i]
+            guard let address = known[w.name]?[w.version.rawValue], let url = URL(string: address),
+                  let data = self.get(url, accept: "image/*", body: nil), let img = NSImage(data: data) else {
+                self.finish(w.key, nil)
                 return
             }
-            // Be a polite API client: at most ~6 requests a second.
-            let wait = 0.16 - Date().timeIntervalSince(self.lastRequest)
-            if wait > 0 { Thread.sleep(forTimeInterval: wait) }
-            self.lastRequest = Date()
-            var comps = URLComponents(string: "https://api.scryfall.com/cards/named")!
-            comps.queryItems = [URLQueryItem(name: "exact", value: k), URLQueryItem(name: "format", value: "image"), URLQueryItem(name: "version", value: "normal")]
-            var req = URLRequest(url: comps.url!)
-            req.setValue("Demonstrate/0.1", forHTTPHeaderField: "User-Agent")
-            req.setValue("image/*", forHTTPHeaderField: "Accept")
-            let sem = DispatchSemaphore(value: 0)
-            var result: NSImage?
-            URLSession.shared.dataTask(with: req) { data, response, _ in
-                if let data, (response as? HTTPURLResponse)?.statusCode == 200, let img = NSImage(data: data) {
-                    result = img
-                    if let file {
-                        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                        try? data.write(to: file)
-                    }
-                }
-                sem.signal()
-            }.resume()
-            sem.wait()
-            self.finish(k, result)
+            if let f = self.file(w) { try? data.write(to: f) }
+            self.finish(w.key, img)
         }
+    }
+
+    /// The pictures of a card as Scryfall describes it. With a name, the card must have that name or a face with it;
+    /// a face's own pictures are used, so a transformed permanent shows its back.
+    private static func pictures(of card: [String: Any], named name: String?) -> [String: String]? {
+        let faces = card["card_faces"] as? [[String: Any]] ?? []
+        func same(_ a: Any?) -> Bool { name == nil || (a as? String)?.caseInsensitiveCompare(name!) == .orderedSame }
+        let face = name == nil ? nil : faces.first { same($0["name"]) }
+        guard same(card["name"]) || face != nil else { return nil }
+        return (face?["image_uris"] ?? card["image_uris"] ?? faces.first?["image_uris"]) as? [String: String]
+    }
+
+    /// One call to Scryfall's API, no more than two a second.
+    private func api(_ url: URL, body: Data?) -> [String: Any]? {
+        let wait = 0.5 - Date().timeIntervalSince(lastRequest)
+        if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        lastRequest = Date()
+        guard let data = get(url, accept: "application/json", body: body) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    private func get(_ url: URL, accept: String, body: Data?) -> Data? {
+        var req = URLRequest(url: url)
+        req.setValue("Demonstrate/0.1", forHTTPHeaderField: "User-Agent")
+        req.setValue(accept, forHTTPHeaderField: "Accept")
+        if let body {
+            req.httpMethod = "POST"
+            req.httpBody = body
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let sem = DispatchSemaphore(value: 0)
+        var result: Data?
+        URLSession.shared.dataTask(with: req) { data, response, _ in
+            if let data, (response as? HTTPURLResponse)?.statusCode == 200 { result = data }
+            sem.signal()
+        }.resume()
+        sem.wait()
+        return result
     }
 
     private func finish(_ k: String, _ img: NSImage?) {
@@ -297,6 +619,28 @@ final class CardImages: ObservableObject {
             self.inFlight.remove(k)
             if let img { self.images[k] = img } else { self.missing.insert(k) }
         }
+    }
+}
+
+/// Settings (⌘,): how cards are drawn, and whether pictures are fetched at all.
+struct SettingsView: View {
+    @ObservedObject private var tiles = TileSettings.shared
+    @AppStorage("showCardImages") private var showImages = true
+
+    var body: some View {
+        Form {
+            Picker("Card style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
+                ForEach(TileStyle.allCases) { Text($0 == .standard ? "\($0.label) (default)" : $0.label).tag($0) }
+            }
+            .pickerStyle(.radioGroup)
+            Text(tiles.style.summary)
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle("Show card pictures from Scryfall", isOn: $showImages)
+            Text("Off: cards are drawn without pictures, on the table and when you hover one.")
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .frame(width: 420)
     }
 }
 
