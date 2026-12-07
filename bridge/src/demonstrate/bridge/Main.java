@@ -211,14 +211,39 @@ public final class Main {
             forge.game.Game game = hm.getGame();
             game.getAction().invoke(() -> {
                 state.applyToGame(game);
+                // "ai": "rules" keeps the opponents on Forge's fixed rules, so a scripted scenario plays out the same
+                // way every time; otherwise they think ahead as they do in a real game.
+                boolean rulesOnly = cmd.has("ai") && "rules".equals(cmd.get("ai").getAsString());
+                game.AI_FLAT_MONTE_CARLO = !rulesOnly
+                        && forge.model.FModel.getPreferences().getPrefBoolean(forge.localinstance.properties.ForgePreferences.FPref.MATCH_AI_FLAT_MONTE_CARLO);
                 // The setup empties zones without telling the views (the command zone kept showing commanders that were gone).
                 for (forge.game.player.Player p : game.getPlayers()) {
                     p.updateAllZonesForView();
+                    dropOrphanedCommanderEffect(p);
+                    p.resetCommanderStats(); // cast counts and commander damage of cards the setup has just removed
                 }
             });
         } catch (Throwable ex) {
             ex.printStackTrace();
             error("setup failed: " + ex);
+        }
+    }
+
+    /**
+     * The setup takes the commander effect card out of the command zone but leaves the player pointing at it.
+     * The AI's look-ahead copies the game zone by zone, cannot find that card, and gives up on every simulation
+     * ("Couldn't map Commander Effect"), so on a test board it would play by its fallback rules only.
+     */
+    private static void dropOrphanedCommanderEffect(forge.game.player.Player p) {
+        try {
+            java.lang.reflect.Field f = forge.game.player.Player.class.getDeclaredField("commanderEffect");
+            f.setAccessible(true);
+            Object effect = f.get(p);
+            if (effect instanceof forge.game.card.Card c && !p.getZone(forge.game.zone.ZoneType.Command).contains(c)) {
+                f.set(p, null);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            System.err.println("[bridge] setup: could not clear the commander effect: " + ex);
         }
     }
 

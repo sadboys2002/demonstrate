@@ -67,7 +67,7 @@ final class StateWriter {
                 GameLogEntry e = all.get(i);
                 JsonObject le = new JsonObject();
                 le.addProperty("type", e.type().name());
-                le.addProperty("text", e.message());
+                le.addProperty("text", BridgeGui.tidy(e.message()));
                 log.add(le);
             }
         }
@@ -223,7 +223,7 @@ final class StateWriter {
     JsonObject stackItem(StackItemView si) {
         JsonObject o = new JsonObject();
         o.addProperty("id", si.getId());
-        o.addProperty("text", si.getText());
+        o.addProperty("text", BridgeGui.tidy(si.getText()));
         o.addProperty("source", si.getSourceCard() == null ? null : si.getSourceCard().getId());
         o.addProperty("sourceName", si.getSourceCard() == null ? null : si.getSourceCard().getName());
         o.addProperty("controller", si.getActivatingPlayer() == null ? null : si.getActivatingPlayer().getId());

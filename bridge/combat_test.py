@@ -136,7 +136,7 @@ def start(b):
 def setup(b, lines, pred, what):
     # setup clears every zone, so give each player something to draw
     lines = lines + [f"p{i}library=" + ";".join(["Forest"] * 30) for i in range(4)]
-    b.send({"t": "setup", "lines": lines})
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
     return b.wait(pred, what, 20)
 
 

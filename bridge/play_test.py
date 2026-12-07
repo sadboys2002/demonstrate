@@ -17,7 +17,7 @@ def board(b, p0bf="", p0hand="", p1bf="", extra=(), life=40):
              f"p0battlefield={p0bf}", f"p0hand={p0hand}", f"p1battlefield={p1bf}", "p1hand=",
              "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)] + list(extra)
     b.marker = getattr(b, "marker", 0) + 1
-    b.send({"t": "setup", "lines": lines})
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
     first = (p0hand or p0bf).split(";")[-1].split("|")[0]
     def ready(s):
         me = next(p for p in s["players"] if p["id"] == s["me"])
@@ -425,7 +425,7 @@ def t_respond(b):
              "p0battlefield=Island;Island;Island", "p0hand=Counterspell;Grizzly Bears",
              "p1battlefield=Forest;Forest;Forest;Forest;Forest;Forest", "p1hand=Craw Wurm;Craw Wurm",
              "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
-    b.send({"t": "setup", "lines": lines})
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
     # the prompt must be the new one for this stack, not the previous prompt still on screen for a moment
     s = b.wait(lambda s: s["stack"] and s["stack"][0]["controller"] != s["me"] and s["prompt"]["okEnabled"]
                and "Stack: Empty" not in s["prompt"]["message"] and s["prompt"]["actionableCards"]
@@ -517,7 +517,7 @@ def defend(b, p0bf, p1bf, life=4):
     lines = ["turn=9", "activeplayer=p1", "activephase=MAIN1", "removesummoningsickness=true",
              f"p0life={life}", "p1life=40", "p2life=40", "p3life=40", f"p0battlefield={p0bf}", "p0hand=",
              f"p1battlefield={p1bf}", "p1hand=", "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
-    b.send({"t": "setup", "lines": lines})
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
     first = p0bf.split(";")[0]
     # let the setup finish before pressing anything: it is applied on another engine thread
     b.wait(lambda s: next(p for p in s["players"] if p["id"] == s["me"])["life"] == life and any(c["name"] == first for c in next(p for p in s["players"] if p["id"] == s["me"])["battlefield"]), "defence board", 20)
@@ -691,7 +691,7 @@ def t_killed(b):
     lines = ["turn=9", "activeplayer=p1", "activephase=MAIN1", "removesummoningsickness=true",
              "p0life=3", "p1life=40", "p2life=40", "p3life=40", "p0battlefield=Forest", "p0hand=",
              "p1battlefield=Craw Wurm;Craw Wurm;Hill Giant", "p1hand=", "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
-    b.send({"t": "setup", "lines": lines})
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
     s = b.wait(lambda s: next(p for p in s["players"] if p["id"] == s["me"])["lost"], "me to die", 40, idle_ok=True)
     print("   my life:", b.me()["life"], "| gameOver:", s["gameOver"], "| prompt:", {k: v for k, v in s["prompt"].items() if v not in ([], "", False, 0, None)})
     check(b.me()["life"] <= 0 and not s["gameOver"], "I am dead and the game goes on without me")

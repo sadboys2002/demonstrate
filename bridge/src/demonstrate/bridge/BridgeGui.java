@@ -263,7 +263,7 @@ final class BridgeGui extends AbstractGuiGame {
             }
             return p;
         }
-        p.addProperty("message", promptMessage);
+        p.addProperty("message", tidy(promptMessage));
         p.addProperty("okLabel", okLabel);
         p.addProperty("cancelLabel", cancelLabel);
         p.addProperty("okEnabled", okEnabled);
@@ -429,7 +429,7 @@ final class BridgeGui extends AbstractGuiGame {
 
     private JsonObject item(Object o, String label) {
         JsonObject it = new JsonObject();
-        it.addProperty("label", label != null ? label : String.valueOf(o));
+        it.addProperty("label", tidy(label != null ? label : String.valueOf(o)));
         try {
             if (o instanceof CardView c) {
                 it.add("card", writer.card(c));
@@ -462,6 +462,11 @@ final class BridgeGui extends AbstractGuiGame {
     }
 
     private JsonElement ask(JsonObject request) {
+        for (String key : List.of("title", "message")) {
+            if (request.has(key) && request.get(key).isJsonPrimitive()) {
+                request.addProperty(key, tidy(request.get(key).getAsString()));
+            }
+        }
         if (retired) {
             return com.google.gson.JsonNull.INSTANCE;
         }
@@ -784,11 +789,28 @@ final class BridgeGui extends AbstractGuiGame {
         return result;
     }
 
+    /** Forge's title for these stops at "Looking at cards in"; its own windows add whose zone it is. */
+    private String revealTitle(DelayedReveal reveal) {
+        String prefix = reveal.getMessagePrefix() == null ? "" : reveal.getMessagePrefix().trim();
+        PlayerView owner = reveal.getOwner();
+        List<String> zones = new ArrayList<>();
+        if (reveal.getZone() != null) {
+            for (forge.game.zone.ZoneType z : reveal.getZone()) {
+                zones.add(z.getTranslatedName().toLowerCase());
+            }
+        }
+        if (owner == null || zones.isEmpty()) {
+            return prefix;
+        }
+        String whose = owner.equals(me) ? "your" : owner.getName() + "'s";
+        return prefix + " " + whose + " " + String.join(" and ", zones);
+    }
+
     @Override
     public GameEntityView chooseSingleEntityForEffect(String title, List<? extends GameEntityView> optionList, DelayedReveal delayedReveal,
             boolean isOptional) {
         if (delayedReveal != null) {
-            reveal(delayedReveal.getMessagePrefix(), new ArrayList<>(delayedReveal.getCards()));
+            reveal(revealTitle(delayedReveal), new ArrayList<>(delayedReveal.getCards()));
         }
         List<GameEntityView> options = new ArrayList<>(optionList);
         List<GameEntityView> picked = getChoices(title, isOptional ? 0 : 1, 1, options, null, null);
@@ -799,7 +821,7 @@ final class BridgeGui extends AbstractGuiGame {
     public List<GameEntityView> chooseEntitiesForEffect(String title, List<? extends GameEntityView> optionList, int min, int max,
             DelayedReveal delayedReveal) {
         if (delayedReveal != null) {
-            reveal(delayedReveal.getMessagePrefix(), new ArrayList<>(delayedReveal.getCards()));
+            reveal(revealTitle(delayedReveal), new ArrayList<>(delayedReveal.getCards()));
         }
         return getChoices(title, min, max, new ArrayList<>(optionList), null, null);
     }
@@ -860,7 +882,7 @@ final class BridgeGui extends AbstractGuiGame {
     private static final java.util.regex.Pattern VOTE_ENTRY = java.util.regex.Pattern.compile("(?:^|, )([^=\\[\\]]+)=\\[([^\\]]*)\\]");
 
     /** Card names without Forge's internal "(123)" id. */
-    private static String tidy(String s) {
+    static String tidy(String s) {
         return s == null ? null : CARD_ID.matcher(s).replaceAll("");
     }
 
