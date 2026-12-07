@@ -972,7 +972,59 @@ final class BridgeGui extends AbstractGuiGame {
             me = myPlayers.get(0);
         }
         logSent = 0;
+        GameView gv = getGameView();
+        forge.game.Game game = gv == null ? null : gv.getGame();
+        if (game != null && effectsWatched != game) {
+            effectsWatched = game;
+            game.subscribeToEvents(new OrphanedEffects(game));
+        }
         touch();
+    }
+
+    private forge.game.Game effectsWatched;
+
+    /**
+     * When the monarch (or the initiative, a blessing...) leaves a player, Forge takes that player's effect card
+     * out of the command zone but the card still says it is there. The AI's look-ahead copies the game zone by
+     * zone, trusts the card, cannot find it, and gives up: from the first time the crown changes hands, every
+     * simulation of the game fails and the opponents play by their fallback rules. Before anyone gets priority,
+     * tell such cards that they are in no zone, which is what the copy checks for.
+     */
+    public static final class OrphanedEffects {
+        private static final List<java.lang.reflect.Field> FIELDS = new ArrayList<>();
+        static {
+            for (String name : List.of("monarchEffect", "initiativeEffect", "blessingEffect", "enduringStoryEffect",
+                    "contraptionSprocketEffect", "radiationEffect", "keywordEffect", "speedEffect")) {
+                try {
+                    java.lang.reflect.Field f = forge.game.player.Player.class.getDeclaredField(name);
+                    f.setAccessible(true);
+                    FIELDS.add(f);
+                } catch (ReflectiveOperationException | RuntimeException ex) {
+                    System.err.println("[bridge] no effect field " + name + ": " + ex);
+                }
+            }
+        }
+
+        private final forge.game.Game game;
+
+        OrphanedEffects(forge.game.Game game) {
+            this.game = game;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPriority(forge.game.event.GameEventPlayerPriority ev) {
+            try {
+                for (forge.game.player.Player p : game.getRegisteredPlayers()) {
+                    for (java.lang.reflect.Field f : FIELDS) {
+                        if (f.get(p) instanceof forge.game.card.Card c && c.getZone() != null && !c.getZone().contains(c)) {
+                            c.setZone(null);
+                        }
+                    }
+                }
+            } catch (ReflectiveOperationException | RuntimeException ex) {
+                System.err.println("[bridge] effect check failed: " + ex);
+            }
+        }
     }
 
     @Override
