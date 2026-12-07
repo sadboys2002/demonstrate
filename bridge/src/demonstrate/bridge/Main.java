@@ -18,6 +18,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import forge.ai.AiProfileUtil;
 import forge.deck.Deck;
 import forge.deck.io.DeckSerializer;
 import forge.game.GameRules;
@@ -34,7 +35,7 @@ import forge.util.MyRandom;
 /**
  * Entry point: boots Forge with no GUI and serves one Commander game at a time over stdin/stdout.
  *
- *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"]}
+ *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"],"difficulty":"Default"|"Hard"|"Hardest"}
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
  *   engine -> app: {"t":"ready","decks":[...]}  {"t":"state",...}  {"t":"ask","id":N,...}
@@ -163,12 +164,20 @@ public final class Main {
             human.setPlayer(GamePlayerUtil.getGuiPlayer());
             players.add(human);
 
+            // The opponents' Forge AI profile (res/ai/<name>.ai); anything unknown falls back to Default
+            String profile = cmd.has("difficulty") ? cmd.get("difficulty").getAsString() : "Default";
+            if (!AiProfileUtil.getAvailableProfiles().contains(profile)) {
+                System.err.println("[bridge] unknown AI difficulty " + profile + ", using Default");
+                profile = "Default";
+            }
+            System.err.println("[bridge] AI difficulty: " + profile);
+
             int i = 1;
             for (JsonElement e : cmd.getAsJsonArray("ai")) {
                 Deck d = loadDeck(e.getAsString());
                 RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
                 String commander = d.getCommanders().isEmpty() ? d.getName() : d.getCommanders().get(0).getName();
-                rp.setPlayer(GamePlayerUtil.createAiPlayer(commander, i));
+                rp.setPlayer(GamePlayerUtil.createAiPlayer(commander, i, profile));
                 players.add(rp);
                 i++;
             }

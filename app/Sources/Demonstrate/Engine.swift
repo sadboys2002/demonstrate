@@ -232,7 +232,8 @@ final class Engine: ObservableObject {
         try? stdinHandle.write(contentsOf: data)
     }
 
-    func startGame(human: String, ai: [String]) {
+    /// difficulty: the opponents' Forge AI profile, "Default", "Hard" or "Hardest".
+    func startGame(human: String, ai: [String], difficulty: String = "Default") {
         log = []
         state = nil
         asks = []
@@ -242,7 +243,7 @@ final class Engine: ObservableObject {
         watching = false
         crash = nil
         status = .starting
-        send(["t": "start", "human": human, "ai": ai])
+        send(["t": "start", "human": human, "ai": ai, "difficulty": difficulty])
     }
 
     func ok() { send(["t": "ok"]) }
