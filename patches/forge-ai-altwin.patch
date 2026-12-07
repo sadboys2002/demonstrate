@@ -1,0 +1,154 @@
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java b/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
+index 54500237..22454981 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
+@@ -2294,10 +2294,70 @@ public class ComputerUtilMana {
+         return damage;
+     }
+ 
++    /**
++     * The Treasures the AI must not spend as mana, because it controls a permanent that wins the game with enough
++     * of them: a trigger that needs N or more Treasures and wins (Revel in Riches: the first N are kept, any beyond
++     * that may be spent), or a win-the-game Aura on one of its Treasures (Mechanized Production copies the enchanted
++     * Treasure every upkeep and wins at eight artifacts of one name: all of them are kept).
++     */
++    static Set<Card> hoardedTreasures(final Player ai) {
++        int keep = 0;
++        final List<Card> treasures = new ArrayList<>();
++        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++            if (c.getType().hasSubtype("Treasure")) {
++                treasures.add(c);
++                for (final Card aura : c.getEnchantedBy()) {
++                    if (aura.getController() == ai && winsGame(aura)) {
++                        keep = Integer.MAX_VALUE;
++                    }
++                }
++            }
++            for (final Trigger t : c.getTriggers()) {
++                final String present = t.getParam("IsPresent");
++                final String compare = t.getParam("PresentCompare");
++                if (present == null || compare == null || !present.contains("Treasure") || !compare.startsWith("GE")
++                        || !t.hasParam("Execute") || !c.getSVar(t.getParam("Execute")).contains("WinsGame")) {
++                    continue;
++                }
++                try {
++                    keep = Math.max(keep, Integer.parseInt(compare.substring(2)));
++                } catch (final NumberFormatException ex) {
++                    keep = Integer.MAX_VALUE;
++                }
++            }
++        }
++        if (keep == 0 || treasures.isEmpty()) {
++            return Collections.emptySet();
++        }
++        // enchanted Treasures first: they are the last ones to give up
++        treasures.sort(Comparator.comparing((Card c) -> !c.isEnchanted()));
++        return new HashSet<>(treasures.subList(0, Math.min(keep, treasures.size())));
++    }
++
++    private static boolean winsGame(final Card c) {
++        for (final Trigger t : c.getTriggers()) {
++            String sub = t.getParam("Execute");
++            // follow the chain of sub-abilities the trigger runs
++            for (int depth = 0; sub != null && depth < 6; depth++) {
++                final String script = c.getSVar(sub);
++                if (script.contains("WinsGame")) {
++                    return true;
++                }
++                final java.util.regex.Matcher m = java.util.regex.Pattern.compile("SubAbility\\$ (\\w+)").matcher(script);
++                sub = m.find() ? m.group(1) : null;
++            }
++        }
++        return false;
++    }
++
+     public static CardCollection getAvailableManaSources(final Player ai, final boolean checkPlayable) {
+         final CardCollectionView list = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand),
+                 ai.getCardsIn(ZoneType.Command));
++        final Set<Card> hoard = ai.isAI() ? hoardedTreasures(ai) : Collections.<Card>emptySet();
+         final List<Card> manaSources = CardLists.filter(list, c -> {
++            if (hoard.contains(c)) {
++                return false; // a Treasure the AI is saving for a card that wins with enough of them (Revel in Riches)
++            }
+             if (ai.isAI() && ComputerUtil.sacrificePunished(ai, c) && c.isInZone(ZoneType.Battlefield)) {
+                 return false; // a Treasure that gives the AI poison counters when it is sacrificed (Bloodroot Apothecary)
+             }
+diff --git a/forge-ai/src/main/java/forge/ai/ability/AttachAi.java b/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
+index 99cc2609..10fb6b9d 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
+@@ -820,7 +820,7 @@ public class AttachAi extends SpellAbilityAi {
+             return null;
+         }
+         if ("Pump".equals(logic) || "Animate".equals(logic) || "Curiosity".equals(logic) || "MoveTgtAura".equals(logic)
+-                || "MoveAllAuras".equals(logic)) {
++                || "MoveAllAuras".equals(logic) || "MostCopies".equals(logic)) {
+             return ai;
+         }
+         return AiAttackController.choosePreferredDefenderPlayer(ai);
+@@ -861,6 +861,30 @@ public class AttachAi extends SpellAbilityAi {
+      * @param list          the initial valid list
+      * @return the card
+      */
++    /**
++     * For an Aura that counts permanents with the same name as the one it enchants (Mechanized Production wins at
++     * eight artifacts of one name and adds a copy each upkeep): the candidate the AI already has the most copies of,
++     * a Treasure among four rather than a lone mana rock. Among equals, the cheapest one, which is missed least if
++     * the Aura is answered.
++     */
++    private static Card attachAIMostCopiesPreference(final Player ai, final List<Card> list) {
++        Card best = null;
++        int bestCopies = 0;
++        for (final Card c : list) {
++            int copies = 0;
++            for (final Card other : ai.getCardsIn(ZoneType.Battlefield)) {
++                if (other.getName().equals(c.getName()) && other.getType().getCoreTypes().equals(c.getType().getCoreTypes())) {
++                    copies++;
++                }
++            }
++            if (best == null || copies > bestCopies || (copies == bestCopies && c.getCMC() < best.getCMC())) {
++                best = c;
++                bestCopies = copies;
++            }
++        }
++        return best;
++    }
++
+     private static Card attachAIHighestEvaluationPreference(final List<Card> list) {
+         return ComputerUtilCard.getBestAI(list);
+     }
+@@ -1602,6 +1626,8 @@ public class AttachAi extends SpellAbilityAi {
+             c = attachAISpecificCardPreference(sa, prefList, mandatory, attachSource);
+         } else if ("HighestEvaluation".equals(logic)) {
+             c = attachAIHighestEvaluationPreference(prefList);
++        } else if ("MostCopies".equals(logic)) {
++            c = attachAIMostCopiesPreference(ai, prefList);
+         }
+ 
+         // Consider exceptional cases which break the normal evaluation rules
+diff --git a/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java b/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
+index e70de360..fbeee158 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
+@@ -1410,7 +1410,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
+             } else if (sa.hasParam("AttachedTo")) {
+                 list = CardLists.filter(list, c -> {
+                     // only use good auras
+-                    return !c.isAura() || "Pump".equals(c.getSVar("AttachAILogic"));
++                    return !c.isAura() || "Pump".equals(c.getSVar("AttachAILogic")) || "MostCopies".equals(c.getSVar("AttachAILogic"));
+                 });
+             }
+         }
+diff --git a/forge-gui/res/cardsfolder/m/mechanized_production.txt b/forge-gui/res/cardsfolder/m/mechanized_production.txt
+index c1f9d79b..43763b56 100644
+--- a/forge-gui/res/cardsfolder/m/mechanized_production.txt
++++ b/forge-gui/res/cardsfolder/m/mechanized_production.txt
+@@ -2,7 +2,7 @@ Name:Mechanized Production
+ ManaCost:2 U U
+ Types:Enchantment Aura
+ K:Enchant:Artifact.YouCtrl:artifact you control
+-SVar:AttachAILogic:Pump
++SVar:AttachAILogic:MostCopies
+ T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigCopyPermanent | TriggerDescription$ At the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if you control eight or more artifacts with the same name as one another, you win the game.
+ SVar:TrigCopyPermanent:DB$ CopyPermanent | Defined$ Enchanted | SubAbility$ DBWin
+ SVar:DBWin:DB$ WinsGame | Defined$ You | ConditionCheckSVar$ X | ConditionSVarCompare$ GE8

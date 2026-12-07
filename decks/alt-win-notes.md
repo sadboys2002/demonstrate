@@ -43,3 +43,18 @@ Seen in the games and on fixed boards (one AI given the cards, the others idle).
 - Ramirez and Ezuri were usually dead by their own turn 8–14, before a ten-Treasure or four-copy board was in reach.
 
 The misplays are in Forge's AI, not in the app or the bridge.
+
+## After `patches/forge-ai-altwin.patch`
+
+The AI now keeps its Treasures while it controls Revel in Riches (ten of them; spares may be spent) or a win-the-game
+Aura on a Treasure, and puts Mechanized Production on the artifact it has the most copies of. The ten Ramirez games
+were played again with the same seeds (`build/deck_games/altwin-ramirez-patched/`):
+
+| Ramirez Treasure [B3] | Alt-win games | Average turn of the win | Win cards cast |
+|---|---|---|---|
+| before | 0 of 10 | – | Revel in Riches in 3 games, Mechanized Production in 4 |
+| after | 2 of 10 (1 of 8 AI, 1 of 2 pass), both by Mechanized Production | own turn 17 (table turn 62) | Revel in Riches in 2 games, Mechanized Production in 3 |
+
+Mechanized Production went on a Treasure twice and on Seat of the Synod once. The other eight games were still lost
+to life, six of them without either win card being cast. Left open: the AI still sacrifices Treasures to other costs
+(Deadly Dispute, Ruthless Knave), and does not hold Treasures for a Revel in Riches that is still in its hand.
