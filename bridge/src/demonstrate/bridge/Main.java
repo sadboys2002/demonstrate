@@ -225,6 +225,7 @@ public final class Main {
                     p.updateAllZonesForView();
                     dropOrphanedCommanderEffect(p);
                     p.resetCommanderStats(); // cast counts and commander damage of cards the setup has just removed
+                    refreshCommanderDamageView(p);
                 }
               } finally {
                 JsonObject done = new JsonObject();
@@ -253,6 +254,20 @@ public final class Main {
             }
         } catch (ReflectiveOperationException | RuntimeException ex) {
             System.err.println("[bridge] setup: could not clear the commander effect: " + ex);
+        }
+    }
+
+    /**
+     * resetCommanderStats clears the player's commander damage but not the copy the views are drawn from, so the
+     * app went on showing damage from a commander of the previous board.
+     */
+    private static void refreshCommanderDamageView(forge.game.player.Player p) {
+        try {
+            java.lang.reflect.Method m = forge.game.player.PlayerView.class.getDeclaredMethod("updateCommanderDamage", forge.game.player.Player.class);
+            m.setAccessible(true);
+            m.invoke(p.getView(), p);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            System.err.println("[bridge] setup: could not refresh the commander damage view: " + ex);
         }
     }
 

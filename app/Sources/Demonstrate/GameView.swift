@@ -67,14 +67,8 @@ struct PlayerHeader: View {
     private var canBeAttacked: Bool { state.declaringAttackers && player.id != state.me && !player.lost }
     private var incoming: Int { state.combat.filter { $0.defenderPlayer == player.id }.count }
     private var edge: Color { attackTarget ? Theme.danger : selectable || canBeAttacked ? Theme.selectable : .clear }
-    private var commanderDamageToMe: [(name: String, amount: Int)] {
-        // commander damage this player has taken, labelled by the commander that dealt it
-        player.commanderDamage.compactMap { key, amount in
-            guard let id = Int(key) else { return nil }
-            let name = state.players.flatMap(\.commanders).first { $0.id == id }?.name ?? "Commander"
-            return (name, amount)
-        }
-    }
+    /// Commander damage this player has taken, one entry per dealing commander.
+    private var commanderDamageToMe: [CommanderDamage] { state.commanderDamage(to: player) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -96,7 +90,7 @@ struct PlayerHeader: View {
                     if player.hasPriority {
                         Circle().fill(Theme.selectable).frame(width: 7, height: 7).help("Has priority")
                     }
-                    if player.lost {
+                    if player.lost && state.lossLabel(player) == nil {
                         Text("OUT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.danger)
                     }
                     if attackTarget {
@@ -111,6 +105,13 @@ struct PlayerHeader: View {
                             .help("\(incoming) attacking creature\(incoming == 1 ? "" : "s") coming at \(player.name)")
                     }
                 }
+                if player.lost, let why = state.lossLabel(player) {
+                    // on a line of its own: beside the name there is no room for both in an opponent's panel
+                    Text("OUT · \(why)")
+                        .font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.danger)
+                        .lineLimit(1)
+                        .help(state.lossSentence(player) ?? "")
+                }
                 HStack(spacing: 8) {
                     Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait").help("Cards in hand")
                     Label("\(player.libraryCount)", systemImage: "square.stack.3d.up").help("Cards in library")
@@ -119,13 +120,16 @@ struct PlayerHeader: View {
                     ForEach(player.counters.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
                         Text("\(v) \(k)").foregroundStyle(Theme.danger)
                     }
-                    ForEach(commanderDamageToMe, id: \.name) { d in
-                        Text("⚔ \(d.amount)").foregroundStyle(Theme.danger).help("Commander damage taken from \(d.name)")
-                    }
                 }
                 .font(.system(size: 10.5))
                 .foregroundStyle(Theme.dim)
                 .labelStyle(.titleAndIcon)
+                if !commanderDamageToMe.isEmpty {
+                    // a row of its own: with two or three commanders at the table it would push the counts above off the bar
+                    HStack(spacing: 5) {
+                        ForEach(commanderDamageToMe) { CommanderDamageChip(damage: $0, victim: player.id == state.me ? "you" : player.name, out: player.lost) }
+                    }
+                }
             }
             Spacer(minLength: 0)
         }
@@ -136,6 +140,38 @@ struct PlayerHeader: View {
         .contentShape(Rectangle())
         .onTapGesture { engine.click(player: player.id) }
         .accessibilityLabel(Text("\(player.name), \(player.life) life"))
+    }
+}
+
+/// "⚔ 7" for commander damage taken from one commander; from 15 on it is filled in and counts against 21.
+struct CommanderDamageChip: View {
+    let damage: CommanderDamage
+    /// "you" or the player's name, for the tooltip.
+    let victim: String
+    var out = false
+
+    private var warn: Bool { damage.close && !out }
+    private var tip: String {
+        let left = CommanderDamage.lethal - damage.amount
+        let have = victim == "you" ? "You have" : "\(victim) has"
+        let head = "\(have) taken \(damage.amount) commander damage from \(damage.source)."
+        if left <= 0 { return head }
+        return head + " \(left) more from that commander and \(victim == "you" ? "you are" : "they are") out."
+    }
+
+    var body: some View {
+        Text(damage.close ? "⚔ \(damage.amount)/\(CommanderDamage.lethal)" : "⚔ \(damage.amount)")
+            .font(.system(size: 10.5, weight: damage.close ? .heavy : .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(warn ? Color.white : Theme.danger)
+            .padding(.horizontal, damage.close ? 5 : 0)
+            .padding(.vertical, damage.close ? 1 : 0)
+            .background(Capsule().fill(warn ? Theme.danger : .clear))
+            .overlay(Capsule().strokeBorder(damage.close && !warn ? Theme.danger : .clear, lineWidth: 1))
+            .help(tip)
+            .accessibilityLabel(Text(tip))
     }
 }
 

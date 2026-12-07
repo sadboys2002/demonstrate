@@ -83,6 +83,7 @@ final class StateWriter {
         o.addProperty("ai", p.isAI());
         o.addProperty("life", p.getLife());
         o.addProperty("lost", p.getHasLost());
+        outcome(o, p, gv);
         o.addProperty("hasPriority", p.getHasPriority());
         o.add("counters", counters(p));
 
@@ -134,6 +135,42 @@ final class StateWriter {
         }
         o.add("commanderDamage", dmg);
         return o;
+    }
+
+    /**
+     * Why this player is out, or that they have won, as Forge recorded it:
+     *   "lossReason": life | poison | commanderDamage | decking | conceded | effect | opponentWon | draw
+     *   "lossSource": the card behind "effect" (it said "you lose the game") or "opponentWon" (it won the game for someone else)
+     *   "won": true, with "winSource" when a card won the game rather than being the last player left.
+     * Nothing is added while the player is still playing.
+     */
+    private void outcome(JsonObject o, PlayerView p, GameView gv) {
+        forge.game.Game game = gv.getGame();
+        forge.game.player.Player model = game == null ? null : game.getPlayer(p);
+        forge.game.player.PlayerOutcome out = model == null ? null : model.getOutcome();
+        if (out == null) {
+            return;
+        }
+        if (out.lossState == null) {
+            o.addProperty("won", true);
+            if (out.altWinSourceName != null) {
+                o.addProperty("winSource", out.altWinSourceName);
+            }
+            return;
+        }
+        o.addProperty("lossReason", switch (out.lossState) {
+            case LifeReachedZero -> "life";
+            case Poisoned -> "poison";
+            case CommanderDamage -> "commanderDamage";
+            case Milled -> "decking";
+            case Conceded -> "conceded";
+            case SpellEffect -> "effect";
+            case OpponentWon -> "opponentWon";
+            case IntentionalDraw -> "draw";
+        });
+        if (out.loseConditionSpell != null) {
+            o.addProperty("lossSource", out.loseConditionSpell);
+        }
     }
 
     /** Hidden zones list only the cards the local player may look at; the count is sent separately. */

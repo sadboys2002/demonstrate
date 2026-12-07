@@ -123,6 +123,24 @@ struct GameOverOverlay: View {
             VStack(spacing: 14) {
                 Text("Game over").font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.ink)
                 Text(engine.winner.map { "\($0) wins" } ?? "No winner").font(.system(size: 15)).foregroundStyle(Theme.dim)
+                if let state = engine.state {
+                    // how it ended for each player, in seat order
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(state.players) { p in
+                            if let line = p.won == true ? state.winSentence : state.lossSentence(p) {
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Text(p.won == true ? "WON" : "OUT")
+                                        .font(.system(size: 9, weight: .heavy))
+                                        .foregroundStyle(p.won == true ? Theme.actionable : Theme.danger)
+                                        .frame(width: 30, alignment: .leading)
+                                    Text(line).font(.system(size: 12.5)).foregroundStyle(Theme.ink)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: 440, alignment: .leading)
+                }
                 Button("Back to the lobby") { engine.backToLobby() }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
@@ -142,6 +160,10 @@ struct EliminatedOverlay: View {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(spacing: 14) {
                 Text("You are out of the game").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
+                if let me = engine.state?.mePlayer, me.lossReason != nil, let why = engine.state?.lossSentence(me) {
+                    Text(why).font(.system(size: 14)).foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center).frame(maxWidth: 420)
+                }
                 Text("The other players are still playing.").font(.system(size: 13)).foregroundStyle(Theme.dim)
                 HStack(spacing: 10) {
                     Button("Keep watching") { engine.watching = true }
@@ -325,9 +347,12 @@ final class DebugPilot {
     //   {"setup": ["p0battlefield=...", ...]}   replace the board (bridge test hook); the next step waits for it to finish
     //   {"send": {"t": "crashTest"}}             any raw message to the engine
     //   {"ok": true} / {"cancel": true}          press a prompt button
-    //   {"card": "Name", "of": 0, "n": 0}        click the n-th card of that name; "of" 0 is me, 1-3 the opponents
+    //   {"card": "Name", "of": 0, "n": 0}        click the n-th card of that name (battlefield, then hand, then command zone);
+    //                                            "of" 0 is me, 1-3 the opponents
     //   {"remove": "Name"}                       take my creature out of combat
-    //   {"player": 2}                            click opponent 2
+    //   {"player": 2}                            click opponent 2 (0 is me)
+    //   {"until": "MAIN2"}                       press OK until I hold priority in that phase with an empty stack (gives up after 90 s)
+    //   {"watch": true}                          "Keep watching" once I am out of the game
     //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input)
     //   {"dismiss": true}                        close the sample dialog
     //   {"manual": true}                         stop answering real questions; leave their dialogs up
@@ -384,7 +409,7 @@ final class DebugPilot {
         } else if step["cancel"] != nil {
             engine.cancel()
         } else if let name = (step["card"] ?? step["remove"]) as? String {
-            let cards = owner(step["of"] as? Int ?? 0)?.battlefield.filter { $0.name == name } ?? []
+            let cards = owner(step["of"] as? Int ?? 0).map { $0.battlefield + $0.hand + $0.command }?.filter { $0.name == name } ?? []
             if let c = cards.dropFirst(step["n"] as? Int ?? 0).first {
                 if step["remove"] != nil { engine.removeFromCombat(c) } else { engine.click(card: c) }
             } else {
@@ -395,6 +420,11 @@ final class DebugPilot {
         } else if let kind = step["ask"] as? String {
             engine.asks.removeAll { $0.id < 0 }
             if let a = Self.sampleAsk(kind, s) { engine.asks.append(a) }
+        } else if let phase = step["until"] as? String {
+            pressOK(until: phase, engine, deadline: Date().addingTimeInterval(90)) { self.step(steps.dropFirst(), engine) }
+            return
+        } else if step["watch"] != nil {
+            engine.watching = true
         } else if step["manual"] != nil {
             manualAsks = true
         } else if let dir = step["autoplay"] as? String {
@@ -505,6 +535,30 @@ final class DebugPilot {
             } else if let id = p.selectableCards.first(where: { !p.chosen.contains($0) }) {
                 engine.send(["t": "card", "id": id])
             }
+        }
+    }
+
+    /// Passes priority until it is mine in `phase` with nothing on the stack, then runs `next`. OK is pressed once per
+    /// prompt (again after 1.5 s of nothing), so that a slow update is not answered twice.
+    private func pressOK(until phase: String, _ engine: Engine, deadline: Date, lastKey: String = "", lastPress: Date = .distantPast,
+                         _ next: @escaping () -> Void) {
+        var key = lastKey, pressed = lastPress
+        if let s = engine.state {
+            let p = s.prompt
+            if engine.gameOver || s.mePlayer?.lost == true || Date() > deadline
+                || (s.phase == phase && s.activePlayer == s.me && p.okEnabled && s.stack.isEmpty && p.message.contains("Priority")) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: next)
+                return
+            }
+            let now = "\(s.turn)|\(s.phase ?? "")|\(p.message)|\(p.okEnabled)|\(s.stack.count)"
+            if p.okEnabled, now != key || Date().timeIntervalSince(pressed) > 1.5 {
+                key = now
+                pressed = Date()
+                engine.ok()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            self.pressOK(until: phase, engine, deadline: deadline, lastKey: key, lastPress: pressed, next)
         }
     }
 

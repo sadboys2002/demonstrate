@@ -2,7 +2,7 @@
 """Scripted check of the non-combat human actions through the bridge, on fixed boards:
 targeted spells, mana payment, X costs, the stack as a target, commander casting and tax,
 activated abilities, equipment, scry, modal spells, undo, discard to hand size, pass-until-end-of-turn,
-and starting a second game. usage: play_test.py [name ...]   (no names = all)"""
+commander damage, the reason a player is out, and starting a second game. usage: play_test.py [name ...]   (no names = all)"""
 import os, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from combat_test import Bridge, SKIP, check, start
@@ -318,6 +318,7 @@ def t_restart(b):
     b.send({"t": "concede"})
     s = b.wait(lambda s: next(p for p in s["players"] if p["id"] == s["me"])["lost"], "me to be out of the game", 15)
     check(not s["gameOver"], "after conceding I am out and the game is not over")
+    check(b.me().get("lossReason") == "conceded", f"the reason sent is that I conceded ({b.me().get('lossReason')})")
     t0 = s["turn"]
     try:
         s = b.wait(lambda s: s["turn"] > t0, "the AIs to play on", 40)
@@ -512,6 +513,149 @@ def t_graveyard_sacrifice(b):
     check(len(dogs) == 1 and any(c["name"].startswith("Isamaru") for c in b.me()["graveyard"]), f"legend rule left one Isamaru ({len(dogs)})")
 
 
+def attack(b, attackers, defender=None):
+    """From my main phase: declare these creatures as attackers (at `defender`, else the first opponent) and play combat out."""
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["phase"] == "COMBAT_DECLARE_ATTACKERS" and "attack" in s["prompt"]["message"].lower(), "declare attackers", 20)
+    if defender is not None:
+        b.send({"t": "player", "id": defender["id"]}); b.settle(0.4)
+    for c in attackers: click(b, c, 0.4)
+    declared = {c["attacker"]: c.get("defenderPlayer") for c in b.state["combat"]}
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["gameOver"] or (s["phase"] in ("MAIN2", "END_OF_TURN") and s["prompt"]["okEnabled"]), "combat to finish", 30, idle_ok=True)
+    b.settle(0.5)
+    return declared
+
+
+def cmd_damage(p): return {int(k): v for k, v in p["commanderDamage"].items()}
+def commander_ids(p): return [c["id"] for c in p["commanders"]]
+def fate(p): return ("lost" if p["lost"] else "in") + "/" + str(p.get("lossReason"))
+
+
+def t_commander_21(b):
+    print("== commander damage: 21 from one commander")
+    board(b, "Isamaru, Hound of Konda|IsCommander|Counters:P1P1=19;Forest")
+    dog = mine(b, "Isamaru, Hound of Konda")
+    check(dog["power"] == 21 and dog["id"] in commander_ids(b.me()), f"my commander is a 21/21 ({dog['power']})")
+    check(all("lossReason" not in p and "won" not in p for p in b.state["players"]), "nobody has a loss reason while everyone is playing")
+    attack(b, [dog])
+    p1 = b.opp(0)
+    print("   opponent 1:", p1["life"], "life,", fate(p1), "| commander damage:", p1["commanderDamage"])
+    check(cmd_damage(p1) == {dog["id"]: 21}, "opponent 1 took 21 commander damage, recorded under my commander's card id")
+    check(p1["life"] == 19 and p1["lost"], f"opponent 1 is out of the game at {p1['life']} life")
+    check(p1.get("lossReason") == "commanderDamage", f"the reason sent is commander damage ({p1.get('lossReason')})")
+    check(not b.state["gameOver"] and not any(p["lost"] for p in b.state["players"] if p["id"] != p1["id"]), "everyone else is still in")
+    fresh_game(b)
+
+
+def t_commander_20_plus_1(b):
+    print("== commander damage: 20 from one commander and 1 from another")
+    board(b, "Isamaru, Hound of Konda|IsCommander|Counters:P1P1=18;Mountain;Mountain;Mountain", "Act of Treason",
+          extra=["p2battlefield=Rhys the Redeemed|IsCommander"])
+    dog = mine(b, "Isamaru, Hound of Konda"); rhys = theirs(b, 1, "Rhys the Redeemed")
+    check(rhys["id"] in commander_ids(b.opp(1)) and rhys["power"] == 1, "opponent 2's commander is a 1/1")
+    click(b, hand(b, "Act of Treason")); click(b, rhys); pay(b); pass_until_empty(b)
+    rhys = mine(b, "Rhys the Redeemed")
+    attack(b, [dog, rhys])
+    p1 = b.opp(0)
+    print("   opponent 1:", p1["life"], "life,", fate(p1), "| commander damage:", p1["commanderDamage"])
+    check(cmd_damage(p1) == {dog["id"]: 20, rhys["id"]: 1}, "20 from my commander and 1 from the other are kept apart")
+    check(p1["life"] == 19 and not p1["lost"] and "lossReason" not in p1, f"21 in total from two commanders does not end their game ({p1['life']} life)")
+
+
+def t_commander_noncombat(b):
+    print("== commander damage: damage outside combat does not count")
+    board(b, "Kamahl, Pit Fighter|IsCommander;Mountain")
+    kamahl = mine(b, "Kamahl, Pit Fighter")
+    check(kamahl["id"] in commander_ids(b.me()), "Kamahl is my commander")
+    click(b, kamahl)
+    b.send({"t": "player", "id": b.opp(0)["id"]}); b.settle(0.5)
+    pay(b); pass_until_empty(b)
+    p1 = b.opp(0)
+    print("   opponent 1:", p1["life"], "life | commander damage:", p1["commanderDamage"])
+    check(p1["life"] == 37, f"Kamahl's ability dealt 3 to opponent 1 ({p1['life']})")
+    check(p1["commanderDamage"] == {}, "and none of it is commander damage")
+    board(b, "Kamahl, Pit Fighter|IsCommander;Mountain")
+    kamahl = mine(b, "Kamahl, Pit Fighter")
+    attack(b, [kamahl])
+    p1 = b.opp(0)
+    check(p1["life"] == 34 and cmd_damage(p1) == {kamahl["id"]: 6}, f"the same commander attacking for 6 does count ({p1['life']} life, {p1['commanderDamage']})")
+
+
+def t_commander_control(b):
+    print("== commander damage: the count stays with the commander when someone else controls it")
+    board(b, "Rhys the Redeemed|IsCommander;Mountain;Mountain;Mountain", "Act of Treason",
+          "Isamaru, Hound of Konda|IsCommander|Counters:P1P1=9")
+    dog = theirs(b, 0, "Isamaru, Hound of Konda"); p1, p2 = b.opp(0), b.opp(1)
+    check(commander_ids(p1) == [dog["id"]] and dog["id"] not in commander_ids(b.me()), "the 11/11 is opponent 1's commander, not mine")
+    click(b, hand(b, "Act of Treason")); click(b, dog); pay(b); pass_until_empty(b)
+    dog = mine(b, "Isamaru, Hound of Konda")
+    check(dog["controller"] == b.state["me"] and dog["owner"] == p1["id"], "I control it for the turn; opponent 1 still owns it")
+    attack(b, [dog], defender=p2)
+    p2 = b.opp(1)
+    print("   opponent 2:", p2["life"], "life | commander damage:", p2["commanderDamage"], "| my commanders:", commander_ids(b.me()))
+    check(cmd_damage(p2) == {dog["id"]: 11}, "opponent 2's 11 is recorded under opponent 1's commander")
+    check(commander_ids(b.opp(0)) == [dog["id"]] and len(b.me()["commanders"]) == 1, "it is still listed as opponent 1's commander, and mine is unchanged")
+    b.send({"t": "endTurn"})
+    def back(s):
+        o1 = [p for p in s["players"] if p["id"] != s["me"]][0]
+        return any(c["id"] == dog["id"] and c["controller"] == o1["id"] for c in o1["battlefield"])
+    b.wait(back, "the commander to go back to opponent 1", 40, idle_ok=True)
+    p2 = b.opp(1)
+    check(cmd_damage(p2).get(dog["id"], 0) >= 11 and len(p2["commanderDamage"]) == 1,
+          f"after control went back, opponent 2 still has that damage from it ({p2['commanderDamage']})")
+    b.wait(lambda s: s["gameOver"] or (s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"]),
+           "my next main phase", 120, idle_ok=True)
+
+
+def t_commander_partners(b):
+    print("== commander damage: partners are counted separately")
+    board(b, "Thrasios, Triton Hero|IsCommander|Counters:P1P1=19;Tymna the Weaver|IsCommander|Counters:P1P1=18;Forest", extra=["p1life=100"])
+    thrasios = mine(b, "Thrasios, Triton Hero"); tymna = mine(b, "Tymna the Weaver")
+    check(sorted(commander_ids(b.me())) == sorted([thrasios["id"], tymna["id"]]), "both partners are my commanders")
+    check(thrasios["power"] == 20 and tymna["power"] == 20, "each has 20 power")
+    attack(b, [thrasios, tymna])
+    p1 = b.opp(0)
+    print("   opponent 1:", p1["life"], "life,", fate(p1), "| commander damage:", p1["commanderDamage"])
+    check(cmd_damage(p1) == {thrasios["id"]: 20, tymna["id"]: 20}, "20 from each partner, under two card ids")
+    check(p1["life"] == 60 and not p1["lost"], f"40 commander damage from one player's two commanders does not end their game ({p1['life']} life)")
+    b.wait(lambda s: s["phase"] in ("MAIN2", "END_OF_TURN") and s["prompt"]["okEnabled"] and not s["stack"], "Tymna's trigger to be done", 20, idle_ok=True)
+
+
+def fresh_game(b):
+    """The board cannot be replaced once a player is out (the setup wants all four), so start another game."""
+    b.send({"t": "quitMatch"}); b.settle(1.0)
+    b.state = None
+    b.send({"t": "start", "human": b.decks[0], "ai": b.decks[1:4], "seed": 7})
+    b.wait(lambda s: not s["gameOver"] and s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"]
+           and not any(p["lost"] for p in s["players"]), "my first main phase of a fresh game", 120, idle_ok=True)
+
+
+def t_loss_reasons(b):
+    print("== why a player is out: an empty library, poison, another player winning")
+    board(b, "Glistener Elf;Island;Island;Island;Island", "Thassa's Oracle;Words of Wisdom",
+          extra=["p1counters=POISON=9", "p2library=", "p0library=Forest;Forest;Forest"])
+    check(list(b.opp(0)["counters"].values()) == [9], f"opponent 1 starts with nine poison counters ({b.opp(0)['counters']})")
+    click(b, hand(b, "Words of Wisdom"))
+    b.send({"t": "player", "id": b.state["me"]}); b.settle(0.5)
+    pay(b); pass_until_empty(b)
+    p2 = b.opp(1)
+    check(p2["lost"] and p2.get("lossReason") == "decking" and p2["life"] == 40, f"made to draw from an empty library: out, reason decking ({fate(p2)})")
+    attack(b, [mine(b, "Glistener Elf")])
+    p1 = b.opp(0)
+    check(p1["lost"] and p1.get("lossReason") == "poison" and p1["life"] == 40, f"a tenth poison counter: out, reason poison ({fate(p1)})")
+    check(not b.state["gameOver"], "two players are out and the game goes on")
+    click(b, hand(b, "Thassa's Oracle")); pay(b)
+    b.wait(lambda s: s["gameOver"], "the game to end", 30, idle_ok=True)
+    b.settle(0.5)
+    me, p3 = b.me(), b.opp(2)
+    print("   me:", {k: me.get(k) for k in ("lost", "won", "winSource")}, "| opponent 3:", fate(p3), p3.get("lossSource"))
+    check(me.get("won") is True and me.get("winSource") == "Thassa's Oracle" and not me["lost"], "I won, and the state names the card that did it")
+    check(p3["lost"] and p3.get("lossReason") == "opponentWon" and p3.get("lossSource") == "Thassa's Oracle", "the last opponent lost because I won, with the card named")
+    check(b.opp(0).get("lossReason") == "poison" and b.opp(1).get("lossReason") == "decking", "the earlier losses keep their own reasons")
+    fresh_game(b)
+
+
 def defend(b, p0bf, p1bf, life=4):
     """Opponent 1's turn with a board that makes the AI attack me; returns at my declare-blockers prompt."""
     lines = ["turn=9", "activeplayer=p1", "activephase=MAIN1", "removesummoningsickness=true",
@@ -695,6 +839,7 @@ def t_killed(b):
     s = b.wait(lambda s: next(p for p in s["players"] if p["id"] == s["me"])["lost"], "me to die", 40, idle_ok=True)
     print("   my life:", b.me()["life"], "| gameOver:", s["gameOver"], "| prompt:", {k: v for k, v in s["prompt"].items() if v not in ([], "", False, 0, None)})
     check(b.me()["life"] <= 0 and not s["gameOver"], "I am dead and the game goes on without me")
+    check(b.me().get("lossReason") == "life", f"the reason sent is my life total ({b.me().get('lossReason')})")
     t = s["turn"]
     s = b.wait(lambda s: s["turn"] >= t + 2 or s["gameOver"], "the AIs to keep taking turns", 60, idle_ok=False)
     check(True, f"the AIs kept playing with no input from me (turn {s['turn']})")
@@ -743,7 +888,8 @@ def t_mulligan(b):
 TESTS = {f.__name__[2:]: f for f in [t_target_creature, t_target_player_cancel, t_x_spell, t_counter_own_spell, t_commander,
                                      t_abilities, t_undo_mana, t_scry_modal, t_end_turn_discard, t_planeswalker, t_vehicle, t_respond, t_tutor_aura_tokens,
                                      t_graveyard_sacrifice, t_first_strike_deathtouch, t_split_block_damage, t_deathtouch_trample,
-                                     t_monarch_vote, t_goad, t_concede_dialog, t_restart, t_killed, t_mulligan]}
+                                     t_commander_20_plus_1, t_commander_noncombat, t_commander_control, t_commander_partners,
+                                     t_commander_21, t_loss_reasons, t_monarch_vote, t_goad, t_concede_dialog, t_restart, t_killed, t_mulligan]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)

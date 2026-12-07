@@ -65,6 +65,96 @@ struct PlayerState: Decodable, Identifiable {
     var command: [Card]
     var commanders: [CommanderInfo]
     var commanderDamage: [String: Int]
+    /// Why this player is out, from Forge: life, poison, commanderDamage, decking, conceded, effect, opponentWon, draw.
+    var lossReason: String?
+    /// The card behind an "effect" or "opponentWon" loss.
+    var lossSource: String?
+    var won: Bool?
+    /// The card that won the game for this player, when it was not simply being the last one left.
+    var winSource: String?
+}
+
+/// Commander damage one player has taken from one commander.
+struct CommanderDamage: Identifiable {
+    /// The dealing commander's card id: two decks may have the same commander, so the name will not do.
+    var id: Int
+    var name: String
+    /// Whose commander it is; nil if nobody at the table lists it any more.
+    var owner: String?
+    /// It is the local player's own commander.
+    var mine = false
+    var amount: Int
+
+    static let lethal = 21
+    /// From here on the count is drawn as a warning.
+    static let warnAt = 15
+    var close: Bool { amount >= Self.warnAt }
+    var source: String { mine ? "\(name) (your commander)" : owner.map { "\(name) (\($0)'s commander)" } ?? name }
+}
+
+extension GameState {
+    /// Commander damage `player` has taken, one entry per commander, the largest first.
+    func commanderDamage(to player: PlayerState) -> [CommanderDamage] {
+        player.commanderDamage.compactMap { key, amount -> CommanderDamage? in
+            guard let id = Int(key) else { return nil }
+            let owner = players.first { $0.commanders.contains { $0.id == id } }
+            let name = owner?.commanders.first { $0.id == id }?.name ?? "a commander"
+            return CommanderDamage(id: id, name: name, owner: owner?.name, mine: owner != nil && owner?.id == me, amount: amount)
+        }
+        .sorted { ($0.amount, $1.id) > ($1.amount, $0.id) }
+    }
+
+    /// A few words for next to "OUT", e.g. "commander damage".
+    func lossLabel(_ player: PlayerState) -> String? {
+        switch player.lossReason {
+        case "life": return "life"
+        case "poison": return "poison"
+        case "commanderDamage": return "commander damage"
+        case "decking": return "empty library"
+        case "conceded": return "conceded"
+        case "effect": return player.lossSource ?? "a card's effect"
+        case "opponentWon": return player.lossSource.map { "\($0) won" } ?? "an opponent won"
+        case "draw": return "draw"
+        default: return nil
+        }
+    }
+
+    /// A whole sentence about why `player` is out ("You ..." for the local player), or nil while they are still in.
+    func lossSentence(_ player: PlayerState) -> String? {
+        let you = player.id == me
+        let who = you ? "You" : player.name
+        switch player.lossReason {
+        case "life":
+            return "\(who) ran out of life."
+        case "poison":
+            return "\(who) got ten poison counters."
+        case "commanderDamage":
+            let from = commanderDamage(to: player).first { $0.amount >= CommanderDamage.lethal }
+            return "\(who) took \(from?.amount ?? CommanderDamage.lethal) combat damage from \(from?.source ?? "one commander")."
+        case "decking":
+            return "\(who) had to draw from an empty library."
+        case "conceded":
+            return "\(who) conceded."
+        case "effect":
+            return "\(who) lost the game to \(player.lossSource ?? "a card's effect")."
+        case "opponentWon":
+            let winner = players.first { $0.won == true && $0.id != player.id }
+            let name = winner.map { $0.id == me ? "you" : $0.name } ?? "an opponent"
+            return "\(who) lost because \(player.lossSource ?? "a card") won the game for \(name)."
+        case "draw":
+            return "The game was a draw."
+        default:
+            return player.lost ? "\(who) \(you ? "are" : "is") out of the game." : nil
+        }
+    }
+
+    /// How the winner won, for the game-over screen.
+    var winSentence: String? {
+        guard let w = players.first(where: { $0.won == true }) else { return nil }
+        let who = w.id == me ? "You" : w.name
+        if let card = w.winSource { return "\(who) won the game with \(card)." }
+        return w.id == me ? "You are the last player left." : "\(who) is the last player left."
+    }
 }
 
 struct CommanderInfo: Decodable {
