@@ -329,6 +329,8 @@ final class DebugPilot {
     //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input)
     //   {"dismiss": true}                        close the sample dialog
     //   {"manual": true}                         stop answering real questions; leave their dialogs up
+    //   {"autoplay": "/dir", "every": 4}         play the game out (cards from hand, no attacks); every 4th turn a picture of the window goes
+    //                                            to /dir with the attached cards listed in /dir/attached.txt; quits at the end
     //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
 
     /// Set by a {"manual": true} step: from then on real questions stay up for whoever is driving the window.
@@ -393,6 +395,9 @@ final class DebugPilot {
             if let a = Self.sampleAsk(kind, s) { engine.asks.append(a) }
         } else if step["manual"] != nil {
             manualAsks = true
+        } else if let dir = step["autoplay"] as? String {
+            autoplay(engine, dir: dir, every: step["every"] as? Int ?? 4)
+            return
         } else if step["dismiss"] != nil {
             engine.asks.removeAll { $0.id < 0 }
         } else if let secs = step["sleep"] as? Double {
@@ -403,6 +408,66 @@ final class DebugPilot {
             NSApp.terminate(nil)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.step(steps.dropFirst(), engine) }
+    }
+
+    /// Plays the rest of the game for me in the simplest way (play what the hand allows, never attack), and records
+    /// what the table looked like.
+    private func autoplay(_ engine: Engine, dir: String, every: Int) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        var lastKey = "", lastAct = Date.distantPast, lastShot = -1
+        var tried: Set<Int> = [], triedTurn = -1
+        func shoot(_ s: GameState, _ name: String) {
+            Self.snapshot(to: "\(dir)/\(name).png")
+            let all = s.players.flatMap(\.battlefield)
+            let lines = all.compactMap { c -> String? in
+                guard let host = c.attachedTo else { return nil }
+                let on = all.first { $0.id == host }
+                return "  \(c.name) on \(on?.name ?? "something not on the battlefield") (\(s.player(on?.controller)?.name ?? "?"))"
+            }
+            let text = "\(name): \(all.count) permanents, \(lines.count) attached\n" + lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")
+            let url = URL(fileURLWithPath: "\(dir)/attached.txt")
+            let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            try? (old + text).write(to: url, atomically: true, encoding: .utf8)
+        }
+        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { timer in
+            guard let s = engine.state else { return }
+            if engine.gameOver || engine.crash != nil {
+                timer.invalidate()
+                shoot(s, engine.crash != nil ? "crash" : "end")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+                return
+            }
+            if s.mePlayer?.lost == true, !engine.watching { engine.watching = true }
+            if s.turn != lastShot, s.turn % max(1, every) == 0 {
+                lastShot = s.turn
+                shoot(s, String(format: "turn%03d", s.turn))
+            }
+            let p = s.prompt
+            let key = "\(s.turn)|\(s.phase ?? "")|\(p.message)|\(p.okEnabled)|\(s.stack.count)|\(p.chosen.count)"
+            guard key != lastKey || Date().timeIntervalSince(lastAct) > 2 else { return }
+            lastKey = key
+            lastAct = Date()
+            // In my own main phase with nothing on the stack: try each playable card in hand once a turn (lands, spells,
+            // the commander), so that my side of the table fills up too. Everything else is answered the plain way.
+            if s.turn != triedTurn { triedTurn = s.turn; tried = [] }
+            let mine = s.mePlayer.map { $0.hand + $0.command } ?? []
+            if s.activePlayer == s.me, s.phase == "MAIN1" || s.phase == "MAIN2", s.stack.isEmpty, p.okEnabled,
+               p.selectableCards.isEmpty, p.message.contains("Priority"),
+               let c = mine.first(where: { p.actionableCards.contains($0.id) && !tried.contains($0.id) }) {
+                tried.insert(c.id)
+                engine.click(card: c)
+            } else if let target = p.selectablePlayers.first(where: { $0 != s.me }) ?? p.selectablePlayers.first {
+                engine.click(player: target)
+            } else if let id = p.selectableCards.first(where: { !p.chosen.contains($0) }), !p.okEnabled || (p.min ?? 0) > p.chosen.count {
+                engine.send(["t": "card", "id": id])
+            } else if p.okEnabled {
+                engine.ok()
+            } else if p.cancelEnabled {
+                engine.cancel()   // a cost I cannot pay, a target I do not have
+            } else if let id = p.selectableCards.first(where: { !p.chosen.contains($0) }) {
+                engine.send(["t": "card", "id": id])
+            }
+        }
     }
 
     /// Runs `next` once the engine has reported the setup finished, and the new board has had a moment to arrive.

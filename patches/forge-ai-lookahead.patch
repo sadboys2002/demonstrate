@@ -130,6 +130,21 @@ index 4ae16af5..a35a9e26 100644
          final Card newCard = createCardCopy(newGame, owner, c, aiPlayer);
          cardMap.put(c, newCard);
  
+diff --git a/forge-game/src/main/java/forge/game/ability/AbilityUtils.java b/forge-game/src/main/java/forge/game/ability/AbilityUtils.java
+index 25c1f4b8..44e1e829 100644
+--- a/forge-game/src/main/java/forge/game/ability/AbilityUtils.java
++++ b/forge-game/src/main/java/forge/game/ability/AbilityUtils.java
+@@ -2033,7 +2033,9 @@ public class AbilityUtils implements IHasForgeParams {
+         }
+ 
+         if (sq[0].equals("ColorsColorIdentity")) {
+-            return doXMath(c.getController().getCommanderColorID().countColors(), expr, c, ctb);
++            // no commander: also a copy of the game whose commander could not be carried over (a melded one)
++            final ColorSet identity = c.getController().getCommanderColorID();
++            return doXMath(identity == null ? 0 : identity.countColors(), expr, c, ctb);
+         }
+ 
+         // Count$Foretold.<True>.<False>
 diff --git a/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java b/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java
 index fb5172df..bc11c879 100644
 --- a/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java

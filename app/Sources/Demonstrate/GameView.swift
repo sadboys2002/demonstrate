@@ -180,16 +180,7 @@ struct Battlefield: View {
     var fixedRows = false
 
     var body: some View {
-        // Whatever is attached to one of these cards, whoever controls it (an opponent's Pacifism on my creature).
-        let everything = engine.state?.players.flatMap(\.battlefield) ?? cards
-        let mine = Set(cards.map(\.id))
-        let onBoard = Set(everything.map(\.id))
-        let attachments = Dictionary(grouping: everything.filter { $0.attachedTo.map(mine.contains) ?? false }, by: { $0.attachedTo! })
-        // A card of mine attached to a card on any battlefield is drawn there, with its host.
-        let free = cards.filter { !($0.attachedTo.map(onBoard.contains) ?? false) }
-        let rows = [free.filter { $0.isCreature },
-                    free.filter { !$0.isLand && !$0.isCreature },
-                    free.filter { $0.isLand && !$0.isCreature }]
+        let (rows, attached) = layout()
         ScrollView {
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(0..<3, id: \.self) { i in
@@ -198,7 +189,7 @@ struct Battlefield: View {
                             Rectangle().fill(Theme.panelEdge.opacity(0.6)).frame(height: 1)
                         }
                         FlowLayout(spacing: 5) {
-                            ForEach(rows[i]) { CardStack(card: $0, attached: attachments[$0.id] ?? []) }
+                            ForEach(rows[i]) { CardStack(card: $0, attached: attached[$0.id] ?? []) }
                         }
                         .frame(maxWidth: .infinity, minHeight: fixedRows ? 62 : 0, alignment: .topLeading)
                     }
@@ -207,6 +198,26 @@ struct Battlefield: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
         }
+    }
+}
+
+extension Battlefield {
+    /// The three rows, and for each card in them everything attached to it.
+    fileprivate func layout() -> (rows: [[Card]], attached: [Int: [Card]]) {
+        // Whatever is attached to one of these cards counts, whoever controls it (an opponent's Pacifism on my creature).
+        let everything = engine.state?.players.flatMap(\.battlefield) ?? cards
+        let onBoard = Set(everything.map(\.id))
+        let direct = Dictionary(grouping: everything.filter { $0.attachedTo != nil }, by: { $0.attachedTo! })
+        // An aura can sit on another aura (Estrid's masks): the whole chain is drawn with the card at its root.
+        func chain(_ id: Int, _ depth: Int = 0) -> [Card] {
+            depth > 8 ? [] : (direct[id] ?? []).flatMap { [$0] + chain($0.id, depth + 1) }
+        }
+        // A card of mine attached to a card on any battlefield is drawn there, with its host.
+        let free = cards.filter { !($0.attachedTo.map(onBoard.contains) ?? false) }
+        let rows = [free.filter { $0.isCreature },
+                    free.filter { !$0.isLand && !$0.isCreature },
+                    free.filter { $0.isLand && !$0.isCreature }]
+        return (rows, Dictionary(uniqueKeysWithValues: free.map { ($0.id, chain($0.id)) }))
     }
 }
 
