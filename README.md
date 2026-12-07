@@ -124,6 +124,9 @@ random precons and the shuffles' starting point. For each game it prints:
 - the AI look-ahead errors in that game's engine log ("rollout failed", "Couldn't map"), and any other exception there;
 - anything nobody could answer: a stalled prompt, an engine crash or error, a question asked in a game with no human.
 
+In `--mode pass` the first seat never plays a card, so put the deck you want to watch in the second seat
+(`--mode pass random "Ramirez Treasure [B3]"`).
+
 It ends with the tags of every deck at the table. Each game's result (`gN.json`), game log and engine log are kept in
 `build/deck_games/` (`--out`).
 
@@ -141,6 +144,12 @@ Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refr
 - `python3 -I -u bridge/energy_test.py` checks energy ({E}) the same way: the counts for me and an opponent, "you get
   {E}{E}" triggers, energy as an activation cost and its refusal with too little, "pay any amount of {E}", Aether Hub
   while paying for a spell, and Satya's "sacrifice unless you pay" at the end step.
+- `python3 -I -u bridge/altwin_test.py` checks "you win the game" cards the same way: Approach of the Second Sun cast
+  twice by me (the first goes seventh from the top, the second wins; a cast from the graveyard does not), a win while
+  other spells are on the stack and one in the middle of combat (Laboratory Maniac), an opponent winning at their upkeep
+  or at my end step (Revel in Riches with ten Treasures and not with nine, Mechanized Production, Simic Ascendancy,
+  Biovisionary) with every other player marked as lost to that card, and a card that knocks only me out (Phage the
+  Untouchable) while the game goes on.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

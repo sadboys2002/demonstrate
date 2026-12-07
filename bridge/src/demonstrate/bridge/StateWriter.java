@@ -65,6 +65,9 @@ final class StateWriter {
             logSize = all.size();
             for (int i = Math.min(logFrom, logSize); i < logSize; i++) {
                 GameLogEntry e = all.get(i);
+                if (e.message() != null && e.message().endsWith("has restored control over themself")) {
+                    continue;   // Forge says this of every player as a game ends; it tells the reader nothing
+                }
                 JsonObject le = new JsonObject();
                 le.addProperty("type", e.type().name());
                 le.addProperty("text", BridgeGui.tidy(e.message()));
@@ -203,6 +206,9 @@ final class StateWriter {
             o.addProperty("cost", s.getManaCost() == null ? "" : s.getManaCost().toString());
             String text = c.getText();
             o.addProperty("text", text == null ? "" : text);
+            if (c.getZone() == forge.game.zone.ZoneType.Command && (text == null || text.isBlank())) {
+                marker(o, s.getName());
+            }
             if (s.isCreature() || s.isVehicle()) {
                 o.addProperty("power", s.getPower());
                 o.addProperty("toughness", s.getToughness());
@@ -238,6 +244,23 @@ final class StateWriter {
             o.addProperty("attachedToPlayer", ap.getId());
         }
         return o;
+    }
+
+    /**
+     * Some cards keep count with a nameless-looking effect in the command zone: Approach of the Second Sun leaves
+     * "ApproachingSuns" there each time it is cast. Give such a marker a name and a line of text a player can read.
+     */
+    private static void marker(JsonObject o, String name) {
+        if (name == null || name.isEmpty() || name.contains(" ")) {
+            return;
+        }
+        if (name.equals("ApproachingSuns")) {
+            o.addProperty("name", "Approach of the Second Sun");
+            o.addProperty("text", "You have cast Approach of the Second Sun this game. Cast it again from your hand to win.");
+        } else {
+            o.addProperty("name", name.replaceAll("(?<=[a-z])(?=[A-Z])", " "));
+        }
+        o.addProperty("type", "Reminder");
     }
 
     private boolean mayViewFaceDown(CardView c) {

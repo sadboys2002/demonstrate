@@ -130,7 +130,8 @@ struct GameOverOverlay: View {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(spacing: 14) {
                 Text("Game over").font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.ink)
-                Text(engine.winner.map { "\($0) wins" } ?? "No winner").font(.system(size: 15)).foregroundStyle(Theme.dim)
+                Text(engine.state?.players.first { $0.won == true }?.id == engine.state?.me && engine.state?.me != nil
+                     ? "You win" : engine.winner.map { "\($0) wins" } ?? "No winner").font(.system(size: 15)).foregroundStyle(Theme.dim)
                 if let state = engine.state {
                     // how it ended for each player, in seat order
                     VStack(alignment: .leading, spacing: 5) {
