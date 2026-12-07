@@ -162,6 +162,7 @@ def scan_engine_log(path):
         elif l.startswith("[forge bug report]"): key = "bug report: " + (lines[i + 1] if i + 1 < len(lines) else "")[:160]
         elif l.startswith("Uncaught exception"): key = "uncaught: " + (lines[i + 1] if i + 1 < len(lines) else "")[:160]
         elif l.startswith("[bridge]"): key = l[:160]
+        elif l.startswith("AI Attack declaration repaired"): key = "the AI left out a creature that had to attack (Forge added it to the AI's attack)"
         elif l.startswith("AI Attack declaration invalid"): key = "the AI declared an attack the rules do not allow (Forge fell back to another)"
         elif re.match(r"^(Exception in thread|[\w.]+(Exception|Error)\b)", l): key = "exception: " + re.sub(r"\d+", "N", l)[:160]
         if key: kinds[key] += 1
