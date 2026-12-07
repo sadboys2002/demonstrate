@@ -23,6 +23,7 @@ import re
 import shutil
 import signal
 import sqlite3
+import sys
 import subprocess
 import threading
 import time
@@ -187,23 +188,44 @@ CREATE TABLE IF NOT EXISTS games(id INTEGER PRIMARY KEY, exp INTEGER, slot INTEG
 
 
 class DB:
+    # Errors that mean the open file handle went stale, e.g. the external disk was unmounted and mounted again while
+    # the Mac slept: the file itself is fine, a fresh connection reads it again.
+    STALE = ("malformed", "disk i/o error", "unable to open", "readonly database")
+
     def __init__(self, path):
+        self.path = path
         self.lock = threading.RLock()
-        self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-        self.conn.row_factory = sqlite3.Row
+        self.connect()
         self.conn.executescript(SCHEMA)
 
-    def q(self, sql, args=()):
+    def connect(self):
+        self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        self.conn.row_factory = sqlite3.Row
+
+    def run(self, fn):
         with self.lock:
-            return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+            try:
+                return fn()
+            except sqlite3.DatabaseError as e:
+                if not any(s in str(e).lower() for s in self.STALE):
+                    raise
+                print(f"[lab] database error ({e}); reopening {self.path}", file=sys.stderr, flush=True)
+                try:
+                    self.conn.close()
+                except sqlite3.Error:
+                    pass
+                self.connect()
+                return fn()
+
+    def q(self, sql, args=()):
+        return self.run(lambda: [dict(r) for r in self.conn.execute(sql, args).fetchall()])
 
     def one(self, sql, args=()):
         r = self.q(sql, args)
         return r[0] if r else None
 
     def x(self, sql, args=()):
-        with self.lock:
-            return self.conn.execute(sql, args).lastrowid
+        return self.run(lambda: self.conn.execute(sql, args).lastrowid)
 
 
 # -------------------------------------------------------------------------------------------------------- workers
