@@ -972,7 +972,26 @@ final class BridgeGui extends AbstractGuiGame {
             me = myPlayers.get(0);
         }
         logSent = 0;
+        applyAiTuning();
         touch();
+    }
+
+    /** Experiment switches, read from the environment: DEMONSTRATE_AI_SEARCH=max|standard|lite, DEMONSTRATE_AI_TIMEOUT=seconds. */
+    private void applyAiTuning() {
+        GameView gv = getGameView();
+        forge.game.Game game = gv == null ? null : gv.getGame();
+        if (game == null) {
+            return;
+        }
+        String search = System.getenv("DEMONSTRATE_AI_SEARCH");
+        if (search != null) {
+            game.AI_FLAT_MONTE_CARLO_MAX = "max".equals(search);
+            game.AI_FLAT_MONTE_CARLO_LITE = "lite".equals(search);
+        }
+        String timeout = System.getenv("DEMONSTRATE_AI_TIMEOUT");
+        if (timeout != null) {
+            game.AI_TIMEOUT = Integer.parseInt(timeout);
+        }
     }
 
     @Override

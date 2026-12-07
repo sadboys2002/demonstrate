@@ -13,7 +13,7 @@ SKIP = object()   # an ask handler returns this to leave the question unanswered
 
 class Bridge:
     def __init__(self):
-        cp = open(f"{ROOT}/bridge/build/run.classpath").read().strip()
+        cp = os.environ.get("BRIDGE_CLASSPATH") or open(f"{ROOT}/bridge/build/run.classpath").read().strip()
         self.proc = subprocess.Popen(
             [f"{ROOT}/tools/jdk/Contents/Home/bin/java", "-Xmx4g", "-cp", cp, "demonstrate.bridge.Main", "--assets", f"{ROOT}/engine/"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(os.environ.get("BRIDGE_STDERR", f"{ROOT}/bridge/build/combat.stderr"), "w"), text=True, bufsize=1)

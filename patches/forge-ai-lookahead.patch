@@ -1,8 +1,67 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
+index a7222403..f18623fe 100644
+--- a/forge-ai/src/main/java/forge/ai/AiController.java
++++ b/forge-ai/src/main/java/forge/ai/AiController.java
+@@ -1906,6 +1906,18 @@ public class AiController {
+             if (SimAudit.ENABLED) {
+                 SimAudit.afterChoice(game, player, chosen);
+             }
++            if (chosen != null) {
++                for (final SpellAbility sa : chosen) {
++                    // A cast that already failed this turn fails again without changing anything, and the priority loop
++                    // would ask again, up to 999 times. Whichever shortcut chose it: pass instead.
++                    if (sa != null && !sa.isLandAbility() && hasFailedToCast(sa)) {
++                        if (FlatMonteCarloPicker.DEBUG) {
++                            System.err.println(player + " chose a cast that already failed this turn, passing: " + sa.getHostCard());
++                        }
++                        return null;
++                    }
++                }
++            }
+             return chosen;
+         } catch (AITimeoutTracker.Expired e) {
+             return null; // out of time: pass priority
+@@ -2417,6 +2429,8 @@ public class AiController {
+         if (saList.isEmpty()) {
+             saList = ComputerUtilAbility.getSpellAbilities(cards, player);
+         }
++        // what could not be put on the stack earlier this turn is no candidate for any of the shortcuts below
++        saList.removeIf(sa -> sa != null && hasFailedToCast(sa));
+         if (!evokedOnStack.isEmpty()) {
+             // a second Solitude cast while the triggers of the first are on the stack: let them resolve and look again
+             saList.removeIf(sa -> sa.isSpell() && sa.getHostCard() != null && evokedOnStack.contains(sa.getHostCard().getName()));
+@@ -3438,6 +3452,9 @@ public class AiController {
+                     }
+ 
+                     sa.setActivatingPlayer(player);
++                    if (hasFailedToCast(sa)) {
++                        continue; // it could not be put on the stack earlier this turn, whatever a deck plan says below
++                    }
+                     SpellAbility root = sa.getRootAbility();
+ 
+                     // a Living End style deck plays its cycling, fuel and cascade by its own rules, see ComboPlan
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
-index 4ae16af5..9e2bc01b 100644
+index 4ae16af5..a35a9e26 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
 +++ b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
-@@ -160,9 +160,13 @@ public class GameCopier {
+@@ -150,6 +150,16 @@ public class GameCopier {
+ 
+         PhaseHandler origPhaseHandler = origGame.getPhaseHandler();
+         Player newPlayerTurn = playerMap.get(origPhaseHandler.getPlayerTurn());
++        if (newPlayerTurn == null) {
++            // The player whose turn it is has lost and is not copied. The rest of the turn goes to the player before
++            // the one who is next, so that the turn order after it stays the same.
++            final List<Player> alive = new ArrayList<>(origGame.getPlayers());
++            final Player next = origGame.getNextPlayerAfter(origPhaseHandler.getPlayerTurn());
++            final int at = alive.indexOf(next);
++            if (!alive.isEmpty()) {
++                newPlayerTurn = playerMap.get(alive.get(at < 0 ? 0 : (at + alive.size() - 1) % alive.size()));
++            }
++        }
+         newGame.getPhaseHandler().devModeSet(origPhaseHandler.getPhase(), newPlayerTurn, origPhaseHandler.getTurn());
+         newGame.getTriggerHandler().suppressMode(TriggerType.ChangesZone);
+         for (Player p : newGame.getPlayers()) {
+@@ -160,9 +170,13 @@ public class GameCopier {
  
          for (Player origPlayer : playerMap.keySet()) {
              Player newPlayer = playerMap.get(origPlayer);
@@ -18,7 +77,7 @@ index 4ae16af5..9e2bc01b 100644
              ((PlayerZoneBattlefield) newPlayer.getZone(ZoneType.Battlefield)).setTriggers(true);
          }
          newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
-@@ -183,6 +187,12 @@ public class GameCopier {
+@@ -183,6 +197,12 @@ public class GameCopier {
                          if (o instanceof SpellAbility) {
                              continue;
                          }
@@ -31,7 +90,7 @@ index 4ae16af5..9e2bc01b 100644
                          c.addRemembered(find((GameObject) o));
                      } else {
                          System.err.println(c + " Remembered: " + o + "/" + o.getClass());
-@@ -314,11 +324,15 @@ public class GameCopier {
+@@ -314,11 +334,15 @@ public class GameCopier {
  
          for (Card card : origGame.getCardsIn(ZoneType.Battlefield)) {
              Card otherCard = cardMap.get(card);
@@ -48,7 +107,7 @@ index 4ae16af5..9e2bc01b 100644
                  GameEntity ge = gameObjectMap.map(card.getEntityAttachedTo());
                  otherCard.setEntityAttachedTo(ge);
                  ge.addAttachedCard(otherCard);
-@@ -347,6 +361,9 @@ public class GameCopier {
+@@ -347,6 +371,9 @@ public class GameCopier {
  
          for (Card card : origGame.getCardsIn(ZoneType.Command)) {
              Card otherCard = cardMap.get(card);
@@ -58,7 +117,7 @@ index 4ae16af5..9e2bc01b 100644
              if (card.getEffectSource() != null) {
                  // this matters for correct MayPlay matching
                  otherCard.setEffectSource(cardMap.get(card.getEffectSource()));
-@@ -464,6 +481,12 @@ public class GameCopier {
+@@ -464,6 +491,12 @@ public class GameCopier {
  
      private void addCard(Game newGame, ZoneType zone, Card c, Player aiPlayer) {
          final Player owner = playerMap.get(c.getOwner());
@@ -71,6 +130,35 @@ index 4ae16af5..9e2bc01b 100644
          final Card newCard = createCardCopy(newGame, owner, c, aiPlayer);
          cardMap.put(c, newCard);
  
+diff --git a/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java b/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java
+index fb5172df..bc11c879 100644
+--- a/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java
++++ b/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java
+@@ -256,7 +256,10 @@ public class DamageDealEffect extends DamageBaseEffect {
+             }
+ 
+             for (final GameEntity o : tgts) {
+-                dmg = (sa.usesTargeting() && sa.isDividedAsYouChoose()) ? sa.getDividedValue(o) : dmg;
++                if (sa.usesTargeting() && sa.isDividedAsYouChoose()) {
++                    final Integer share = sa.getDividedValue(o);
++                    dmg = share == null ? 0 : share; // no share recorded for this target: it is dealt nothing
++                }
+                 if (dmg <= 0) {
+                     continue;
+                 }
+diff --git a/forge-game/src/main/java/forge/game/card/CardProperty.java b/forge-game/src/main/java/forge/game/card/CardProperty.java
+index 008a8b37..2b45699b 100644
+--- a/forge-game/src/main/java/forge/game/card/CardProperty.java
++++ b/forge-game/src/main/java/forge/game/card/CardProperty.java
+@@ -118,7 +118,7 @@ public class CardProperty {
+                 return false;
+             }
+         } else if (property.equals("ChosenSector")) {
+-            if (!source.getChosenSector().equals(card.getSector())) {
++            if (source.getChosenSector() == null || !source.getChosenSector().equals(card.getSector())) {
+                 return false;
+             }
+         } else if (property.equals("DifferentSector")) {
 diff --git a/forge-game/src/main/java/forge/game/phase/PhaseHandler.java b/forge-game/src/main/java/forge/game/phase/PhaseHandler.java
 index 19206268..93bd0864 100644
 --- a/forge-game/src/main/java/forge/game/phase/PhaseHandler.java
@@ -85,3 +173,17 @@ index 19206268..93bd0864 100644
              onPhaseEnd();
              // ending a phase (end of turn effects, cleanup) can put triggers on the stack: they must be gone before the next one
              for (int i = 0; resolver != null && i < 3 && !game.getStack().isEmpty() && !game.isGameOver(); i++) {
+diff --git a/forge-game/src/main/java/forge/game/zone/MagicStack.java b/forge-game/src/main/java/forge/game/zone/MagicStack.java
+index 6b20029a..e116625a 100644
+--- a/forge-game/src/main/java/forge/game/zone/MagicStack.java
++++ b/forge-game/src/main/java/forge/game/zone/MagicStack.java
+@@ -853,6 +853,9 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
+     }
+ 
+     public final SpellAbilityStackInstance getInstanceMatchingSpellAbilityID(final SpellAbility sa) {
++        if (sa == null) {
++            return null; // a card in the stack zone without a cast ability (seen on copies of the game)
++        }
+         for (final SpellAbilityStackInstance si : stack) {
+             if (sa.getId() == si.getSpellAbility().getId()) {
+                 return si;
