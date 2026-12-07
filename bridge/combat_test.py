@@ -31,6 +31,14 @@ class Bridge:
     def send(self, o):
         if VERBOSE: print("   >>", o)
         self.proc.stdin.write(json.dumps(o) + "\n"); self.proc.stdin.flush()
+        if o.get("t") == "setup":
+            # the board is replaced on another engine thread: nothing may be sent until it says it has finished
+            self.setup_done = False
+            end = time.time() + 30
+            while not self.setup_done and time.time() < end:
+                self.pump(0.3)
+            if not self.setup_done:
+                raise SystemExit("setup never finished")
 
     def default_answer(self, m):
         k = m["kind"]
@@ -47,7 +55,9 @@ class Bridge:
         except queue.Empty:
             return None
         t = m["t"]
-        if t == "state":
+        if t == "setupDone":
+            self.setup_done = True
+        elif t == "state":
             self.state = m
             self.log = (getattr(self, "log", []) + [e["type"] + ": " + e["text"][:160].replace("\n", " ") for e in m["log"]])[-600:]
         elif t == "ask":

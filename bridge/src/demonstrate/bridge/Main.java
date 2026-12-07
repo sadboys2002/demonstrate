@@ -209,7 +209,11 @@ public final class Main {
             forge.game.GameState state = new forge.game.GameState();
             state.parse(lines);
             forge.game.Game game = hm.getGame();
+            // The board is replaced on another engine thread while the game's own thread waits for the player. Anything
+            // sent before "setupDone" could set the game going in the middle of it (seen as a
+            // ConcurrentModificationException in Tracker.unfreeze), so a test waits for that message.
             game.getAction().invoke(() -> {
+              try {
                 state.applyToGame(game);
                 // "ai": "rules" keeps the opponents on Forge's fixed rules, so a scripted scenario plays out the same
                 // way every time; otherwise they think ahead as they do in a real game.
@@ -222,6 +226,11 @@ public final class Main {
                     dropOrphanedCommanderEffect(p);
                     p.resetCommanderStats(); // cast counts and commander damage of cards the setup has just removed
                 }
+              } finally {
+                JsonObject done = new JsonObject();
+                done.addProperty("t", "setupDone");
+                wire.send(done);
+              }
             });
         } catch (Throwable ex) {
             ex.printStackTrace();
