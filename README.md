@@ -151,46 +151,6 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   modal spells, discard to hand size, pass-until-end-of-turn, planeswalkers (abilities, being attacked), vehicles,
   responding on an opponent's turn, library search, auras, tokens, flashback, sacrifice costs, the legend rule,
   conceding, a second game, dying to combat damage, commander damage (21 from one commander, 20 + 1 from two,
-## Testing decks
-
-Put a `.dck` file in `decks/` (`[metadata]` with `Name=`, `[Commander]`, `[Main]`, one `1 Card Name` per line; a set code is
-optional). It shows up in the lobby under "Our decks" the next time the app starts, with its tags below the deck rows.
-
-```bash
-python3 -I -u bridge/deck_games.py -n 4 --jobs 2 "Atraxa Superfriends [B2]"
-```
-
-plays four games with that deck in the first seat and random precons in the others. Up to four decks can be named (a file
-in `decks/`, a path, a precon's name, or `random`). `--mode ai` (the default) seats four AIs; `--mode pass` puts the app's
-human in the first seat, played by a script that only passes, which is the path the app itself uses. `--seed` picks the
-random precons and the shuffles' starting point. For each game it prints:
-
-- the winner and the turn count;
-- how each player went out, in Forge's terms: life, poison, commander damage, empty library, conceded, a card's effect
-  (with the card), or an opponent's card winning the game (with the card);
-- the AI look-ahead errors in that game's engine log ("rollout failed", "Couldn't map"), and any other exception there;
-- anything nobody could answer: a stalled prompt, an engine crash or error, a question asked in a game with no human.
-
-The game log (`gN.log`) also has a `POOL` line whenever somebody's floating mana changes or is carried into another
-step, e.g. `T37 POOL: END_OF_TURN: Kruphix, God of Horizons {G}x67`. While an AI is thinking the numbers can dip and come
-back: it tries payments against its real pool.
-
-In `--mode pass` the first seat never plays a card, so put the deck you want to watch in the second seat
-(`--mode pass random "Ramirez Treasure [B3]"`).
-
-It ends with the tags of every deck at the table. Each game's result (`gN.json`), game log and engine log are kept in
-`build/deck_games/` (`--out`).
-
-### Card tags
-
-`Classifier.java` in the bridge tags cards from Forge's card scripts: `alt-win`, `self-loss`, `cant-lose`,
-`opponents-cant-win`, `cant-win`, `opponents-cant-lose`, `poison`, `energy`, `mana-doesnt-empty`, `infinite-combo`.
-`poison` is infect, toxic, poisonous or "poison counter" in the text; in a deck that has such a card, its proliferate
-cards carry the tag too (Contagion Clasp in a poison deck, not in a planeswalker deck).
-The engine sends the tags of our own decks with `ready` (`ours`), and answers `{"t":"classify","decks":[...]}` for any deck.
-`infinite-combo` marks cards whose whole two-card combo is in the deck; the list is `bridge/data/combos.txt`, taken from
-Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refresh).
-
   damage outside combat, a commander someone else controls, partners), the reason each player is out, and mulligans.
   Pass scenario names to run only some. The board cannot be replaced once a player is out, so a scenario that
   eliminates someone starts a new game when it is done.
@@ -233,9 +193,52 @@ Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refr
   casting a spell with mana it carried into its turn; an AI's 60 floating mana only ever going down while it tries
   payments out; and, for `forge-ai-manapool.patch`, an AI holding an X spell
   with Kruphix out, feeding Helix Pinnacle past ten counters and winning with it.
+- `python3 -I -u bridge/engine_test.py` has a fixed board for each engine bug in `docs/open-bugs.md` (A1 to A6) and
+  `forge-engine.patch`: two Enduring Scalelords setting each other off, Guardian Archon in a block check, a token copy
+  of Sewer Nemesis in the look-ahead, forced attackers, a board of Slivers, and Mind Grind's X.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
 - The bridge's `{"t":"setup","lines":[...]}` command replaces the board from Forge's game-state format
   (players `p0`..`p3`, `p0` is you). It clears every zone, so give each player a library. The turn number and the
   playable highlights are those of the new board straight away (`play_test.py setup_state`).
+
+## Testing decks
+
+Put a `.dck` file in `decks/` (`[metadata]` with `Name=`, `[Commander]`, `[Main]`, one `1 Card Name` per line; a set code is
+optional). It shows up in the lobby under "Our decks" the next time the app starts, with its tags below the deck rows.
+
+```bash
+python3 -I -u bridge/deck_games.py -n 4 --jobs 2 "Atraxa Superfriends [B2]"
+```
+
+plays four games with that deck in the first seat and random precons in the others. Up to four decks can be named (a file
+in `decks/`, a path, a precon's name, or `random`). `--mode ai` (the default) seats four AIs; `--mode pass` puts the app's
+human in the first seat, played by a script that only passes, which is the path the app itself uses. `--seed` picks the
+random precons and the shuffles' starting point. For each game it prints:
+
+- the winner and the turn count;
+- how each player went out, in Forge's terms: life, poison, commander damage, empty library, conceded, a card's effect
+  (with the card), or an opponent's card winning the game (with the card);
+- the AI look-ahead errors in that game's engine log ("rollout failed", "Couldn't map"), and any other exception there;
+- anything nobody could answer: a stalled prompt, an engine crash or error, a question asked in a game with no human.
+
+The game log (`gN.log`) also has a `POOL` line whenever somebody's floating mana changes or is carried into another
+step, e.g. `T37 POOL: END_OF_TURN: Kruphix, God of Horizons {G}x67`. While an AI is thinking the numbers can dip and come
+back: it tries payments against its real pool.
+
+In `--mode pass` the first seat never plays a card, so put the deck you want to watch in the second seat
+(`--mode pass random "Ramirez Treasure [B3]"`).
+
+It ends with the tags of every deck at the table. Each game's result (`gN.json`), game log and engine log are kept in
+`build/deck_games/` (`--out`).
+
+### Card tags
+
+`Classifier.java` in the bridge tags cards from Forge's card scripts: `alt-win`, `self-loss`, `cant-lose`,
+`opponents-cant-win`, `cant-win`, `opponents-cant-lose`, `poison`, `energy`, `mana-doesnt-empty`, `infinite-combo`.
+`poison` is infect, toxic, poisonous or "poison counter" in the text; in a deck that has such a card, its proliferate
+cards carry the tag too (Contagion Clasp in a poison deck, not in a planeswalker deck).
+The engine sends the tags of our own decks with `ready` (`ours`), and answers `{"t":"classify","decks":[...]}` for any deck.
+`infinite-combo` marks cards whose whole two-card combo is in the deck; the list is `bridge/data/combos.txt`, taken from
+Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refresh).

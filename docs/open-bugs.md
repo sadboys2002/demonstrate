@@ -9,6 +9,24 @@ Three kinds:
 - **B. App bugs**: what the window shows.
 - **C. AI misplays**: Forge's AI choosing badly. Legal plays, bad decisions.
 
+## Status after phase 1 (2026-12-08)
+
+Fixed: A1, A2, A3, A5 and the main causes of A4 in `3f22deb` (`forge-engine.patch`, `bridge/engine_test.py`); A7, A8 and
+B1–B4 in `c4a9b83` (bridge and app). Still open from sections A and B:
+
+- **A4, the rest.** Replays still log repairs (poison g301: 190, mill g305: 57), all but 4 inside look-ahead copies.
+  Probably declarations cut short by a rollout's time limit, which is what the repair is for; not confirmed.
+- **A6.** Not reproduced on six boards, and Mind Grind wasn't cast in the replay. A guard now resizes or refuses a
+  play whose X is below its cost's minimum, and logs a stack trace if one still gets through.
+- **A5, the rest.** The 21-Sliver test board's turn takes about 155 s with no AI timeouts (before: over 12 minutes for
+  the first priority). What is left is Forge's own state checking.
+- **A9 (new). "Always yes" in the app loops for ever** on a pair like the two Scalelords: only the AI now declines after
+  ten repeats. Bridge code: stop "Always yes" for a trigger that keeps coming back and ask again.
+- **A10 (new). Tests that wait for a player to be active can miss a fast AI turn.** `lifegain_test.py` failed on every
+  full run once the engine got faster and was changed to wait for the turn number; `altwin_test.py` and
+  `cantlose_test.py` have the same wait in three places.
+- **B1, app check.** The bridge test shows the count only goes down; the app screenshots don't prove it either way.
+
 ## A. Engine and bridge bugs
 
 | # | Bug | Seen | Where it lives |
