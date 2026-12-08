@@ -121,6 +121,10 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   counters ("1 -1/-1" on the tile, the smaller power and toughness beside it), never as damage. Hover for the sentence.
 - **Floating mana:** every player's unspent mana is in their name bar ("MANA", a symbol and a count per type), yours
   also above the prompt buttons, where clicking a symbol pays with it. Auto spends floating mana before it taps anything.
+  When what floats and what can still be tapped does not cover a cost ({1}{G} with four colorless), Auto is off and a
+  line under the prompt says so; the cost and the pool stay as they are, and paying by hand or Cancel still work. An
+  opponent's count holds still while its AI thinks: the bridge sends the pool as it stood the last time somebody got
+  priority, a spell was cast or resolved, or a step began, not Forge's trial payments in between.
   When a card keeps mana from emptying, the line below says what the end of the step will do and names the card:
   "stays · Upwelling", "becomes colorless · Kruphix, God of Horizons", "green stays, the rest becomes colorless"
   (Omnath beside Kruphix), "3 of it stay this turn" (Shizuko, Karn, Tanuki Transplanter). With an empty pool the rule is
@@ -139,7 +143,9 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
 ## Tests
 
 - `python3 -I -u bridge/combat_test.py` plays a human attack and a human block through the bridge on fixed boards.
-- `python3 -I -u bridge/play_test.py` covers the rest of the human actions the same way: targeted spells, cancel,
+- `python3 -I -u bridge/play_test.py` covers the rest of the human actions the same way: a board swapped in by the
+  setup hook showing its turn number and playable cards at once, stack text that says "You get" where Forge writes
+  "You gets" (the bridge corrects the verb after the local player's name "You"), targeted spells, cancel,
   X costs, countering a spell on the stack, commander casting and tax, activated abilities, equip, undo, scry,
   modal spells, discard to hand size, pass-until-end-of-turn, planeswalkers (abilities, being attacked), vehicles,
   responding on an opponent's turn, library search, auras, tokens, flashback, sacrifice costs, the legend rule,
@@ -212,16 +218,23 @@ Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refr
   no damage, poison and no life loss), toxic, proliferate offering only the players who have counters, the tenth poison
   counter; an empty library (an opponent and me: in until the next draw, then out for decking, the others playing on);
   Maze's End winning with the tenth Gate for me and for an AI, every other player marked as lost to it; and Door to
-  Nothingness used by me on an opponent and by an AI on me, with the card named and the game going on.
+  Nothingness used by me on an opponent and by an AI on me, with the card named, whose card it was
+  (`lossSourceController`; the app says "You lost the game to Estrid, the Masked's Door to Nothingness") and the game
+  going on. It also checks the log line the bridge adds for cards that go from a library to a graveyard unannounced
+  (Mind Grind's "reveal until X lands": "Mind Grind: Estrid, the Masked put 3 cards from library into graveyard: Opt,
+  Shock, Forest."), and that an ordinary mill is still said once.
 - `python3 -I -u bridge/manapool_test.py` checks floating mana the same way: every player's pool in the state, colorless
   included; the pool emptying with the step; Upwelling keeping all four players' mana from step to step and into the next
   turn; Kruphix and Horizon Stone turning it colorless (and the log saying so once); Omnath keeping green only, alone and
   beside Kruphix; mana that stays until end of turn; what the state says of each (`manaStays`); Auto paying from the pool
-  before it taps a land; clicking a symbol in the pool; undo and Cancel putting floating mana back; an AI casting a spell
-  with mana it carried into its turn; and, for `forge-ai-manapool.patch`, an AI holding an X spell
+  before it taps a land; clicking a symbol in the pool; Auto off with its reason (`autoWhy` in the prompt) for a cost that
+  cannot be finished, and a press that arrives anyway changing nothing; undo and Cancel putting floating mana back; an AI
+  casting a spell with mana it carried into its turn; an AI's 60 floating mana only ever going down while it tries
+  payments out; and, for `forge-ai-manapool.patch`, an AI holding an X spell
   with Kruphix out, feeding Helix Pinnacle past ten counters and winning with it.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
 - The bridge's `{"t":"setup","lines":[...]}` command replaces the board from Forge's game-state format
-  (players `p0`..`p3`, `p0` is you). It clears every zone, so give each player a library.
+  (players `p0`..`p3`, `p0` is you). It clears every zone, so give each player a library. The turn number and the
+  playable highlights are those of the new board straight away (`play_test.py setup_state`).

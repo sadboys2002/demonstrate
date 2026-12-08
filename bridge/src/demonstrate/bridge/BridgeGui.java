@@ -295,6 +295,162 @@ final class BridgeGui extends AbstractGuiGame {
         }
     }
 
+    /**
+     * Listens to the game on its own thread (Forge posts its events there), for what a snapshot taken from another
+     * thread cannot know:
+     *  - the moments at which every mana pool is what it really is, see StateWriter.settle;
+     *  - who put each spell or ability on the stack, for "you lost the game to Estrid's Door to Nothingness";
+     *  - cards that went from a library to a graveyard with no log line. Forge logs a mill ("X milled A, B and C") but
+     *    not the cards of "reveal until you reveal a land, put them all into your graveyard" (Mind Grind, Consuming
+     *    Aberration, Mirko Vosk), so a library shrank by twenty cards with nothing said. They get one line per player.
+     */
+    public static final class Watch {
+        private final forge.game.Game game;
+        private final StateWriter writer;
+        /** Library-to-graveyard moves nothing has been logged for yet: the owner's name, then the cards in order. */
+        private final Map<String, List<String>> unlogged = new java.util.LinkedHashMap<>();
+
+        Watch(forge.game.Game game, StateWriter writer) {
+            this.game = game;
+            this.writer = writer;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPriority(forge.game.event.GameEventPlayerPriority ev) {
+            sayUnlogged(null);
+            writer.settle(game);
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPhase(forge.game.event.GameEventTurnPhase ev) {
+            writer.settle(game);
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onCast(forge.game.event.GameEventSpellAbilityCast ev) {
+            writer.settle(game);
+            StackItemView si = ev.si();
+            if (si != null && si.getSourceCard() != null && si.getActivatingPlayer() != null) {
+                writer.usedBy(si.getSourceCard().getName(), si.getActivatingPlayer().getId());
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onResolved(forge.game.event.GameEventSpellResolved ev) {
+            CardView host = ev.spell() == null ? null : ev.spell().getHostCard();
+            sayUnlogged(host == null ? null : host.getName());
+            writer.settle(game);
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onMove(forge.game.event.GameEventCardChangeZone ev) {
+            if (ev.card() != null && ev.from() != null && ev.to() != null && ev.from().zoneType() == ZoneType.Library
+                    && ev.to().zoneType() == ZoneType.Graveyard && ev.from().player() != null) {
+                unlogged.computeIfAbsent(ev.from().player().getName(), k -> new ArrayList<>()).add(ev.card().getName());
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onLog(forge.game.event.GameEventAddLog ev) {
+            if (ev.message() != null && ev.message().contains(" milled ")) {
+                unlogged.clear();   // Forge has named them itself
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onSurveil(forge.game.event.GameEventSurveil ev) {
+            unlogged.clear();   // logged as a count; what went to the graveyard is that player's own business to announce
+        }
+
+        private void sayUnlogged(String source) {
+            if (unlogged.isEmpty()) {
+                return;
+            }
+            unlogged.forEach((who, cards) -> game.getGameLog().add(forge.game.GameLogEntryType.ZONE_CHANGE,
+                    (source == null ? "" : source + ": ") + who + " put " + cards.size() + (cards.size() == 1 ? " card" : " cards")
+                    + " from library into graveyard: " + String.join(", ", cards) + "."));
+            unlogged.clear();
+        }
+    }
+
+    private boolean watching;
+
+    /**
+     * The board has been replaced by the "setup" test hook; called on a game thread once it is in place. Forge's dev
+     * mode sets the turn number without telling the view (the app said "Turn 1" until the next turn began), and the
+     * prompt that was up keeps the marks worked out for the old board (no card was highlighted as playable until
+     * something was done). So: the turn goes to the view, the pools of the new board are taken as settled, and the
+     * "pass priority?" prompt is shown again, which works its marks out afresh.
+     */
+    void afterSetup(forge.game.Game game) {
+        game.updateTurnForView();
+        writer.forget();
+        writer.settle(game);
+        // "setupDone" waits for this (two seconds at most), so that whoever acts on it acts on the new prompt
+        java.util.concurrent.CountDownLatch shown = new java.util.concurrent.CountDownLatch(1);
+        HeadlessGui.later(() -> {
+          try {
+            if (getGameController() instanceof forge.player.PlayerControllerHuman pch
+                    && pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPassPriority waiting) {
+                try {
+                    // the playable cards are worked out once, as priority is given, and kept: drop the old board's
+                    java.lang.reflect.Field kept = forge.player.PlayerControllerHuman.class.getDeclaredField("cachedActionableCards");
+                    kept.setAccessible(true);
+                    kept.set(pch, null);
+                } catch (ReflectiveOperationException | RuntimeException ex) {
+                    System.err.println("[bridge] setup: could not drop the playable cards of the old board: " + ex);
+                }
+                waiting.showMessageInitial();
+            }
+            touch();
+          } finally {
+            shown.countDown();
+          }
+        });
+        try {
+            shown.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    // Auto on a cost that what is floating and what can still be tapped cannot finish ({1}{G} with four colorless):
+    // Forge disables the button, but a press that arrives anyway (Return, a script, a click that was already on its
+    // way) was carried out, and the AI's payment routine took the part it could find mana for off the cost and then
+    // gave up, leaving "Pay Mana Cost: {G}" beside a pool that still showed all its mana. Such a press is refused
+    // here, and the prompt says why the button is off.
+    private static java.lang.reflect.Field payField(String name) {
+        try {
+            java.lang.reflect.Field f = forge.gamemodes.match.input.InputPayMana.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f;
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            System.err.println("[bridge] InputPayMana." + name + " is not there: " + ex);
+            return null;
+        }
+    }
+
+    private static final java.lang.reflect.Field AUTO_KNOWN = payField("autoPayManaSourcesKnown");
+    private static final java.lang.reflect.Field AUTO_SOURCES = payField("autoPayManaSources");
+    private static final java.lang.reflect.Field COST_LEFT = payField("manaCost");
+
+    /** Why Auto cannot pay the cost that is being asked for, or null when it can (or nothing is being paid). */
+    private String autoPayBlocked() {
+        try {
+            if (AUTO_KNOWN == null || AUTO_SOURCES == null || !(getGameController() instanceof forge.player.PlayerControllerHuman pch)
+                    || !(pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPayMana paying)
+                    || !Localizer.getInstance().getMessage("lblAuto").equals(okLabel)
+                    || !AUTO_KNOWN.getBoolean(paying) || AUTO_SOURCES.get(paying) != null) {
+                return null;
+            }
+            Object left = COST_LEFT == null ? null : COST_LEFT.get(paying);
+            return "Auto can't pay " + (left == null ? "this" : left) + ": your floating mana and what you can still tap don't cover it. "
+                    + "Pay what you can by hand, or cancel.";
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return null;
+        }
+    }
+
     private JsonObject prompt() {
         releaseInputsForPendingConcede();
         JsonObject p = new JsonObject();
@@ -327,7 +483,11 @@ final class BridgeGui extends AbstractGuiGame {
             };
         }
         p.addProperty("cancelLabel", cancelWords);
-        p.addProperty("okEnabled", okEnabled && looping == null);
+        String noAuto = looping == null ? autoPayBlocked() : null;
+        if (noAuto != null) {
+            p.addProperty("autoWhy", noAuto);
+        }
+        p.addProperty("okEnabled", okEnabled && looping == null && noAuto == null);
         p.addProperty("cancelEnabled", cancelEnabled && looping == null);
         IGameController controller = getGameController();
         GameView view = getGameView();
@@ -489,7 +649,13 @@ final class BridgeGui extends AbstractGuiGame {
         }
         String type = cmd.get("t").getAsString();
         switch (type) {
-            case "ok" -> gc.selectButtonOk();
+            case "ok" -> {
+                if (autoPayBlocked() != null) {
+                    flashIncorrectAction();   // the cost and the pool stay as they are; the prompt says why
+                } else {
+                    gc.selectButtonOk();
+                }
+            }
             case "cancel" -> gc.selectButtonCancel();
             case "card" -> {
                 CardView c = gv.getTracker().getObj(TrackableTypes.CardViewType, cmd.get("id").getAsInt());
@@ -1251,6 +1417,12 @@ final class BridgeGui extends AbstractGuiGame {
             me = myPlayers.get(0);
         }
         logSent = 0;
+        GameView gv = getGameView();
+        if (!watching && gv != null && gv.getGame() != null) {
+            watching = true;
+            writer.settle(gv.getGame());
+            gv.getGame().subscribeToEvents(new Watch(gv.getGame(), writer));
+        }
         applyAiTuning();
         touch();
     }

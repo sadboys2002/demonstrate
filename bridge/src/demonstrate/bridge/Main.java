@@ -263,6 +263,10 @@ public final class Main {
                     p.resetCommanderStats(); // cast counts and commander damage of cards the setup has just removed
                     refreshCommanderDamageView(p);
                 }
+                BridgeGui g = gui;
+                if (g != null) {
+                    g.afterSetup(game);
+                }
               } finally {
                 JsonObject done = new JsonObject();
                 done.addProperty("t", "setupDone");

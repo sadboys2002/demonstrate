@@ -70,6 +70,59 @@ def pass_until_empty(b):
 
 # ---------------------------------------------------------------- scenarios
 
+def t_setup_state(b):
+    print("== a board set up by the test hook: the turn number and the playable cards are there before anything is done")
+    b.send({"t": "stops", "mine": ["MAIN1", "MAIN2"], "theirs": []})
+    lines = ["turn=5", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true",
+             "p0life=40", "p1life=40", "p2life=40", "p3life=40", "p0battlefield=Mountain;Mountain;Prodigal Pyromancer",
+             "p0hand=Lightning Bolt;Forest;Craw Wurm", "p1battlefield=", "p1hand=", "p2battlefield=", "p2hand=",
+             "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
+    def shown(s):   # the board, and the prompt worked out for it
+        cards = next(p for p in s["players"] if p["id"] == s["me"])["hand"]
+        return any(c["name"] == "Craw Wurm" for c in cards) and s["prompt"]["message"].startswith("Priority") and s["prompt"]["okEnabled"]
+    b.wait(shown, "the new board", 10)
+    s = b.settle(0.5)
+    check(s["turn"] == 5, f"the state says turn 5, as the board does ({s['turn']})")
+    check("Turn: 5" in msg(b), f"and so does the prompt ({msg(b)[:60]!r})")
+    marked = set(s["prompt"]["actionableCards"])
+    names = sorted(c["name"] for c in b.me()["hand"] + b.me()["battlefield"] if c["id"] in marked)
+    print("   marked as playable:", names)
+    check({"Lightning Bolt", "Forest"} <= set(names), "the Bolt and the land in my hand are marked as playable, with nothing done yet")
+    check("Craw Wurm" not in names, "Craw Wurm, which two Mountains cannot pay for, is not")
+    check("Prodigal Pyromancer" in names, "a creature with an ability I can pay for is marked too")
+    lines[0] = "turn=9"
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
+    s = b.wait(lambda s: s["turn"] == 9, "the second board's turn number", 10)
+    check(s["turn"] == 9, "a second board on turn 9 says turn 9")
+    click(b, hand(b, "Forest"), 0.8)
+    b.send({"t": "ok"})
+    s = b.wait(lambda s: s["phase"] != "MAIN1", "the next step", 15)
+    check(s["turn"] == 9, f"and the turn goes on from there ({s['turn']} at {s['phase']})")
+    seen = set()
+    b.wait(lambda s: seen.add(s["turn"]) or s["turn"] >= 11 or s["gameOver"], "the turns after it", 60, idle_ok=True)
+    turns_logged = [l for l in b.log if l.startswith("TURN: Turn 1")][-2:]
+    check(any(l.startswith("TURN: Turn 10 ") for l in b.log), f"the next turn is 10 ({turns_logged})")
+    fresh_game(b)
+
+
+def t_you_wording(b):
+    print("== stack text about the local player: \"You get\", not Forge's \"You gets\"")
+    board(b, "Mountain;Mountain", "Harnessed Lightning", "Hill Giant")
+    b.ask_handler = lambda m: 0 if m["kind"] == "confirm" else NotImplemented
+    click(b, hand(b, "Harnessed Lightning")); click(b, theirs(b, 0, "Hill Giant")); pay(b)
+    s = b.settle(0.5)
+    text = s["stack"][0]["text"] if s["stack"] else ""
+    print("   stack:", text)
+    check("You get " in text and "You gets" not in text, "\"You get three energy counters\"")
+    check("You chooses" not in text and "You pays" not in text, "and no other verb in the third person after \"You\"")
+    start = len(b.log)
+    pass_until_empty(b); b.ask_handler = None
+    said = [l for l in b.log[start:] if "You gets" in l or "You chooses" in l]
+    check(not said, f"nor in the log when it resolves ({said[:1]})")
+    check(b.me()["counters"].get("Energy", 0) >= 0 and not b.state["stack"], "Harnessed Lightning resolved")
+
+
 def t_target_creature(b):
     print("== Lightning Bolt a creature")
     board(b, "Mountain;Mountain", "Lightning Bolt", "Grizzly Bears;Hill Giant")
@@ -770,7 +823,9 @@ def t_deathtouch_trample(b):
 
 def t_monarch_vote(b):
     print("== monarch and voting")
-    board(b, "Swamp;Swamp;Swamp;Plains;Plains;Plains", "Thorn of the Black Rose;Council's Judgment", "Craw Wurm;Sol Ring",
+    # (eight lands: with six, Thorn's {3}{B} left a Swamp and a Plains, and Council's Judgment's {1}{W}{W} was only
+    # ever "paid" by pressing the disabled Auto twice, which the bridge used to carry out)
+    board(b, "Swamp;Swamp;Swamp;Plains;Plains;Plains;Plains;Plains", "Thorn of the Black Rose;Council's Judgment", "Craw Wurm;Sol Ring",
           extra=["p2battlefield=Hill Giant"])
     click(b, hand(b, "Thorn of the Black Rose")); pay(b, auto=True); pass_until_empty(b)
     # the enters trigger goes on the stack after the creature resolves
@@ -822,7 +877,7 @@ def t_goad(b):
     # state messages, and a later attack does not count: the goad ends at my next turn, after which those
     # creatures may attack me again.)
     def first_attack():
-        cast = max((i for i, l in enumerate(b.log) if "goads Craw Wurm" in l), default=None)
+        cast = max((i for i, l in enumerate(b.log) if "goad Craw Wurm" in l or "goads Craw Wurm" in l), default=None)   # "You goad", "Estrid goads"
         if cast is None: return None
         return next((l for l in b.log[cast:] if l.startswith("COMBAT") and "to attack" in l), None)
     end = time.time() + 60
@@ -891,7 +946,7 @@ def t_mulligan(b):
     check(b.me()["handCount"] - drew == 6, f"I start with six cards ({b.me()['handCount']}, drew {drew})")
 
 
-TESTS = {f.__name__[2:]: f for f in [t_target_creature, t_target_player_cancel, t_x_spell, t_counter_own_spell, t_commander,
+TESTS = {f.__name__[2:]: f for f in [t_setup_state, t_you_wording, t_target_creature, t_target_player_cancel, t_x_spell, t_counter_own_spell, t_commander,
                                      t_abilities, t_undo_mana, t_scry_modal, t_end_turn_discard, t_planeswalker, t_vehicle, t_respond, t_tutor_aura_tokens,
                                      t_graveyard_sacrifice, t_first_strike_deathtouch, t_split_block_damage, t_deathtouch_trample,
                                      t_commander_20_plus_1, t_commander_noncombat, t_commander_control, t_commander_partners,

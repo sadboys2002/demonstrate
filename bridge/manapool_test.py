@@ -2,8 +2,9 @@
 """Scripted check of floating (unspent) mana through the bridge, on fixed boards: every player's pool in the state,
 colorless included; the pool emptying at the end of a step; Upwelling keeping everybody's mana from step to step and
 turn to turn; Kruphix and Horizon Stone turning it colorless; Omnath keeping green only; mana that stays until end of
-turn; what the state says about each of those (manaStays); paying from the pool before any land is tapped; undo and
-cancel putting floating mana back; and an AI spending mana it carried over.
+turn; what the state says about each of those (manaStays); paying from the pool before any land is tapped; Auto left
+off, with the reason, for a cost it cannot finish; undo and cancel putting floating mana back; an AI spending mana it
+carried over; and an AI's pool holding still while it tries payments out.
 usage: manapool_test.py [name ...]   (no names = all)"""
 import os, sys, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -93,8 +94,15 @@ def t_kruphix(b):
     check(b.state["phase"] == "MAIN2", f"it is my second main phase ({b.state['phase']})")
     click(b, hand(b, "Grizzly Bears"))
     check("Pay Mana Cost: {1}{G}" in msg(b), f"Grizzly Bears asks for {{1}}{{G}}: {msg(b)[-22:]!r}")
-    b.send({"t": "ok"}); b.settle(0.6)
-    check("Pay Mana Cost" in msg(b) and not b.state["stack"], f"Auto cannot pay {{G}} with what was green before the step ended: {msg(b)[-22:]!r}")
+    p = b.state["prompt"]
+    check(p["okLabel"] == "Auto" and not p["okEnabled"], "Auto is off: {G} cannot be paid with what was green before the step ended")
+    check("{1}{G}" in p.get("autoWhy", "") and "can't pay" in p.get("autoWhy", ""), f"and the prompt says why: {p.get('autoWhy')!r}")
+    b.send({"t": "ok"}); b.settle(0.8)
+    check("Pay Mana Cost: {1}{G}" in msg(b) and not b.state["stack"], f"pressed all the same, Auto takes nothing off the cost: {msg(b)[-22:]!r}")
+    check(pool(b.me()) == {"C": 4} and tapped(b) == ["Forest", "Island", "Sol Ring"], f"and nothing out of the pool: {pool(b.me())}")
+    b.send({"t": "mana", "color": "C"}); b.settle(0.5)
+    check("Pay Mana Cost: {G}" in msg(b) and pool(b.me()) == {"C": 3}, f"paying {{1}} by hand still works: {msg(b)[-22:]!r}, pool {pool(b.me())}")
+    check("{G}" in b.state["prompt"].get("autoWhy", "{1}") and "{1}" not in b.state["prompt"].get("autoWhy", "{1}"), f"and the reason follows the cost that is left: {b.state['prompt'].get('autoWhy')!r}")
     b.send({"t": "cancel"}); b.settle(0.8)
     check(in_hand(b, "Grizzly Bears") and pool(b.me()) == {"C": 4}, f"Cancel puts the colorless back: {pool(b.me())}")
     to_next_turn(b)
@@ -198,6 +206,31 @@ def t_ai(b):
     check(b.state["phase"] == "END_OF_TURN" and b.state["activePlayer"] != b.state["me"], f"(seen at its end step: {b.state['phase']})")
 
 
+def t_ai_steady(b):
+    print("== an AI's floating mana does not flicker while it thinks: its trial payments are not sent")
+    board(b, "Forest;Upwelling", "", "Upwelling", extra=["p1manapool=" + " ".join(["G"] * 40 + ["R"] * 20),
+          "p1hand=Craw Wurm;Hill Giant;Grizzly Bears;Stonecoil Serpent;Colossal Dreadmaw;Enormous Baloth;Vastwood Gorger"])
+    check(pool(b.opp(0)) == {"G": 40, "R": 20}, f"the AI starts with 60 mana floating and no land: {pool(b.opp(0))}")
+    seen = []
+    pump = b.pump
+    def recording(timeout):
+        m = pump(timeout)
+        if m and m["t"] == "state":
+            n = sum(next(p for p in m["players"] if p["id"] == b.opp(0)["id"])["mana"].values())
+            if not seen or seen[-1] != n: seen.append(n)
+        return m
+    b.pump = recording
+    try:
+        ai_turn(b)
+    finally:
+        b.pump = pump
+    print("   its pool, as the states showed it:", seen)
+    check(len(seen) >= 2 and seen[-1] < 60, f"it spent some of it ({seen[-1]} left)")
+    check(all(x >= y for x, y in zip(seen, seen[1:])), "with nothing to make mana with, the count only ever went down")
+    cast = [c["name"] for c in b.opp(0)["battlefield"] + b.opp(0)["graveyard"] if c["name"] != "Upwelling"]
+    print("   it cast:", cast)
+
+
 def ai_turn(b):
     """Let the first opponent play its turn; I stand at its end step afterwards."""
     b.send({"t": "stops", "mine": ["MAIN1", "END_OF_TURN"], "theirs": ["END_OF_TURN"]})
@@ -239,7 +272,7 @@ def t_ai_small_x(b):
     check("Craw Wurm" in names and "Stonecoil Serpent" not in names and left == 1, "with Kruphix it casts Craw Wurm and keeps the Serpent for a bigger X")
 
 
-TESTS = {f.__name__[2:]: f for f in [t_plain, t_upwelling, t_kruphix, t_horizon_stone, t_until_end_of_turn, t_pay, t_undo, t_ai,
+TESTS = {f.__name__[2:]: f for f in [t_plain, t_upwelling, t_kruphix, t_horizon_stone, t_until_end_of_turn, t_pay, t_undo, t_ai, t_ai_steady,
                                      t_ai_small_x, t_ai_pinnacle]}
 
 if __name__ == "__main__":

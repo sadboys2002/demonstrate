@@ -2,7 +2,7 @@
 """Scripted check of the rarer ways to go out, through the bridge, on fixed boards: poison (infect, toxic, proliferate,
 the tenth counter), infect damage to a creature as -1/-1 counters, an empty library (in until the next draw, then out
 for decking: an opponent, and me), Maze's End winning for me and for an AI, and Door to Nothingness used by me and by
-an AI on me. usage: losses_test.py [name ...]   (no names = all)"""
+an AI on me, each time with whose card it was; and the log naming the cards of a "reveal until a land" mill. usage: losses_test.py [name ...]   (no names = all)"""
 import os, sys, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from combat_test import Bridge, check, start
@@ -100,6 +100,35 @@ def t_empty_library_me(b):
     fresh_game(b)
 
 
+def t_reveal_until_log(b):
+    print("== Mind Grind: the cards each opponent turned over are in the log; an ordinary mill is still said once")
+    def lib(*top): return ";".join(top) + ";" + LIB
+    board(b, "Island;Swamp;Island;Island;Island", "Mind Grind;Mind Sculpt",
+          extra=["p1library=" + lib("Opt", "Shock", "Forest"), "p2library=" + lib("Forest"), "p3library=" + lib("Grizzly Bears", "Forest")])
+    def x_is_one(m):
+        if m["kind"] == "input": return "1"
+        if m["kind"] == "choose":
+            labels = [i["label"] for i in m["items"]]
+            return [labels.index("1")] if "1" in labels else NotImplemented
+        return NotImplemented
+    b.ask_handler = x_is_one
+    start = len(b.log)
+    click(b, hand(b, "Mind Grind"), 1.0); pay(b); pass_until_empty(b)
+    b.ask_handler = None
+    lines = [l for l in b.log[start:] if "from library into graveyard" in l]
+    for l in lines: print("   ", l)
+    counts = [len(p["graveyard"]) for p in (b.opp(0), b.opp(1), b.opp(2))]
+    check(counts == [3, 1, 2], f"for X = 1 the opponents put 3, 1 and 2 cards into their graveyards ({counts})")
+    check(len(lines) == 3, f"one log line for each of them ({len(lines)})")
+    check(any(b.opp(0)["name"] + " put 3 cards" in l and "Opt, Shock, Forest" in l for l in lines), "the first names Opt, Shock and Forest, in the order they came")
+    check(all(l.startswith("ZONE_CHANGE: Mind Grind: ") for l in lines), "each says it was Mind Grind")
+    start = len(b.log)
+    click(b, hand(b, "Mind Sculpt")); b.send({"t": "player", "id": b.opp(1)["id"]}); b.settle(0.5); pay(b); pass_until_empty(b)
+    after = [l for l in b.log[start:] if " milled " in l or "from library into graveyard" in l]
+    for l in after: print("   ", l)
+    check(len(b.opp(1)["graveyard"]) == 8 and len(after) == 1 and " milled " in after[0], "Mind Sculpt's seven cards are said once, by Forge's own \"milled\" line")
+
+
 def search_ability(m):
     """Maze's End has two abilities: take the one that searches; then take the Gate offered."""
     if m["kind"] == "choose":
@@ -132,6 +161,7 @@ def t_mazes_end_theirs(b):
     print("   ended on turn", s["turn"], s["phase"], "| active:", next(p["name"] for p in s["players"] if p["id"] == s["activePlayer"]))
     me = b.me()
     check(me["lost"] and me.get("lossReason") == "opponentWon" and me.get("lossSource") == "Maze's End", f"I lost because Maze's End won ({fate(me)}, {me.get('lossSource')})")
+    check(all(p.get("lossSourceController") == b.opp(0)["id"] for p in b.state["players"] if p["lost"]), "and every loser is told whose Maze's End it was")
     everyone_lost_to(b, b.opp(0), "Maze's End")
     fresh_game(b)
 
@@ -150,6 +180,7 @@ def t_door_mine(b):
     print("   opponent 2:", fate(p2), p2.get("lossSource"), "| life", p2["life"])
     check(p2["lost"] and p2.get("lossReason") == "effect" and p2.get("lossSource") == "Door to Nothingness" and p2["life"] == 40,
           "out to the card's effect at 40 life, with the card named")
+    check(p2.get("lossSourceController") == b.me()["id"], f"and whose it was: mine ({p2.get('lossSourceController')})")
     check(not b.state["gameOver"] and not any(p["lost"] for p in b.state["players"] if p["id"] != p2["id"]), "everyone else is still in")
     check(not any(c["name"] == "Door to Nothingness" for c in b.me()["battlefield"]), "the Door was sacrificed")
     fresh_game(b)
@@ -167,11 +198,12 @@ def t_door_theirs(b):
     print("   me:", fate(me), me.get("lossSource"), "| life", me["life"], "| turn", s["turn"], "| others:", [fate(p) for p in s["players"] if p["id"] != s["me"]])
     check(me.get("lossReason") == "effect" and me.get("lossSource") == "Door to Nothingness" and me["life"] == 60,
           "I am out to the card's effect at 60 life, and the card is named")
+    check(me.get("lossSourceController") == b.opp(0)["id"], f"and whose it was: {b.opp(0)['name']}'s ({me.get('lossSourceController')})")
     check(not s["gameOver"] and not any(p["lost"] for p in s["players"] if p["id"] != s["me"]), "the other three are still playing")
     fresh_game(b)
 
 
-TESTS = {f.__name__[2:]: f for f in [t_infect, t_proliferate_tenth, t_empty_library_opponent, t_empty_library_me,
+TESTS = {f.__name__[2:]: f for f in [t_infect, t_reveal_until_log, t_proliferate_tenth, t_empty_library_opponent, t_empty_library_me,
                                      t_mazes_end_mine, t_mazes_end_theirs, t_door_mine, t_door_theirs]}
 
 if __name__ == "__main__":

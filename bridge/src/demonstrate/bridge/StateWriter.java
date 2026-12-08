@@ -35,6 +35,8 @@ final class StateWriter {
     /** Stack lines of the run of repeats being read, with how often each has come, and how many were left out. */
     private final java.util.Map<String, Integer> run = new java.util.LinkedHashMap<>();
     private int runSkipped;
+    /** The local player goes by "You" (the default name): stack texts are corrected for it, see youVerbs. */
+    private boolean youNamed;
     /** Set while a trigger keeps coming back by itself: its run goes on across the moments the stack is empty. */
     boolean holdRun;
     /** How many different stack lines one run may hold: a lifegain turn has a line or two for each payoff on the table. */
@@ -72,6 +74,76 @@ final class StateWriter {
         this.mayView = mayView;
     }
 
+    /**
+     * An opponent's mana as it stood the last time the game was between two decisions. Forge's AI tries payments out on
+     * the real pool and puts the mana back, and a snapshot taken in the middle showed 239, 199, 157 and 239 again for a
+     * pool nobody had spent from. BridgeGui.Watch calls settle() on the game thread whenever the pools are what they
+     * really are (a player gets priority, a spell is cast or has resolved, a step begins); opponents' pools are
+     * written from that copy, the local player's from the live one.
+     */
+    private record Pool(int[] amounts, int persistent, String persistentTypes) { }
+    private final java.util.Map<Integer, Pool> settled = new java.util.concurrent.ConcurrentHashMap<>();
+
+    void settle(forge.game.Game game) {
+        for (forge.game.player.Player p : game.getRegisteredPlayers()) {
+            int[] amounts = new int[MANA_BYTES.length];
+            for (int i = 0; i < MANA_BYTES.length; i++) {
+                amounts[i] = p.getManaPool().getAmountOfColor(MANA_BYTES[i]);
+            }
+            int turn = 0;
+            StringBuilder types = new StringBuilder();
+            for (forge.game.mana.Mana m : p.getManaPool()) {
+                if (m.isPersistentMana()) {
+                    turn++;
+                    String l = manaLetter(m.getColor());
+                    if (types.indexOf(l) < 0) {
+                        types.append(l);
+                    }
+                }
+            }
+            settled.put(p.getId(), new Pool(amounts, turn, types.toString()));
+        }
+    }
+
+    /** Who put each card's spell or ability on the stack last, by card name: the one to name when it makes a player lose. */
+    private final java.util.Map<String, Integer> lastUsedBy = new java.util.concurrent.ConcurrentHashMap<>();
+
+    void usedBy(String cardName, int player) {
+        lastUsedBy.put(cardName, player);
+    }
+
+    /** A new board: nothing known about the old one holds. */
+    void forget() {
+        settled.clear();
+        lastUsedBy.clear();
+    }
+
+    private static final java.util.regex.Pattern YOU_VERB = java.util.regex.Pattern.compile("(^|[.:\\-] |\\n)You ([a-z]+s)\\b");
+    private static final java.util.Set<String> NOT_VERBS = java.util.Set.of("as", "was", "this", "its", "always", "unless", "plus", "minus", "thus", "perhaps", "less");
+
+    /**
+     * Forge writes an effect's text around the player's name, and the local player is called "You": "You gets three
+     * energy counters. You chooses a number." Where a sentence starts with "You", its verb loses the third person.
+     */
+    static String youVerbs(String s) {
+        if (s == null || !s.contains("You ")) {
+            return s;
+        }
+        java.util.regex.Matcher m = YOU_VERB.matcher(s);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String verb = m.group(2);
+            String fixed = NOT_VERBS.contains(verb) || verb.endsWith("ss") ? verb
+                    : verb.equals("is") ? "are" : verb.equals("has") ? "have" : verb.equals("does") ? "do" : verb.equals("goes") ? "go"
+                    : verb.endsWith("ies") ? verb.substring(0, verb.length() - 3) + "y"
+                    : verb.matches(".*(ch|sh|x|zz)es") ? verb.substring(0, verb.length() - 2)
+                    : verb.substring(0, verb.length() - 1);
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(m.group(1) + "You " + fixed));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
     JsonObject game(GameView gv, PlayerView me, int logFrom) {
         JsonObject o = new JsonObject();
         o.addProperty("turn", gv.getTurn());
@@ -97,6 +169,7 @@ final class StateWriter {
         o.add("stack", stack);
         o.add("combat", combat(gv.getCombat()));
 
+        youNamed = me != null && "You".equals(me.getName());
         JsonArray log = new JsonArray();
         int logSize = logFrom;
         if (gv.getGameLog() != null) {
@@ -152,7 +225,7 @@ final class StateWriter {
                 }
                 JsonObject le = new JsonObject();
                 le.addProperty("type", e.type().name());
-                le.addProperty("text", BridgeGui.tidy(e.message()));
+                le.addProperty("text", youNamed ? youVerbs(BridgeGui.tidy(e.message())) : BridgeGui.tidy(e.message()));
                 log.add(le);
             }
         }
@@ -176,15 +249,17 @@ final class StateWriter {
         o.addProperty("hasPriority", p.getHasPriority());
         o.add("counters", counters(p));
 
+        // an opponent's pool as it last stood between two decisions, not in the middle of the AI's trial payments
+        Pool held = me != null && p.getId() != me.getId() ? settled.get(p.getId()) : null;
         JsonObject mana = new JsonObject();
         for (int i = 0; i < MANA_NAMES.length; i++) {
-            int n = p.getMana(MANA_BYTES[i]);
+            int n = held != null ? held.amounts()[i] : p.getMana(MANA_BYTES[i]);
             if (n > 0) {
                 mana.addProperty(MANA_NAMES[i], n);
             }
         }
         o.add("mana", mana);
-        o.add("manaStays", manaStays(p, gv));
+        o.add("manaStays", manaStays(p, gv, held));
 
         o.addProperty("handCount", p.getZoneSize(ZoneType.Hand));
         o.addProperty("libraryCount", p.getZoneSize(ZoneType.Library));
@@ -231,6 +306,7 @@ final class StateWriter {
      * Why this player is out, or that they have won, as Forge recorded it:
      *   "lossReason": life | poison | commanderDamage | decking | conceded | effect | opponentWon | draw
      *   "lossSource": the card behind "effect" (it said "you lose the game") or "opponentWon" (it won the game for someone else)
+     *   "lossSourceController": the id of the player whose card that was, when it is known
      *   "won": true, with "winSource" when a card won the game rather than being the last player left.
      * Nothing is added while the player is still playing.
      */
@@ -260,6 +336,43 @@ final class StateWriter {
         });
         if (out.loseConditionSpell != null) {
             o.addProperty("lossSource", out.loseConditionSpell);
+            Integer whose = sourceController(game, out);
+            if (whose != null) {
+                o.addProperty("lossSourceController", whose);
+            }
+        }
+    }
+
+    /**
+     * Whose card it was. Forge keeps the name only. A card that won the game belongs to the winner; one that said "you
+     * lose the game" to whoever last put it or its ability on the stack, or, never having been on the stack, to
+     * the one player who has a card of that name.
+     */
+    private Integer sourceController(forge.game.Game game, forge.game.player.PlayerOutcome out) {
+        String name = out.loseConditionSpell;
+        if (out.lossState == forge.game.player.GameLossReason.OpponentWon) {
+            for (forge.game.player.Player other : game.getRegisteredPlayers()) {
+                forge.game.player.PlayerOutcome theirs = other.getOutcome();
+                if (theirs != null && theirs.lossState == null && name.equals(theirs.altWinSourceName)) {
+                    return other.getId();
+                }
+            }
+            return null;
+        }
+        Integer used = lastUsedBy.get(name);
+        if (used != null) {
+            return used;
+        }
+        try {
+            java.util.Set<Integer> holders = new java.util.HashSet<>();
+            for (forge.game.card.Card c : game.getCardsInGame()) {
+                if (name.equals(c.getName()) && c.getController() != null) {
+                    holders.add(c.getController().getId());
+                }
+            }
+            return holders.size() == 1 ? holders.iterator().next() : null;
+        } catch (RuntimeException ex) {
+            return null;   // the game thread is moving cards: the next snapshot will have it
         }
     }
 
@@ -282,7 +395,7 @@ final class StateWriter {
      *   convert  a card turns mana that would be lost into the type in "types" (Kruphix, Horizon Stone: colorless)
      *   turn     "count" mana now in the pool stays until end of turn (Shizuko, Karn, Legacy Reforged, Tanuki Transplanter)
      */
-    private JsonArray manaStays(PlayerView p, GameView gv) {
+    private JsonArray manaStays(PlayerView p, GameView gv, Pool held) {
         JsonArray a = new JsonArray();
         forge.game.Game game = gv.getGame();
         forge.game.player.Player pl = game == null ? null : game.getPlayer(p);
@@ -302,9 +415,9 @@ final class StateWriter {
                     forge.game.replacement.ReplacementLayer.Other)) {
                 manaStay(a, "convert", "C", re.getHostCard(), 0);
             }
-            int turn = 0;
-            StringBuilder types = new StringBuilder();
-            for (forge.game.mana.Mana m : pl.getManaPool()) {
+            int turn = held != null ? held.persistent() : 0;
+            StringBuilder types = new StringBuilder(held != null ? held.persistentTypes() : "");
+            for (forge.game.mana.Mana m : held != null ? List.<forge.game.mana.Mana>of() : pl.getManaPool()) {
                 if (m.isPersistentMana()) {
                     turn++;
                     String l = manaLetter(m.getColor());
@@ -534,7 +647,7 @@ final class StateWriter {
     JsonObject stackItem(StackItemView si) {
         JsonObject o = new JsonObject();
         o.addProperty("id", si.getId());
-        o.addProperty("text", BridgeGui.tidy(si.getText()));
+        o.addProperty("text", youNamed ? youVerbs(BridgeGui.tidy(si.getText())) : BridgeGui.tidy(si.getText()));
         o.addProperty("source", si.getSourceCard() == null ? null : si.getSourceCard().getId());
         o.addProperty("sourceName", si.getSourceCard() == null ? null : si.getSourceCard().getName());
         o.addProperty("controller", si.getActivatingPlayer() == null ? null : si.getActivatingPlayer().getId());

@@ -92,6 +92,8 @@ struct PlayerState: Decodable, Identifiable {
     var lossReason: String?
     /// The card behind an "effect" or "opponentWon" loss.
     var lossSource: String?
+    /// Whose card that was (a player id), when the engine knows.
+    var lossSourceController: Int?
     var won: Bool?
     /// The card that won the game for this player, when it was not simply being the last one left.
     var winSource: String?
@@ -310,7 +312,7 @@ extension GameState {
         case "conceded":
             return "\(who) conceded."
         case "effect":
-            return "\(who) lost the game to \(player.lossSource ?? "a card's effect")."
+            return "\(who) lost the game to \(lossSourceOwned(player) ?? "a card's effect")."
         case "opponentWon":
             let winner = players.first { $0.won == true && $0.id != player.id }
             let name = winner.map { $0.id == me ? "you" : $0.name } ?? "an opponent"
@@ -320,6 +322,15 @@ extension GameState {
         default:
             return player.lost ? "\(who) \(you ? "are" : "is") out of the game." : nil
         }
+    }
+
+    /// The card a player lost to with whose it was: "Estrid's Door to Nothingness", "your Door to Nothingness",
+    /// "their own Lich's Mastery". The bare name when the engine could not tell.
+    func lossSourceOwned(_ player: PlayerState) -> String? {
+        guard let card = player.lossSource else { return nil }
+        guard let owner = self.player(player.lossSourceController) else { return card }
+        if owner.id == player.id { return "\(player.id == me ? "your" : "their") own \(card)" }
+        return owner.id == me ? "your \(card)" : "\(owner.name)'s \(card)"
     }
 
     /// How the winner won, for the game-over screen.
@@ -418,6 +429,8 @@ struct Prompt: Decodable {
     var cancelLabel: String?
     var okEnabled: Bool
     var cancelEnabled: Bool
+    /// Why the Auto button is off while a cost is being paid: what I have and can tap does not cover it.
+    var autoWhy: String?
     /// The question is whether to use an optional trigger on top of the stack: "Always yes" can be offered.
     var optionalTrigger: Bool?
     /// How many optional abilities are being answered for me this game ("Always yes").

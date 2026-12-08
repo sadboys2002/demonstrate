@@ -740,6 +740,13 @@ struct PromptView: View {
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
+            if let why = prompt.autoWhy {
+                // Auto is greyed out: say what it could not do, so the mana in the pool is not a puzzle
+                Text(Card.plain(why))
+                    .font(.system(size: 10.5)).foregroundStyle(Theme.selectable)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let about = prompt.card, !about.faceDown, about.name != "Face-down card" {
                 CardTile(card: about, large: true, interactive: false)
             }
@@ -839,6 +846,7 @@ struct PromptView: View {
                     Button(prompt.okLabel ?? "OK") { engine.ok() }
                         .keyboardShortcut(engine.promptHasKeys ? .defaultAction : nil)
                         .disabled(!prompt.okEnabled)
+                        .help(prompt.autoWhy.map(Card.plain) ?? "")
                     Button(prompt.cancelLabel ?? "Cancel") { engine.cancel() }
                         .keyboardShortcut(engine.promptHasKeys ? .cancelAction : nil)
                         .disabled(!prompt.cancelEnabled)
