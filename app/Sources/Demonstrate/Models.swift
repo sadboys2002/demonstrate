@@ -392,6 +392,10 @@ struct Prompt: Decodable {
     var cancelLabel: String?
     var okEnabled: Bool
     var cancelEnabled: Bool
+    /// The question is whether to use an optional trigger on top of the stack: "Always yes" can be offered.
+    var optionalTrigger: Bool?
+    /// How many optional abilities are being answered for me this game ("Always yes").
+    var autoAnswers: Int?
     var min: Int?
     var max: Int?
     var selectableCards: [Int]
@@ -423,6 +427,8 @@ struct Ask: Decodable, Identifiable {
     var remainingMin: Int?
     var remainingMax: Int?
     var top: String?
+    /// Order asks about simultaneous abilities: the engine can keep the answer for the next time the same ones trigger together.
+    var canRemember: Bool?
     var initial: String?
     var numeric: Bool?
     /// Combat damage only: "ordered", "defenderLast" or "free" (see BridgeGui.assignCombatDamage).

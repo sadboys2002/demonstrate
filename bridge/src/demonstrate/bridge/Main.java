@@ -38,6 +38,7 @@ import forge.util.MyRandom;
  *                  ("humanAi":true gives the first seat to an AI as well: nobody is asked anything, the game is only watched)
  *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
+ *                  {"t":"endTurn"|"resolveStack"|"alwaysYes"|"askAgain"}   (see BridgeGui.act)
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
  *   engine -> app: {"t":"ready","decks":[...],"ours":[{"path","name","commanders","cards","tags","combos"},...]}
  *                   {"t":"state",...}  {"t":"ask","id":N,...}

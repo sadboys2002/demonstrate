@@ -146,11 +146,14 @@ struct ChooseAsk: View {
 }
 
 /// Put items in an order. For "order" asks some items may also be left out (remainingMin...remainingMax).
+/// When nothing can be left out, neighbours that read the same are one row with a count and move together.
 struct OrderAsk: View {
     @EnvironmentObject var engine: Engine
     let ask: Ask
-    @State private var order: [Int] = []
+    /// Rows from first to last; each is the item indices it stands for.
+    @State private var rows: [[Int]] = []
     @State private var excluded: Set<Int> = []
+    @State private var remember = false
 
     private var items: [AskItem] { ask.items ?? [] }
     private var arranging: Bool { ask.kind == "arrange" }
@@ -162,21 +165,31 @@ struct OrderAsk: View {
         return m < 0 ? items.count : m
     }
     private var valid: Bool { excluded.count >= remainingMin && excluded.count <= remainingMax }
+    private var order: [Int] { rows.flatMap { $0 } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(remainingMax > 0
                  ? "Tick the ones to choose\(remainingMin > 0 ? " (leave out at least \(remainingMin))" : ""). First is on top."
+                 : ask.canRemember == true
+                 ? "The first one resolves first. Use the arrows to reorder; if the order makes no difference, just confirm."
                  : "First is on top. Use the arrows to reorder.")
                 .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
             if let top = ask.top, !top.isEmpty {
                 Text(top.uppercased()).font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
             }
             ScrollView {
                 VStack(spacing: 4) {
-                    ForEach(Array(order.enumerated()), id: \.element) { pos, i in
+                    ForEach(Array(rows.enumerated()), id: \.element) { pos, row in
+                        let i = row[0]
                         HStack(spacing: 6) {
                             ItemRow(item: items[i]).opacity(excluded.contains(i) ? 0.4 : 1)
+                            if row.count > 1 {
+                                Text("×\(row.count)")
+                                    .font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.ink)
+                                    .help("\(row.count) of the same, one after another")
+                            }
                             if remainingMax > 0 {
                                 Toggle("Include", isOn: Binding(
                                     get: { !excluded.contains(i) },
@@ -186,35 +199,57 @@ struct OrderAsk: View {
                             Button { move(pos, -1) } label: { Image(systemName: "chevron.up") }
                                 .disabled(pos == 0 || items[i].movable == false)
                             Button { move(pos, 1) } label: { Image(systemName: "chevron.down") }
-                                .disabled(pos == order.count - 1 || items[i].movable == false)
+                                .disabled(pos == rows.count - 1 || items[i].movable == false)
                         }
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
                     }
                 }
             }
-            .frame(height: listHeight(items))
+            // an ability's text takes two lines of the row
+            .frame(height: min(380, max(listHeight(rows.map { items[$0[0]] }), CGFloat(rows.count) * 50)))
             HStack {
+                if ask.canRemember == true {
+                    Toggle("Don't ask again for these abilities", isOn: $remember)
+                        .toggleStyle(.checkbox).font(.system(size: 11.5))
+                        .help("For the rest of this game, when exactly these abilities trigger together again, they go in this order without a question.")
+                }
                 Spacer()
-                Button("Confirm") { engine.answer(ask, value: order.filter { !excluded.contains($0) }) }
+                Button("Confirm") {
+                    let chosen = order.filter { !excluded.contains($0) }
+                    engine.answer(ask, value: remember ? ["order": chosen, "remember": true] as [String: Any] : chosen)
+                }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!valid)
             }
             .controlSize(.large)
         }
         .onAppear {
-            order = Array(items.indices)
+            let all = Array(items.indices)
+            rows = []
+            for i in all {
+                // Only a pure ordering groups its rows: where items can be left out, each needs its own tick box.
+                // Abilities that read the same are gathered wherever they stand in the engine's list (it goes creature by
+                // creature: two Soul Wardens, Suture Priest, two Soul Wardens, ...): they are interchangeable.
+                func same(_ row: [Int]) -> Bool {
+                    items[row[0]].label == items[i].label && items[row[0]].card?.name == items[i].card?.name && items[row[0]].movable != false
+                }
+                let at = remainingMax == 0 && items[i].movable != false
+                    ? (ask.canRemember == true ? rows.firstIndex(where: same) : rows.indices.last.flatMap { same(rows[$0]) ? $0 : nil })
+                    : nil
+                if let at { rows[at].append(i) } else { rows.append([i]) }
+            }
             // Items the engine listed as "not chosen yet" (the first sourceCount) start unticked, as far as the limits allow
-            let source = Array(order.prefix(ask.sourceCount ?? 0))
+            let source = Array(all.prefix(ask.sourceCount ?? 0))
             excluded = Set(source.suffix(min(source.count, remainingMax)))
-            if excluded.count < remainingMin { excluded.formUnion(order.filter { !excluded.contains($0) }.suffix(remainingMin - excluded.count)) }
+            if excluded.count < remainingMin { excluded.formUnion(all.filter { !excluded.contains($0) }.suffix(remainingMin - excluded.count)) }
         }
     }
 
     private func move(_ pos: Int, _ delta: Int) {
         let to = pos + delta
-        guard to >= 0, to < order.count else { return }
-        order.swapAt(pos, to)
+        guard to >= 0, to < rows.count else { return }
+        rows.swapAt(pos, to)
     }
 }
 

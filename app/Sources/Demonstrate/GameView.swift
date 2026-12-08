@@ -79,9 +79,14 @@ struct PlayerHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // A lifegain deck reaches four and five digits. My own bar is 210 points wide: at full size "1,000" took
+            // the room of the counts beside it, and their numbers were squeezed away.
+            let digits = String(abs(player.life)).count
             Text("\(player.life)")
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .font(.system(size: digits <= 3 ? 22 : digits == 4 ? 18 : 14, weight: .bold, design: .rounded))
                 .foregroundStyle(player.lost ? Theme.dim : keptIn != nil ? Theme.chosen : Theme.ink)
+                .lineLimit(1)
+                .fixedSize()
                 .frame(minWidth: 38)
                 .help(keptIn.map { state.shieldSentence($0, for: player) } ?? "")
             VStack(alignment: .leading, spacing: 1) {
@@ -132,6 +137,8 @@ struct PlayerHeader: View {
                     ZoneButton(title: "Graveyard", icon: "leaf", cards: player.graveyard)
                     ZoneButton(title: "Exile", icon: "circle.dashed", cards: player.exile)
                 }
+                .lineLimit(1)
+                .fixedSize()
                 .font(.system(size: 10.5))
                 .foregroundStyle(Theme.dim)
                 .labelStyle(.titleAndIcon)
@@ -573,11 +580,21 @@ struct StackView: View {
         if !state.stack.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("STACK").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
-                ForEach(state.stack) { item in
-                    let selectable = state.prompt.selectableStack.contains(item.id)
+                ForEach(groups) { group in
+                    let item = group.first
+                    let selectable = group.ids.contains { state.prompt.selectableStack.contains($0) }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(item.sourceName ?? "Ability")
-                            .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                        HStack(spacing: 5) {
+                            Text(item.sourceName ?? "Ability")
+                                .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                            if group.ids.count > 1 {
+                                Text("×\(group.ids.count)")
+                                    .font(.system(size: 10, weight: .heavy)).foregroundStyle(.black)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Capsule().fill(Theme.actionable))
+                                    .help("\(group.ids.count) of the same ability, one after another")
+                            }
+                        }
                         Text(Card.plain(item.text ?? ""))
                             .font(.system(size: 10.5)).foregroundStyle(Theme.dim).lineLimit(3)
                         Text(state.player(item.controller)?.name ?? "")
@@ -594,10 +611,31 @@ struct StackView: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selectable ? Theme.selectable : .clear, lineWidth: 2))
                     .contentShape(Rectangle())
-                    .onTapGesture { engine.click(stack: item.id) }
+                    .onTapGesture { engine.click(stack: group.ids.first { state.prompt.selectableStack.contains($0) } ?? item.id) }
                 }
             }
         }
+    }
+
+    /// Neighbours on the stack that read the same (same source, words, controller and targets) are one row with a count:
+    /// six creatures entering beside three Soul Wardens is eighteen rows otherwise, and the prompt below is pushed off the window.
+    private struct Group: Identifiable {
+        var first: StackItem
+        var ids: [Int]
+        var id: Int { first.id }
+    }
+
+    private var groups: [Group] {
+        var out: [Group] = []
+        for item in state.stack {
+            if let last = out.last?.first, last.sourceName == item.sourceName, last.text == item.text, last.controller == item.controller,
+               last.ability == item.ability, last.targetCards == item.targetCards, last.targetPlayers == item.targetPlayers {
+                out[out.count - 1].ids.append(item.id)
+            } else {
+                out.append(Group(first: item, ids: [item.id]))
+            }
+        }
+        return out
     }
 }
 
@@ -674,8 +712,28 @@ struct PromptView: View {
                     Button(prompt.cancelLabel ?? "Cancel") { engine.cancel() }
                         .keyboardShortcut(engine.promptHasKeys ? .cancelAction : nil)
                         .disabled(!prompt.cancelEnabled)
+                        .fixedSize()
+                    if state.stack.count > 1, prompt.okEnabled, prompt.message.hasPrefix("Priority") {
+                        // OK resolves one thing and asks again: eighteen Soul Warden triggers are eighteen presses
+                        Button("Resolve all") { engine.resolveStack() }
+                            .fixedSize()
+                            .layoutPriority(-1)
+                            .help("Pass priority until the stack is empty. An opponent's spell or attack stops it, and so does any question for you.")
+                    }
+                    if prompt.optionalTrigger == true, prompt.okEnabled {
+                        // Soul's Attendant asks "you may gain 1 life" for every creature that enters
+                        Button("Always yes") { engine.alwaysYes() }
+                            .fixedSize()
+                            .help("Use this ability every time for the rest of the game, without being asked. \"Ask about optional abilities again\" in the … menu undoes it.")
+                    }
                     Spacer()
                     Menu {
+                        if !state.stack.isEmpty, prompt.okEnabled, prompt.message.hasPrefix("Priority") {
+                            Button("Resolve the whole stack") { engine.resolveStack() }
+                        }
+                        if (prompt.autoAnswers ?? 0) > 0 {
+                            Button("Ask about optional abilities again") { engine.askAgain() }
+                        }
                         Button("Pass until end of turn") { engine.endTurn() }
                         Button("Undo last action") { engine.undo() }
                         Button("Concede game…", role: .destructive) { engine.confirmingConcede = true }

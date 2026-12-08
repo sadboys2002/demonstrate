@@ -103,9 +103,11 @@ final class BridgeGui extends AbstractGuiGame {
         synchronized (flushLock) {
             for (int attempt = 0; attempt < 4; attempt++) {
                 try {
+                    writer.holdRun = loopCount >= 2;
                     JsonObject state = writer.game(gv, me, logSent);
                     state.addProperty("t", "state");
                     watchForLoop(gv);
+                    keepResolving(gv);
                     state.add("prompt", prompt());
                     logSent = state.get("logSize").getAsInt();
                     out(state);
@@ -316,6 +318,21 @@ final class BridgeGui extends AbstractGuiGame {
         p.addProperty("cancelLabel", cancelLabel);
         p.addProperty("okEnabled", okEnabled && looping == null);
         p.addProperty("cancelEnabled", cancelEnabled && looping == null);
+        IGameController controller = getGameController();
+        GameView view = getGameView();
+        if (controller instanceof forge.player.PlayerControllerHuman pch && view != null && looping == null) {
+            StackItemView top = view.peekStack();
+            if (top != null && top.isOptionalTrigger() && pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputConfirm) {
+                p.addProperty("optionalTrigger", true);   // "Always yes" can be offered beside Yes and No
+            }
+            int kept = 0;
+            for (var e : controller.getYieldController().getAutoTriggers()) {
+                kept += e.getValue() == forge.player.AutoYieldStore.TriggerDecision.ASK ? 0 : 1;
+            }
+            if (kept > 0) {
+                p.addProperty("autoAnswers", kept);
+            }
+        }
         CardView about = promptCard;
         if (about != null) {
             p.add("card", writer.card(about));
@@ -394,6 +411,64 @@ final class BridgeGui extends AbstractGuiGame {
         }
     }
 
+    // "Resolve all": Forge's own yield until the stack is empty. Set in the moment the engine is putting up its next
+    // "pass priority?" prompt, the yield is on but nothing answers that prompt. So the request is kept here until the
+    // stack is empty or Forge interrupts it (an opponent's spell, an attack), and a prompt left waiting is answered.
+    private volatile boolean resolvingStack;
+
+    @Override
+    public void applyYieldUpdate(forge.gamemodes.match.YieldUpdate update) {
+        if (update instanceof forge.gamemodes.match.YieldUpdate.StackYield u && !u.active()) {
+            stopResolving();   // interrupted
+        }
+        super.applyYieldUpdate(update);
+    }
+
+    private void keepResolving(GameView gv) {
+        if (!resolvingStack) {
+            return;
+        }
+        if (gv.isGameOver() || gv.peekStack() == null) {
+            stopResolving();
+            return;
+        }
+        IGameController gc = getGameController();
+        if (gc == null || me == null || !okEnabled || !promptMessage.startsWith("Priority")) {
+            return;
+        }
+        int top = gv.peekStack().getId();
+        HeadlessGui.later(() -> {
+            if (!resolvingStack) {
+                return;
+            }
+            if (!gc.getYieldController().autoPassUntilStackEmpty()) {
+                gc.sendYieldUpdate(new forge.gamemodes.match.YieldUpdate.StackYield(me, true, true));
+            } else if (gc instanceof forge.player.PlayerControllerHuman pch
+                    && pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPassPriority) {
+                // the yield is set, but this prompt was put up just before it was: answer it, once
+                if (nudged != top) {
+                    nudged = top;
+                    gc.selectButtonOk();
+                }
+            } else {
+                touch();   // the engine is still busy: look again
+            }
+        });
+    }
+
+    private int nudged = -1;
+
+    /** Forge waits 0.4 s before each automatic pass so that a resolving spell can be seen: 14 s for 36 triggers. */
+    private static final int FAST_FROM = 6;
+
+    private void stopResolving() {
+        resolvingStack = false;
+        IGameController gc = getGameController();
+        if (gc != null) {
+            gc.getYieldController().setPref(forge.localinstance.properties.ForgePreferences.FPref.YIELD_SKIP_RESOLVE_DELAY, "false");
+        }
+    }
+
     /** Runs on the bridge's EDT thread. */
     void act(JsonObject cmd) {
         IGameController gc = getGameController();
@@ -427,6 +502,31 @@ final class BridgeGui extends AbstractGuiGame {
             case "mana" -> gc.useMana(manaByte(cmd.get("color").getAsString()));
             case "undo" -> gc.undoLastAction();
             case "attackAll" -> gc.alphaStrike();
+            case "resolveStack" -> {
+                // pass priority for me until the stack is empty; an opponent's spell or attack stops it (Forge's
+                // YIELD_INTERRUPT_* settings), and so does any question the engine has for me
+                if (me != null && gv.peekStack() != null) {
+                    resolvingStack = true;
+                    gc.getYieldController().setPref(forge.localinstance.properties.ForgePreferences.FPref.YIELD_SKIP_RESOLVE_DELAY, String.valueOf(gv.getStack().size() >= FAST_FROM));
+                    gc.sendYieldUpdate(new forge.gamemodes.match.YieldUpdate.StackYield(me, true, true));
+                }
+            }
+            case "alwaysYes" -> {
+                // Forge's "Always Yes" for the optional trigger being asked about (Soul's Attendant's "you may gain
+                // 1 life"): the ability is used without a question for the rest of the game. Forge answers the
+                // question that is up as well.
+                StackItemView top = gv.peekStack();
+                if (top != null && top.isOptionalTrigger() && top.getKey() != null) {
+                    gc.setTriggerDecision(top.getKey(), forge.player.AutoYieldStore.TriggerDecision.ACCEPT, gc.getYieldController().isAbilityScope());
+                }
+            }
+            case "askAgain" -> {
+                List<String> keys = new ArrayList<>();
+                gc.getYieldController().getAutoTriggers().forEach(e -> keys.add(e.getKey()));
+                for (String key : keys) {
+                    gc.setTriggerDecision(key, forge.player.AutoYieldStore.TriggerDecision.ASK, false);
+                }
+            }
             case "endTurn" -> {
                 if (me != null) {
                     YieldController.endTurn(gc, me);
@@ -587,9 +687,17 @@ final class BridgeGui extends AbstractGuiGame {
         if (destChoices != null) {
             all.addAll(destChoices);
         }
+        if (title != null && title.contains("simultaneous abilities") && interchangeable(all)) {
+            // Soul Warden three times over and six creatures entering: eighteen abilities that say the same thing.
+            // Whatever order they go on the stack, the result is the same, so nobody is asked.
+            return new OrderResult<>(all, false);
+        }
         JsonObject req = new JsonObject();
         req.addProperty("kind", "order");
         req.addProperty("title", title);
+        if (showRememberCheckbox) {
+            req.addProperty("canRemember", true);
+        }
         req.addProperty("top", top);
         req.addProperty("sourceCount", sourceCount);
         req.addProperty("remainingMin", remainingObjectsMin);
@@ -599,6 +707,13 @@ final class BridgeGui extends AbstractGuiGame {
             req.add("card", writer.card(referenceCard));
         }
         JsonElement answer = ask(req);
+        // {"order": [...], "remember": true}: the same abilities triggering together again are put in this order unasked
+        boolean remember = false;
+        if (answer != null && answer.isJsonObject()) {
+            JsonObject a = answer.getAsJsonObject();
+            remember = showRememberCheckbox && a.has("remember") && a.get("remember").getAsBoolean();
+            answer = a.get("order");
+        }
         List<T> ordered = new ArrayList<>();
         if (answer != null && answer.isJsonArray()) {
             for (int i : indices(answer, all.size())) {
@@ -614,7 +729,36 @@ final class BridgeGui extends AbstractGuiGame {
                 ordered.add(all.get(i));
             }
         }
-        return new OrderResult<>(ordered, false);
+        return new OrderResult<>(ordered, remember);
+    }
+
+    /**
+     * Simultaneous abilities whose order cannot matter: the same words from cards of the same name, none of them
+     * with a target. Forge only skips its question when the triggering object is the same too, which is never the
+     * case for "whenever another creature enters" and several creatures.
+     */
+    private static <T> boolean interchangeable(List<T> abilities) {
+        if (abilities == null || abilities.size() < 2) {
+            return false;
+        }
+        String first = null;
+        for (T o : abilities) {
+            if (!(o instanceof SpellAbilityView sa) || sa.getHostCard() == null) {
+                return false;
+            }
+            String text = String.valueOf(sa);
+            int context = text.indexOf(" [");
+            if (context > 0 && text.indexOf("Target", context) >= 0) {
+                return false;
+            }
+            String key = sa.getHostCard().getName() + "|" + (context > 0 ? text.substring(0, context) : text);
+            if (first == null) {
+                first = key;
+            } else if (!first.equals(key)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private int option(String kind, String title, String message, List<String> options, int defaultOption, CardView card) {

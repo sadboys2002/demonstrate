@@ -33,8 +33,40 @@ final class StateWriter {
     private final java.util.Set<String> saidThisTurn = new java.util.HashSet<>();
     private final java.util.Set<String> saidLastTurn = new java.util.HashSet<>();
     /** Stack lines of the run of repeats being read, with how often each has come, and how many were left out. */
-    private final java.util.Map<String, Integer> run = new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> run = new java.util.LinkedHashMap<>();
     private int runSkipped;
+    /** Set while a trigger keeps coming back by itself: its run goes on across the moments the stack is empty. */
+    boolean holdRun;
+    /** How many different stack lines one run may hold: a lifegain turn has a line or two for each payoff on the table. */
+    private static final int RUN_LINES = 8;
+    private static final java.util.regex.Pattern LIFE_LINE = java.util.regex.Pattern.compile("(Life: .+) (-?\\d+) > (-?\\d+)");
+    /** Life changes left out of the run: "Life: You" -> the total before the first and after the last. */
+    private final java.util.Map<String, String[]> runLife = new java.util.LinkedHashMap<>();
+
+    /** Closes the run of repeats: says how often each line was left out, and where the life totals ended up. */
+    private void endRun(JsonArray log) {
+        if (runSkipped > 0) {
+            java.util.Map<String, Integer> left = new java.util.LinkedHashMap<>();
+            run.forEach((line, n) -> { if (n > 3) left.put(line, n - 3); });
+            if (new java.util.HashSet<>(left.values()).size() == 1) {
+                note(log, "(the same " + (left.size() == 1 ? "line" : left.size() + " lines") + " "
+                        + left.values().iterator().next() + " more times)");
+            } else {
+                left.forEach((line, n) -> note(log, "(" + n + " more times: " + line + ")"));
+            }
+            runLife.forEach((who, span) -> note(log, who + " " + span[0] + " > " + span[1]));
+        }
+        run.clear();
+        runLife.clear();
+        runSkipped = 0;
+    }
+
+    private static void note(JsonArray log, String text) {
+        JsonObject more = new JsonObject();
+        more.addProperty("type", "INFORMATION");
+        more.addProperty("text", text);
+        log.add(more);
+    }
 
     StateWriter(Predicate<CardView> mayView) {
         this.mayView = mayView;
@@ -91,29 +123,31 @@ final class StateWriter {
                     continue;
                 }
                 // A trigger that keeps coming back (Transcendence beside Platinum Angel, 50 times before Forge calls the
-                // draw) writes the same two lines each time. Three of each are shown, then a count when it stops.
-                boolean stackLine = e.type() == forge.game.GameLogEntryType.STACK_ADD || e.type() == forge.game.GameLogEntryType.STACK_RESOLVE;
-                Integer seen = stackLine && e.message() != null ? run.get(e.message()) : null;
-                if (seen != null) {
-                    run.put(e.message(), seen + 1);
-                    if (seen >= 3) {
+                // draw) writes the same two lines each time; six creatures entering beside three Soul Wardens and an
+                // Ajani's Pridemate write four lines eighteen times. Three of each stack line are shown, then a count
+                // when the run stops. Life changes in between do not stop it: once lines are being left out they are
+                // left out too, and come back as one line from the first total to the last.
+                boolean stackLine = e.message() != null
+                        && (e.type() == forge.game.GameLogEntryType.STACK_ADD || e.type() == forge.game.GameLogEntryType.STACK_RESOLVE);
+                // (compared as shown: the raw line carries the id of the creature that entered)
+                String shown = stackLine ? BridgeGui.tidy(e.message()) : null;
+                if (stackLine && (run.containsKey(shown) || run.size() < RUN_LINES)) {
+                    int seen = run.merge(shown, 1, Integer::sum);
+                    if (seen > 3) {
                         runSkipped++;
                         continue;
                     }
-                } else if (stackLine && e.message() != null && run.size() < 2 && runSkipped == 0) {
-                    run.put(e.message(), 1);   // "X triggered", then what the trigger says: the two lines of one repeat
-                } else {
-                    if (runSkipped > 0) {
-                        JsonObject more = new JsonObject();
-                        more.addProperty("type", "INFORMATION");
-                        more.addProperty("text", "(the same " + (run.size() == 1 ? "line" : run.size() + " lines") + " "
-                                + runSkipped / Math.max(1, run.size()) + " more times)");
-                        log.add(more);
-                    }
-                    run.clear();
-                    runSkipped = 0;
-                    if (stackLine && e.message() != null) {
-                        run.put(e.message(), 1);
+                } else if (e.type() == forge.game.GameLogEntryType.LIFE && e.message() != null && runSkipped > 0
+                        && LIFE_LINE.matcher(e.message()).matches()) {
+                    java.util.regex.Matcher m = LIFE_LINE.matcher(e.message());
+                    m.matches();
+                    String[] span = runLife.computeIfAbsent(m.group(1), k -> new String[] {m.group(2), null});
+                    span[1] = m.group(3);
+                    continue;
+                } else if (e.type() != forge.game.GameLogEntryType.LIFE || run.isEmpty()) {
+                    endRun(log);
+                    if (stackLine) {
+                        run.put(shown, 1);
                     }
                 }
                 JsonObject le = new JsonObject();
@@ -121,6 +155,9 @@ final class StateWriter {
                 le.addProperty("text", BridgeGui.tidy(e.message()));
                 log.add(le);
             }
+        }
+        if (!holdRun && (gv.getStack() == null || gv.getStack().isEmpty())) {
+            endRun(log);   // the stack is empty: say now what was left out, not at the next line some turns later
         }
         o.add("log", log);
         o.addProperty("logSize", logSize);

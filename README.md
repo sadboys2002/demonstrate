@@ -107,6 +107,14 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   "stays · Upwelling", "becomes colorless · Kruphix, God of Horizons", "green stays, the rest becomes colorless"
   (Omnath beside Kruphix), "3 of it stay this turn" (Shizuko, Karn, Tanuki Transplanter). With an empty pool the rule is
   still there in grey ("Mana stays · Upwelling"). Hover for the sentence.
+- **Many triggers at once:** triggers that say the same thing, from cards of the same name and without targets (three
+  Soul Wardens, six creatures entering) go on the stack without an order question. When the triggers differ, the
+  order dialog shows the ones that read the same as one row with a count; "Don't ask again for these abilities" keeps
+  the order for the rest of the game. With more than one thing on the stack, "Resolve all" beside OK passes priority
+  until the stack is empty; an opponent's spell, an attack or any question stops it. The stack panel shows neighbours
+  that read the same as one row ("Soul Warden ×18"), and the log folds the repeats ("the same 4 lines 15 more times").
+  On a "you may" trigger, "Always yes" beside Yes and No answers it for the rest of the game ("Ask about optional
+  abilities again" in the … menu takes that back).
 - **Stops:** the Stops button on the turn strip chooses the steps where the game waits for you.
   "Pass until end of turn" is in the … menu next to the prompt buttons.
 
@@ -168,6 +176,10 @@ Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refr
   or at my end step (Revel in Riches with ten Treasures and not with nine, Mechanized Production, Simic Ascendancy,
   Biovisionary) with every other player marked as lost to that card, and a card that knocks only me out (Phage the
   Untouchable) while the game goes on.
+- `python3 -I -u bridge/lifegain_test.py` checks a lifegain turn the same way: six creatures entering beside three
+  Soul Wardens and an Ajani's Pridemate (no order question, one "resolve all", 36 triggers, a short log), two different
+  lifegain triggers ordered once and remembered, "Always yes" on Suture Priest, lifelink damage before the triggers it
+  causes, and the Felidar Sovereign and Test of Endurance wins at my upkeep.
 - `python3 -I -u bridge/cantlose_test.py` checks "you can't lose" and "you can't win" cards the same way: a player at 0 or
   less life kept in by Platinum Angel (me, and an opponent with ten poison counters), with the card named in the state
   (`shields`); the loss with its real reason the moment the card leaves; 21 commander damage and a tenth poison counter

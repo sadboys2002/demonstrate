@@ -255,6 +255,12 @@ final class Engine: ObservableObject {
     func removeFromCombat(_ card: Card) { send(["t": "card", "id": card.id, "button": 3]) }
     /// Pass priority automatically until this turn is over (any new prompt that needs me still interrupts).
     func endTurn() { send(["t": "endTurn"]) }
+    /// Pass priority automatically until the stack is empty (an opponent's spell or attack, or any question, still stops it).
+    func resolveStack() { send(["t": "resolveStack"]) }
+    /// Say yes to the optional trigger being asked about, now and for the rest of the game.
+    func alwaysYes() { send(["t": "alwaysYes"]) }
+    /// Forget every "Always yes": optional abilities are asked about again.
+    func askAgain() { send(["t": "askAgain"]) }
     func click(player: Int) { send(["t": "player", "id": player]) }
     func click(stack: Int) { send(["t": "stack", "id": stack]) }
     func pay(mana: String) { send(["t": "mana", "color": mana]) }
