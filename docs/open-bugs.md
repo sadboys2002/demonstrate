@@ -56,20 +56,38 @@ Grouped by what fixing them means, most harmful first. Each group is one kind of
 
 ### C1. It loses a game it has already won, or throws itself out
 
-| # | Misplay | Seen |
+| # | Misplay | Seen | Now |
+|---|---|---|---|
+| C1.1 | **Lich's Mastery exiles itself** when it loses life, and the AI loses on the spot with lands and tokens to spare. | can't-lose g104, g201 | **Fixed.** The graveyard goes first, and a permanent that loses the game by leaving is never chosen while there is anything else. |
+| C1.2 | **Transcendence cast beside a "can't lose" card**; once past 20 life the trigger loops and the whole table draws. | can't-lose g105, fixed board | **Fixed.** It stays in hand while a blanket "you can't lose the game" holds. Open: the other order (Platinum Angel cast with Transcendence already out) is still allowed; there the Angel turns a certain loss at 20 life into a draw. |
+| C1.3 | **Maze's End never activated when it would win**: 8 turns with nine or more Gates, mostly because it was tapped for mana. Forge's `SpecialCardAi.MazesEnd` only approves the end step before its turn and never counts Gates. | Maze's End g300, g302, g306 | **Fixed.** With nine names out and a tenth in the library it activates at its first priority with the mana, before any other play, and Maze's End is no mana source meanwhile. The simple board (nothing else to do) already won before the fix; the board with a hand and Kenrith did not. |
+| C1.4 | **Abyssal Persecutor never sacrificed** with all three opponents at 0 or less and a sac outlet beside it. | can't-lose | **Fixed.** With any opponent at 0 or less (or ten poison) the cheapest way to sacrifice it is played at once, and a sacrifice cost takes the Persecutor first. Open: it needs an outlet; nothing makes the AI look for one. |
+| C1.5 | **Poison lethal left on the table**: creatures that can't block stay home when their attack is lethal poison; Tyrranax Rex not sent at a player on 8; no split attack (22 attackers at one player). | poison g303, g304, g307 | **Fixed.** The cause was not poison: the kill was only ever worked out against the one opponent picked by board size. Every opponent is looked at now (life as well as poison), and what a kill does not need goes at a second player it kills too. |
+| C1.6 | **It decks itself**: Genesis Wave for 18 plus draw engines, then keeps casting creatures that force draws. | mana pool g7 | **Fixed** for forced draws from its own triggers and spells with twelve cards or fewer left, and Genesis Wave's X stops four short of the library. Open: optional draws and activated draw abilities still go through `DrawAi`'s own check. |
+| C1.7 | **Angel's Grace never cast** in twelve games, discarded at 1 life. | can't-lose g100 | **Not a misplay as recorded, nothing changed.** It is cast on a fixed board under a lethal attack, with and without the look-ahead. In the twelve games it was in hand once (g100): Soul Echo kept the deck in through that attack and an opponent's Syphon Mind made it discard. |
+| C1.8 | Enchanter's Bane: took 5 three upkeeps running rather than sacrifice Sanguine Bond; the third was lethal. | lifegain g104 | **Fixed.** The permanent is sacrificed when the damage would kill or leave three life or less; above that the damage is still taken. |
+| C1.9 | Revel in Riches in hand: Treasures still spent; with it out, Treasures still sacrificed to other costs (Deadly Dispute, Ruthless Knave). | alternate wins | **Fixed.** In hand: Treasures are kept once there are seven and the lands can pay for Revel, and Revel is cast first when ten are out. Out: kept Treasures are no fodder for a sacrifice cost (this half did not reproduce on a fixed board before the fix either). |
+| C1.10 | Angel of Destiny cast far below the 55 life it needs; Karlov below lethal size still spends its counters at six. | lifegain | **Angel fixed** (held until within 15 of the life it needs). **Karlov open**: whether an exile is worth six counters depends on what it exiles, which is C3/C4 work. |
+| C1.11 | Helix Pinnacle fed a counter or two at a time on other players' turns instead of banking the mana for one big turn. | mana pool | **Open, and left on purpose.** A counter costs one mana either way and Pinnacle has shroud, so the drip loses nothing towards 100; banked mana is lost with Kruphix. What it costs is spells the mana could have paid for, a C4 question. |
+| C1.12 | Door to Nothingness aimed only at the opponent Forge rates strongest, and not used at all if that one can't be targeted. | Maze's End (fixed board) | **Fixed.** Of the opponents it can target and who can lose, the one with the most on the table. |
+
+Fixed in `patches/forge-ai-wins.patch` and, for files other patches own, in those patches; a board for each in
+`bridge/wins_test.py`. The games the items came from were played again on their seeds (`build/deck_games/c1/`, 25 games, no look-ahead
+errors, nothing unanswered). They diverge from the first runs within a few turns, so this shows the rules at work, not a
+like-for-like score:
+
+| Deck, seeds | First run | Now |
 |---|---|---|
-| C1.1 | **Lich's Mastery exiles itself** when it loses life, and the AI loses on the spot with lands and tokens to spare. | can't-lose g104, g201 |
-| C1.2 | **Transcendence cast beside a "can't lose" card**; once past 20 life the trigger loops and the whole table draws. | can't-lose g105, fixed board |
-| C1.3 | **Maze's End never activated when it would win**: 8 turns with nine or more Gates, mostly because it was tapped for mana. Forge's `SpecialCardAi.MazesEnd` only approves the end step before its turn and never counts Gates. | Maze's End g300, g302, g306 |
-| C1.4 | **Abyssal Persecutor never sacrificed** with all three opponents at 0 or less and a sac outlet beside it. | can't-lose |
-| C1.5 | **Poison lethal left on the table**: creatures that can't block stay home when their attack is lethal poison; Tyrranax Rex not sent at a player on 8; no split attack (22 attackers at one player). | poison g303, g304, g307 |
-| C1.6 | **It decks itself**: Genesis Wave for 18 plus draw engines, then keeps casting creatures that force draws. | mana pool g7 |
-| C1.7 | **Angel's Grace never cast** in twelve games, discarded at 1 life. | can't-lose g100 |
-| C1.8 | Enchanter's Bane: took 5 three upkeeps running rather than sacrifice Sanguine Bond; the third was lethal. | lifegain g104 |
-| C1.9 | Revel in Riches in hand: Treasures still spent; with it out, Treasures still sacrificed to other costs (Deadly Dispute, Ruthless Knave). | alternate wins |
-| C1.10 | Angel of Destiny cast far below the 55 life it needs; Karlov below lethal size still spends its counters at six. | lifegain |
-| C1.11 | Helix Pinnacle fed a counter or two at a time on other players' turns instead of banking the mana for one big turn. | mana pool |
-| C1.12 | Door to Nothingness aimed only at the opponent Forge rates strongest, and not used at all if that one can't be targeted. | Maze's End (fixed board) |
+| Ayli g104, g201 | lost to its own Lich's Mastery at 22 life, lands and tokens left | the Mastery is the last thing exiled (58 and 17 life lost in one attack, nothing else left); both lost to that attack |
+| Ayli g105 | Transcendence beside Herald of Eternal Dawn, a draw for the table on turn 52 | Transcendence not cast (the log does not say whether it was drawn); no draw, the deck lost to life on turn 38 |
+| Kenrith g300–g306 | 4 of 7 won, 3 by Maze's End (turns 65, 49, 39) | 4 of 7 won, g302 by Maze's End on turn 29 instead of 49; g301 won, g306 lost to life |
+| Ixhel g303–g307 | 1 of 5 won, 4 players killed by poison | 0 of 5 won, 2 players killed by poison; no attack in these games had a second kill to split for |
+| Kruphix g7 | Genesis Wave for 18, decked | Genesis Wave was not cast in the replay; did not deck, lost to life on turn 46 |
+| Karlov g104 | took Enchanter's Bane's damage three times | the Bane never aimed at its enchantments in the replay |
+| Ramirez g100–g107 | 1 of 8 won (Mechanized Production) | 0 of 8; Revel in Riches cast in two games and never reached ten Treasures |
+
+Still open in C1: Karlov's counters below lethal size (C1.10), Helix Pinnacle's drip (C1.11, left on purpose), the
+Persecutor without an outlet in play (C1.4), Platinum Angel cast after Transcendence (C1.2).
 
 ### C2. It doesn't defend itself
 
@@ -127,6 +145,8 @@ Grouped by what fixing them means, most harmful first. Each group is one kind of
 | `forge-ai-altwin` | ComputerUtilMana, AttachAi, ChangeZoneAi, mechanized_production.txt |
 | `forge-ai-manapool` | SpellAbilityAi, CountersPutAi, DrawAi, ManaAi |
 | `forge-ai-lifegain` | AiCostDecision, PermanentAi, SpellAbilityPicker |
+| `forge-ai-wins` | SpecialCardAi, GameLossAi, DigAi, SacrificeWorth |
+| `forge-engine` | AiAttackController, ComputerUtil, ComputerUtilCard, PlayerControllerAi, FlatMonteCarloPicker, GameAction, GameActionUtil, PlayerProperty |
 
 ### Order
 

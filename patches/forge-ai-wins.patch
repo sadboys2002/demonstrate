@@ -1,0 +1,460 @@
+diff --git a/forge-ai/src/main/java/forge/ai/SpecialCardAi.java b/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
+index 1f7f23c2..b6fd8950 100644
+--- a/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
++++ b/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
+@@ -40,11 +40,15 @@ import forge.game.phase.PhaseType;
+ import forge.game.player.Player;
+ import forge.game.player.PlayerCollection;
+ import forge.game.player.PlayerPredicates;
++import forge.game.replacement.ReplacementEffect;
++import forge.game.replacement.ReplacementLayer;
++import forge.game.replacement.ReplacementType;
+ import forge.game.spellability.SpellAbility;
+ import forge.game.spellability.SpellAbilityPredicates;
+ import forge.game.spellability.SpellPermanent;
+ import forge.game.staticability.StaticAbility;
+ import forge.game.trigger.Trigger;
++import forge.game.trigger.TriggerType;
+ import forge.game.zone.ZoneType;
+ import forge.util.Aggregates;
+ import forge.util.IterableUtil;
+@@ -1197,10 +1201,48 @@ public class SpecialCardAi {
+ 
+     // Maze's End
+     public static class MazesEnd {
++        /**
++         * Whether one activation wins: with the Gate it fetches, ten or more Gates with different names. The rule below
++         * only approved the end step before the AI's own turn and never counted Gates; in the games the AI spent the
++         * mana on other things for eight turns with nine or more Gates out (docs/open-bugs.md C1.3).
++         */
++        public static boolean winsNow(final Player ai) {
++            if (ai.cantWin()) {
++                return false;
++            }
++            final Set<String> names = new HashSet<>();
++            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                if (c.getType().hasSubtype("Gate") && !c.hasNoName()) {
++                    names.add(c.getName());
++                }
++            }
++            if (names.size() >= 10) {
++                return ai.getCardsIn(ZoneType.Library).anyMatch(CardPredicates.isType("Gate"));
++            }
++            if (names.size() < 9) {
++                return false;
++            }
++            for (final Card c : ai.getCardsIn(ZoneType.Library)) {
++                if (c.getType().hasSubtype("Gate") && !names.contains(c.getName())) {
++                    return true;
++                }
++            }
++            return false;
++        }
++
++        /** Maze's End itself is not tapped for mana while its other ability would win the game. */
++        public static boolean heldForTheWin(final Player ai, final Card c) {
++            return "Maze's End".equals(c.getName()) && c.isInPlay() && c.getController() == ai && winsNow(ai);
++        }
++
+         public static AiAbilityDecision consider(final Player ai, final SpellAbility sa) {
+             PhaseHandler ph = ai.getGame().getPhaseHandler();
+             CardCollection availableGates = CardLists.filter(ai.getCardsIn(ZoneType.Library), CardPredicates.isType("Gate"));
+ 
++            if (winsNow(ai)) {
++                return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
++            }
++
+             if (ph.is(PhaseType.END_OF_TURN) && ph.isPlayerNextTurn(ai) && !availableGates.isEmpty()) {
+                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+             }
+@@ -2200,4 +2242,299 @@ public class SpecialCardAi {
+         }
+     }
+ 
++    /**
++     * Plays that win the game on the spot, taken before anything else is weighed (docs/open-bugs.md, group C1).
++     */
++    public static class SureWin {
++        /**
++         * A permanent of the AI's that keeps an opponent in the game who would otherwise be out (Abyssal Persecutor,
++         * "your opponents can't lose the game", with an opponent at 0 or less life or at ten poison counters).
++         */
++        public static Card keepsBeatenOpponentIn(final Player ai) {
++            boolean beaten = false;
++            for (final Player opp : ai.getOpponents()) {
++                if (opp.getLife() <= 0 || opp.getPoisonCounters() >= ai.getGame().getRules().getPoisonCountersToLose()) {
++                    beaten = true;
++                    break;
++                }
++            }
++            if (!beaten) {
++                return null;
++            }
++            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                for (final ReplacementEffect re : c.getReplacementEffects()) {
++                    if (re.getMode() == ReplacementType.GameLoss && re.getLayer() == ReplacementLayer.CantHappen
++                            && re.getParamOrDefault("ValidPlayer", "").startsWith("Opponent")) {
++                        return c;
++                    }
++                }
++            }
++            return null;
++        }
++
++        /** Among the permanents a sacrifice may take, the one whose leaving puts beaten opponents out. */
++        public static Card sacrificeFirst(final Player ai, final Iterable<Card> choices) {
++            if (!ai.isAI()) {
++                return null;
++            }
++            final Card jailer = keepsBeatenOpponentIn(ai);
++            if (jailer != null) {
++                for (final Card c : choices) {
++                    if (c.equals(jailer)) {
++                        return c;
++                    }
++                }
++            }
++            return null;
++        }
++
++        public static SpellAbility pick(final Player ai, final List<SpellAbility> saList) {
++            // Maze's End with the tenth Gate in the library
++            if (MazesEnd.winsNow(ai)) {
++                for (final SpellAbility sa : saList) {
++                    if ("MazesEnd".equals(sa.getParam("AILogic"))) {
++                        sa.setActivatingPlayer(ai);
++                        if (sa.canPlay() && ComputerUtilCost.canPayCost(sa, ai, false)) {
++                            return sa;
++                        }
++                    }
++                }
++            }
++            // Revel in Riches in hand with ten Treasures out: it is cast before the lands go to anything else
++            if (!ai.cantWin()) {
++                for (final SpellAbility sa : saList) {
++                    final Card host = sa.getHostCard();
++                    if (!sa.isSpell() || host == null || !host.isPermanent() || !host.isInZone(ZoneType.Hand)) {
++                        continue;
++                    }
++                    final int need = ComputerUtilMana.treasuresToWin(host);
++                    if (need <= 0 || need == Integer.MAX_VALUE
++                            || CardLists.count(ai.getCardsIn(ZoneType.Battlefield), CardPredicates.isType("Treasure")) < need) {
++                        continue;
++                    }
++                    sa.setActivatingPlayer(ai);
++                    if (sa.canPlay() && ComputerUtilCost.canPayCost(sa, ai, false)) {
++                        return sa;
++                    }
++                }
++            }
++            // Abyssal Persecutor with an opponent at 0 or less: the cheapest ability or spell that sacrifices it
++            final Card jailer = keepsBeatenOpponentIn(ai);
++            if (jailer == null) {
++                return null;
++            }
++            SpellAbility best = null;
++            int bestMana = Integer.MAX_VALUE;
++            for (final SpellAbility sa : saList) {
++                if (sa.getPayCosts() == null || sa.isLandAbility()) {
++                    continue;
++                }
++                final Card host = sa.getHostCard();
++                boolean takesIt = false;
++                for (final CostPart part : sa.getPayCosts().getCostParts()) {
++                    if (part instanceof CostSacrifice) {
++                        if (part.payCostFromSource()) {
++                            takesIt |= jailer.equals(host);
++                        } else if ("1".equals(part.getAmount())) {
++                            takesIt |= jailer.isValid(part.getType().split(";"), ai, host, sa);
++                        }
++                    }
++                }
++                if (!takesIt) {
++                    continue;
++                }
++                sa.setActivatingPlayer(ai);
++                if (!sa.canPlay() || !ComputerUtilCost.canPayCost(sa, ai, false)) {
++                    continue;
++                }
++                if (sa.usesTargeting() || sa.isSpell()) {
++                    // something has to be aimed, or a card is spent: only as the AI would play it anyway
++                    if (((PlayerControllerAi) ai.getController()).getAi().canPlaySa(sa) != AiPlayDecision.WillPlay) {
++                        continue;
++                    }
++                }
++                final int mana = sa.getPayCosts().getTotalMana() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
++                if (mana < bestMana) {
++                    best = sa;
++                    bestMana = mana;
++                }
++            }
++            return best;
++        }
++    }
++
++    /**
++     * Plays and choices that throw the AI's own game away (docs/open-bugs.md, group C1).
++     */
++    public static class WinGuard {
++        private static boolean executes(final Card host, final Trigger t, final String api) {
++            return t.hasParam("Execute") && host.getSVar(t.getParam("Execute")).contains(api);
++        }
++
++        /**
++         * A permanent the AI must not give up when it has another choice: one that makes its controller lose the game
++         * when it leaves the battlefield (Lich's Mastery, which the AI exiled to its own trigger with lands and tokens to
++         * spare), or a "you can't lose the game" permanent while that is all that keeps its controller in.
++         */
++        public static boolean isLifeline(final Player ai, final Card c) {
++            if (!c.isInPlay() || c.getController() != ai) {
++                return false;
++            }
++            for (final Trigger t : c.getTriggers()) {
++                if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))
++                        && "Card.Self".equals(t.getParam("ValidCard")) && executes(c, t, "LosesGame")) {
++                    return true;
++                }
++            }
++            if (ai.getLife() <= 0 || ai.getPoisonCounters() >= ai.getGame().getRules().getPoisonCountersToLose()) {
++                for (final ReplacementEffect re : c.getReplacementEffects()) {
++                    if (re.getMode() == ReplacementType.GameLoss && re.getLayer() == ReplacementLayer.CantHappen
++                            && "You".equals(re.getParam("ValidPlayer"))) {
++                        return true;
++                    }
++                }
++            }
++            return false;
++        }
++
++        /** The choices without the lifelines, unless nothing else is left. */
++        public static CardCollection withoutLifelines(final Player ai, final CardCollection choices) {
++            if (!ai.isAI()) {
++                return choices;
++            }
++            final CardCollection rest = CardLists.filter(choices, c -> !isLifeline(ai, c));
++            return rest.isEmpty() || rest.size() == choices.size() ? choices : rest;
++        }
++
++        /**
++         * For "exile a permanent you control or a card from your hand or graveyard": the cards in the graveyard go
++         * first, they cost nothing.
++         */
++        public static Card freeToExile(final CardCollection choices) {
++            final CardCollection grave = CardLists.filter(choices, CardPredicates.inZone(ZoneType.Graveyard));
++            return grave.isEmpty() ? null : grave.getFirst();
++        }
++
++        /**
++         * A permanent with "when you have N or more life, you lose the game" (Transcendence) beside a blanket "you can't
++         * lose the game": the trigger then returns every time it resolves, and Forge calls the game a draw for the table.
++         */
++        public static boolean loopsBesideCantLose(final Player ai, final SpellAbility sa) {
++            final Card host = sa.getHostCard();
++            if (!sa.isSpell() || host == null || !host.isPermanent()) {
++                return false;
++            }
++            for (final Trigger t : host.getTriggers()) {
++                if (t.getMode() == TriggerType.Always && "You".equals(t.getParam("LifeTotal")) && executes(host, t, "LosesGame")) {
++                    return ai.cantLose();
++                }
++            }
++            return false;
++        }
++
++        private static boolean winsFromEmptyLibrary(final Player ai) {
++            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                for (final ReplacementEffect re : c.getReplacementEffects()) {
++                    if (re.getMode() == ReplacementType.Draw && re.hasParam("ReplaceWith")
++                            && c.getSVar(re.getParam("ReplaceWith")).contains("WinsGame")) {
++                        return true;
++                    }
++                }
++            }
++            return false;
++        }
++
++        /** The cards this ability and what follows it make the AI itself draw, with no choice in it. */
++        private static int forcedDraws(final Player ai, SpellAbility ab) {
++            int draws = 0;
++            for (; ab != null; ab = ab.getSubAbility()) {
++                if (ab.getApi() != ApiType.Draw || ab.hasParam("OptionalDecider") || ab.usesTargeting()
++                        || ab.hasParam("UnlessCost")) {
++                    continue;
++                }
++                final String defined = ab.getParamOrDefault("Defined", "You");
++                if (!"You".equals(defined) && !"Player".equals(defined) && !"TriggeredActivator".equals(defined)
++                        && !"TriggeredCardController".equals(defined)) {
++                    continue;
++                }
++                int n = 1;
++                final String num = ab.getParam("NumCards");
++                if (num != null) {
++                    try {
++                        n = Math.max(1, AbilityUtils.calculateAmount(ab.getHostCard(), num, ab));
++                    } catch (final RuntimeException ex) {
++                        n = 1;
++                    }
++                }
++                draws += n;
++            }
++            return draws;
++        }
++
++        /**
++         * A spell whose casting or arrival makes the AI draw at least as many cards as its library holds, through its
++         * own triggers (Beast Whisperer, Guardian Project) or the spell itself: the AI emptied its library with Genesis
++         * Wave and its draw engines and went on casting creatures, each a forced draw.
++         */
++        public static boolean drawsOutLibrary(final Player ai, final SpellAbility sa) {
++            final int library = ai.getCardsIn(ZoneType.Library).size();
++            if (library > 12 || sa.isTrigger() || sa.isLandAbility() || sa.getHostCard() == null) {
++                return false;
++            }
++            if (winsFromEmptyLibrary(ai)) {
++                return false;
++            }
++            final Card host = sa.getHostCard();
++            int draws = forcedDraws(ai, sa);
++            if (sa.isSpell()) {
++                for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                    for (final Trigger t : c.getTriggers()) {
++                        final boolean cast = (t.getMode() == TriggerType.SpellCast || t.getMode() == TriggerType.SpellCastOrCopy)
++                                && t.matchesValidParam("ValidActivatingPlayer", ai);
++                        final boolean enters = t.getMode() == TriggerType.ChangesZone && host.isPermanent()
++                                && "Battlefield".equals(t.getParam("Destination")) && !"Card.Self".equals(t.getParam("ValidCard"));
++                        if ((cast || enters) && t.matchesValidParam("ValidCard", host)) {
++                            draws += forcedDraws(ai, t.ensureAbility());
++                        }
++                    }
++                }
++                if (host.isPermanent()) {
++                    for (final Trigger t : host.getTriggers()) {
++                        if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
++                                && "Card.Self".equals(t.getParam("ValidCard"))) {
++                            draws += forcedDraws(ai, t.ensureAbility());
++                        }
++                    }
++                }
++            }
++            return draws > 0 && draws >= library;
++        }
++
++        /**
++         * "Deals damage equal to its mana value to its controller unless that player sacrifices it" (Enchanter's Bane):
++         * whether the step after the optional sacrifice would kill the AI or leave it at three life or less. The AI
++         * took 5 from its own Sanguine Bond three end steps running, and the third was lethal.
++         */
++        public static boolean damageUnlessSacrificedKills(final Player ai, final SpellAbility sub) {
++            if (sub == null || sub.getApi() != ApiType.DealDamage || !sub.getParamOrDefault("Defined", "").contains("Controller")
++                    || !sub.hasParam("NumDmg") || ai.cantLoseForZeroOrLessLife()) {
++                return false;
++            }
++            try {
++                final int damage = ComputerUtilCombat.predictDamageTo(ai,
++                        AbilityUtils.calculateAmount(sub.getHostCard(), sub.getParam("NumDmg"), sub), sub.getHostCard(), false);
++                return damage > 0 && damage >= ai.getLife() - 3;
++            } catch (final RuntimeException ex) {
++                return false; // an amount that cannot be worked out yet
++            }
++        }
++
++        public static boolean throwsGameAway(final Player ai, final SpellAbility sa) {
++            if (sa == null || !ai.isAI()) {
++                return false;
++            }
++            return loopsBesideCantLose(ai, sa) || drawsOutLibrary(ai, sa);
++        }
++    }
++
+ }
+diff --git a/forge-ai/src/main/java/forge/ai/ability/DigAi.java b/forge-ai/src/main/java/forge/ai/ability/DigAi.java
+index ad0862ed..8b1294cd 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/DigAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/DigAi.java
+@@ -77,6 +77,17 @@ public class DigAi extends SpellAbilityAi {
+             if (numCards <= 0) {
+                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+             }
++            // The check above ("don't deck yourself") ran before X had a value. Genesis Wave for 18 into a library of
++            // fewer cards leaves nothing to draw: X stops four cards short of the library.
++            if (libraryOwner == ai && "X".equals(num) && sa.hasParam("DestinationZone2") && !"Library".equals(sa.getParam("DestinationZone2"))) {
++                final int room = ai.getCardsIn(ZoneType.Library).size() - 4;
++                if (room <= 0) {
++                    return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
++                }
++                if (numCards > room && !sa.isTrigger()) {
++                    sa.getRootAbility().setXManaCostPaid(room);
++                }
++            }
+         }
+ 
+         if (playReusable(ai, sa)) {
+diff --git a/forge-ai/src/main/java/forge/ai/ability/GameLossAi.java b/forge-ai/src/main/java/forge/ai/ability/GameLossAi.java
+index 2e4d228f..95f2ff3b 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/GameLossAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/GameLossAi.java
+@@ -2,6 +2,7 @@ package forge.ai.ability;
+ 
+ import forge.ai.AiAbilityDecision;
+ import forge.ai.AiPlayDecision;
++import forge.ai.ComputerUtil;
+ import forge.ai.SpellAbilityAi;
+ import forge.game.player.Player;
+ import forge.game.spellability.SpellAbility;
+@@ -9,20 +10,31 @@ import forge.game.spellability.SpellAbility;
+ public class GameLossAi extends SpellAbilityAi {
+     @Override
+     protected AiAbilityDecision canPlay(Player ai, SpellAbility sa) {
+-        final Player opp = ai.getStrongestOpponent();
+-        if (opp.cantLose()) {
++        // Only one SA Lose the Game card right now, which is Door to Nothingness.
++        // It was aimed at the opponent with the most life and at nobody else: with that one out of reach (Leyline of
++        // Sanctity, "can't lose the game") it was not used at all. Now: of the opponents it can take out, the one
++        // with the most on the table, and among equals the one with the most life.
++        if (!sa.usesTargeting()) {
+             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+         }
+-
+-        // Only one SA Lose the Game card right now, which is Door to Nothingness
+-
+-        if (sa.usesTargeting() && sa.canTarget(opp)) {
+-            sa.resetTargets();
+-            sa.getTargets().add(opp);
+-            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
++        Player best = null;
++        int bestScore = Integer.MIN_VALUE;
++        for (final Player opp : ai.getOpponents()) {
++            if (opp.cantLose() || !sa.canTarget(opp)) {
++                continue;
++            }
++            final int score = ComputerUtil.evaluateBoardPosition(ai, opp) * 4 + opp.getLife();
++            if (score > bestScore) {
++                best = opp;
++                bestScore = score;
++            }
+         }
+-
+-        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
++        if (best == null) {
++            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
++        }
++        sa.resetTargets();
++        sa.getTargets().add(best);
++        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+     }
+ 
+     @Override
+diff --git a/forge-ai/src/main/java/forge/ai/ability/SacrificeWorth.java b/forge-ai/src/main/java/forge/ai/ability/SacrificeWorth.java
+index 0d43c70c..9f62f051 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/SacrificeWorth.java
++++ b/forge-ai/src/main/java/forge/ai/ability/SacrificeWorth.java
+@@ -79,6 +79,9 @@ public final class SacrificeWorth {
+             return false;
+         }
+         for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
++            if (forge.ai.SpecialCardAi.WinGuard.damageUnlessSacrificedKills(ai, sub)) {
++                return true;
++            }
+             if (sub.getApi() != ApiType.LoseLife) {
+                 continue;
+             }

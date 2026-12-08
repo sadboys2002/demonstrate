@@ -1,8 +1,8 @@
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java b/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
-index 54500237..22454981 100644
+index 54500237..75e1c4e0 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
-@@ -2294,10 +2294,70 @@ public class ComputerUtilMana {
+@@ -2294,10 +2294,91 @@ public class ComputerUtilMana {
          return damage;
      }
  
@@ -11,6 +11,8 @@ index 54500237..22454981 100644
 +     * of them: a trigger that needs N or more Treasures and wins (Revel in Riches: the first N are kept, any beyond
 +     * that may be spent), or a win-the-game Aura on one of its Treasures (Mechanized Production copies the enchanted
 +     * Treasure every upkeep and wins at eight artifacts of one name: all of them are kept).
++     * The same holds for such a card that is still in the AI's hand, once the Treasures are within three of its number
++     * and the AI's lands can pay for the card: before that, Treasures are the mana that gets it cast.
 +     */
 +    static Set<Card> hoardedTreasures(final Player ai) {
 +        int keep = 0;
@@ -24,17 +26,14 @@ index 54500237..22454981 100644
 +                    }
 +                }
 +            }
-+            for (final Trigger t : c.getTriggers()) {
-+                final String present = t.getParam("IsPresent");
-+                final String compare = t.getParam("PresentCompare");
-+                if (present == null || compare == null || !present.contains("Treasure") || !compare.startsWith("GE")
-+                        || !t.hasParam("Execute") || !c.getSVar(t.getParam("Execute")).contains("WinsGame")) {
-+                    continue;
-+                }
-+                try {
-+                    keep = Math.max(keep, Integer.parseInt(compare.substring(2)));
-+                } catch (final NumberFormatException ex) {
-+                    keep = Integer.MAX_VALUE;
++            keep = Math.max(keep, treasuresToWin(c));
++        }
++        if (keep == 0 && !treasures.isEmpty()) {
++            for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
++                final int need = treasuresToWin(c);
++                if (need > 0 && need != Integer.MAX_VALUE && treasures.size() >= need - 3
++                        && ai.getLandsInPlay().size() >= c.getCMC()) {
++                    keep = Math.max(keep, need);
 +                }
 +            }
 +        }
@@ -44,6 +43,25 @@ index 54500237..22454981 100644
 +        // enchanted Treasures first: they are the last ones to give up
 +        treasures.sort(Comparator.comparing((Card c) -> !c.isEnchanted()));
 +        return new HashSet<>(treasures.subList(0, Math.min(keep, treasures.size())));
++    }
++
++    /** The number of Treasures a card's "if you control N or more Treasures, you win the game" asks for, or 0. */
++    static int treasuresToWin(final Card c) {
++        int need = 0;
++        for (final Trigger t : c.getTriggers()) {
++            final String present = t.getParam("IsPresent");
++            final String compare = t.getParam("PresentCompare");
++            if (present == null || compare == null || !present.contains("Treasure") || !compare.startsWith("GE")
++                    || !t.hasParam("Execute") || !c.getSVar(t.getParam("Execute")).contains("WinsGame")) {
++                continue;
++            }
++            try {
++                need = Math.max(need, Integer.parseInt(compare.substring(2)));
++            } catch (final NumberFormatException ex) {
++                need = Integer.MAX_VALUE;
++            }
++        }
++        return need;
 +    }
 +
 +    private static boolean winsGame(final Card c) {
@@ -69,6 +87,9 @@ index 54500237..22454981 100644
          final List<Card> manaSources = CardLists.filter(list, c -> {
 +            if (hoard.contains(c)) {
 +                return false; // a Treasure the AI is saving for a card that wins with enough of them (Revel in Riches)
++            }
++            if (ai.isAI() && SpecialCardAi.MazesEnd.heldForTheWin(ai, c)) {
++                return false; // Maze's End with the tenth Gate in the library: its other ability wins, it is not tapped for mana
 +            }
              if (ai.isAI() && ComputerUtil.sacrificePunished(ai, c) && c.isInZone(ZoneType.Battlefield)) {
                  return false; // a Treasure that gives the AI poison counters when it is sacrificed (Bloodroot Apothecary)
@@ -127,7 +148,7 @@ index 99cc2609..10fb6b9d 100644
  
          // Consider exceptional cases which break the normal evaluation rules
 diff --git a/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java b/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
-index e70de360..fbeee158 100644
+index e70de360..b5209bf1 100644
 --- a/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
 +++ b/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
 @@ -1410,7 +1410,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
@@ -139,6 +160,23 @@ index e70de360..fbeee158 100644
                  });
              }
          }
+@@ -2263,7 +2263,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
+                     }
+                 }
+ 
+-                c = ComputerUtilCard.getWorstAI(fetchList);
++                // not the card that loses the game when it leaves (Lich's Mastery exiled to its own trigger), and
++                // from "a permanent you control or a card from your hand or graveyard" the graveyard first
++                fetchList = SpecialCardAi.WinGuard.withoutLifelines(decider, fetchList);
++                if (ZoneType.Exile.equals(destination) && origin.contains(ZoneType.Graveyard) && sa.hasParam("Mandatory")) {
++                    c = SpecialCardAi.WinGuard.freeToExile(fetchList);
++                }
++                if (c == null) {
++                    c = ComputerUtilCard.getWorstAI(fetchList);
++                }
+                 if (ComputerUtilAbility.getAbilitySourceName(sa).equals("Temur Sabertooth")) {
+                     Card tobounce = canBouncePermanent(player, sa, fetchList);
+                     if (tobounce != null) {
 diff --git a/forge-gui/res/cardsfolder/m/mechanized_production.txt b/forge-gui/res/cardsfolder/m/mechanized_production.txt
 index c1f9d79b..43763b56 100644
 --- a/forge-gui/res/cardsfolder/m/mechanized_production.txt

@@ -82,15 +82,17 @@ index 34d90ca1..32f70687 100644
          return PaymentDecision.counters(counterTable);
      }
 diff --git a/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java b/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
-index 59caeac8..b92f2811 100644
+index 59caeac8..91b417e3 100644
 --- a/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
 +++ b/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
-@@ -67,6 +67,34 @@ public class PermanentAi extends SpellAbilityAi {
+@@ -67,6 +67,59 @@ public class PermanentAi extends SpellAbilityAi {
          return false;
      }
  
 +    /** How far below the life total of its win a creature is held back; further down it is cast for its body. */
 +    private static final int LIFE_WIN_REACH = 10;
++    /** How far below the life total of "each player this attacked loses the game" such a creature is cast. */
++    private static final int LIFE_LOSS_REACH = 15;
 +
 +    /**
 +     * "At the beginning of your upkeep, if you have 40 or more life, you win the game" (Felidar Sovereign, Test of
@@ -114,13 +116,36 @@ index 59caeac8..b92f2811 100644
 +                return true;
 +            }
 +        }
++        // Angel of Destiny: "at the beginning of your end step, if you have at least 15 life more than your starting
++        // life total, each player this attacked loses the game", and until then every hit of the AI's creatures gives the
++        // player it hits that much life. It was cast at 13 and 33 life. It waits until the life is within reach.
++        for (final Trigger t : source.getTriggers()) {
++            if (t.getMode() != TriggerType.Phase || !t.hasParam("CheckSVar") || !t.hasParam("Execute")
++                    || !"Count$YourLifeTotal".equals(source.getSVar(t.getParam("CheckSVar")))
++                    || !source.getSVar(t.getParam("Execute")).contains("LosesGame")) {
++                continue;
++            }
++            final String compare = t.getParamOrDefault("SVarCompare", "");
++            if (!compare.startsWith("GE")) {
++                continue;
++            }
++            final int need;
++            try {
++                need = forge.game.ability.AbilityUtils.calculateAmount(source, compare.substring(2), t);
++            } catch (final RuntimeException ex) {
++                continue;
++            }
++            if (ai.getLife() < need - LIFE_LOSS_REACH) {
++                return true;
++            }
++        }
 +        return false;
 +    }
 +
      /**
       * The rest of the logic not covered by the canPlayAI template is defined
       * here
-@@ -111,6 +139,10 @@ public class PermanentAi extends SpellAbilityAi {
+@@ -111,6 +164,10 @@ public class PermanentAi extends SpellAbilityAi {
              }
          }
  
@@ -132,10 +157,10 @@ index 59caeac8..b92f2811 100644
              CardCollection list = CardLists.getType(ai.getCardsIn(ZoneType.Battlefield), "World");
              if (!list.isEmpty()) {
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityPicker.java b/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityPicker.java
-index 034e65d4..e4ef72a7 100644
+index 034e65d4..d186100b 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityPicker.java
 +++ b/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityPicker.java
-@@ -381,6 +381,13 @@ public class SpellAbilityPicker {
+@@ -381,6 +381,16 @@ public class SpellAbilityPicker {
          if (shouldWaitForLater(sa)) {
              return AiPlayDecision.AnotherTime;
          }
@@ -144,6 +169,9 @@ index 034e65d4..e4ef72a7 100644
 +            return AiPlayDecision.AnotherTime;
 +        }
 +        if (sa.isActivatedAbility() && forge.ai.AiCostDecision.keepsCountersToKill(player, sa)) {
++            return AiPlayDecision.AnotherTime;
++        }
++        if (forge.ai.SpecialCardAi.WinGuard.throwsGameAway(player, sa)) {
 +            return AiPlayDecision.AnotherTime;
 +        }
  

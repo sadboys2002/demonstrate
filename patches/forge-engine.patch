@@ -1,8 +1,123 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiAttackController.java b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-index 0665d67e..5dfd192d 100644
+index 0665d67e..7b0ebdd2 100644
 --- a/forge-ai/src/main/java/forge/ai/AiAttackController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-@@ -1071,7 +1071,8 @@ public class AiAttackController {
+@@ -987,6 +987,80 @@ public class AiAttackController {
+         return false;
+     }
+ 
++    /**
++     * An assault sent every attacker at the one player it kills: 22 at a player who needed three more poison counters,
++     * none at the other poisoned one (docs/open-bugs.md C1.5). When the attack is still lethal with fewer attackers
++     * however the defender blocks, the weakest ones that are not needed (all but one of them, as a margin) are
++     * looked at again: if they kill another opponent, they go there. Nothing changes when there is no second kill.
++     */
++    private Map<Card, Player> splitAssault(final List<Card> byPowerDesc, final Combat combat, final GameEntity defender) {
++        final Map<Card, Player> result = new HashMap<>();
++        if (!(defender instanceof Player) || ai.getOpponents().size() < 2) {
++            return result;
++        }
++        final List<Card> going = new ArrayList<>();
++        for (final Card c : byPowerDesc) {
++            if (canAttackWrapper(c, defender) && isEffectiveAttacker(ai, c, combat, defender)) {
++                going.add(c);
++            }
++        }
++        List<Card> pool = going;
++        GameEntity target = defender;
++        final List<Player> done = new ArrayList<>();
++        done.add((Player) defender);
++        while (pool.size() >= 2) {
++            final Player targetPlayer = (Player) target;
++            if (!isLethalAfterBlocks(pool, target, targetPlayer.getLife())) {
++                break;
++            }
++            // the strongest `need` attackers are enough; found by halving, a block is worked out for each try
++            int lo = 1;
++            int hi = pool.size();
++            while (lo < hi) {
++                final int mid = (lo + hi) / 2;
++                if (isLethalAfterBlocks(pool.subList(0, mid), target, targetPlayer.getLife())) {
++                    hi = mid;
++                } else {
++                    lo = mid + 1;
++                }
++            }
++            final int keep = Math.min(pool.size(), lo + 1);
++            final List<Card> spare = new ArrayList<>(pool.subList(keep, pool.size()));
++            if (spare.isEmpty()) {
++                break;
++            }
++            Player next = null;
++            List<Card> nextPool = null;
++            for (final Player opp : ai.getOpponents()) {
++                if (done.contains(opp) || opp.cantLose() || ComputerUtil.hasAFogEffect(opp, ai, true)) {
++                    continue;
++                }
++                final List<Card> can = new ArrayList<>();
++                for (final Card c : spare) {
++                    if (canAttackWrapper(c, opp) && !isPointlessAttackOnProtectedPlayer(c, opp)
++                            && CombatUtil.getAttackCost(ai.getGame(), c, opp) == null) {
++                        can.add(c);
++                    }
++                }
++                if (!can.isEmpty() && isLethalAfterBlocks(can, opp, opp.getLife())) {
++                    next = opp;
++                    nextPool = can;
++                    break;
++                }
++            }
++            if (next == null) {
++                break;
++            }
++            for (final Card c : nextPool) {
++                result.put(c, next);
++            }
++            done.add(next);
++            pool = nextPool;
++            target = next;
++        }
++        return result;
++    }
++
+     private GameEntity chooseDefender(final Combat c, final boolean bAssault) {
+         final FCollectionView<GameEntity> defs = c.getDefenders();
+         if (defs.size() == 1) {
+@@ -1051,7 +1125,32 @@ public class AiAttackController {
+             }
+ 
+             // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
+-            final boolean bAssault = doAssault();
++            boolean bAssault = doAssault();
++            if (!bAssault && !nextTurn && ai.getController().isAI() && ai.getOpponents().size() > 1) {
++                // The assault was only ever worked out against the one opponent picked beforehand, so a kill on another
++                // was not seen: Tyrranax Rex stayed home with a player at 8 poison, Mites that can't block with a
++                // player at 7 (docs/open-bugs.md C1.5). The others are looked at too, the one closest to going first.
++                final Player first = defendingOpponent;
++                final List<Player> others = new ArrayList<>(ai.getOpponents());
++                others.remove(first);
++                final int toLose = ai.getGame().getRules().getPoisonCountersToLose();
++                others.sort(Comparator.comparingInt((Player p) -> Math.min(Math.max(p.getLife(), 0), 4 * (toLose - p.getPoisonCounters()))));
++                for (final Player opp : others) {
++                    if (opp.cantLose()) {
++                        continue; // Platinum Angel: no attack takes this player out
++                    }
++                    defendingOpponent = opp;
++                    refreshCombatants(opp);
++                    if (!this.attackers.isEmpty() && doAssault()) {
++                        bAssault = true;
++                        break;
++                    }
++                }
++                if (!bAssault) {
++                    defendingOpponent = first;
++                    refreshCombatants(first);
++                }
++            }
+ 
+             // Determine who will be attacked
+             GameEntity defender = chooseDefender(combat, bAssault);
+@@ -1071,7 +1170,8 @@ public class AiAttackController {
                  }
                  refreshCombatants(defender);
              }
@@ -12,7 +127,7 @@ index 0665d67e..5dfd192d 100644
                  return aiAggression;
              }
  
-@@ -1128,16 +1129,30 @@ public class AiAttackController {
+@@ -1128,16 +1228,30 @@ public class AiAttackController {
                  final long deadline = AITimeoutTracker.deadlineNanos(id, timeoutNanos);
                  final AtomicBoolean combatClosed = new AtomicBoolean(false);
  
@@ -47,8 +162,27 @@ index 0665d67e..5dfd192d 100644
                              //TODO: if there are other ways to tap this creature (like mana creature), then don't need to attack
                              mustAttackDef = finalDefender;
                          } else {
+@@ -1232,10 +1346,18 @@ public class AiAttackController {
+                     System.out.println("Assault");
+                 List<Card> left = new ArrayList<>(attackersLeft);
+                 CardLists.sortByPowerDesc(left);
++                // what this kill does not need goes at another opponent it can kill as well
++                final Map<Card, Player> elsewhere = attackMax == null && !nextTurn && ai.getController().isAI()
++                        ? splitAssault(left, combat, defender) : Collections.emptyMap();
+                 for (Card attacker : left) {
+                     if (attackMax != null && combat.getAttackers().size() >= attackMax)
+                         return aiAggression;
+ 
++                    final Player other = elsewhere.get(attacker);
++                    if (other != null) {
++                        combat.addAttacker(attacker, other);
++                        continue;
++                    }
+                     // TODO if lifeInDanger use chance to hold back some (especially in multiplayer)
+                     if (canAttackWrapper(attacker, defender) && isEffectiveAttacker(ai, attacker, combat, defender)) {
+                         combat.addAttacker(attacker, defender);
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
-index 716b7ec6..240d9767 100644
+index 716b7ec6..86e09fc5 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 @@ -88,6 +88,9 @@ public class ComputerUtil {
@@ -109,6 +243,42 @@ index 716b7ec6..240d9767 100644
      /**
       * Takes back a cast that stops before the spell is on the stack: what was paid is refunded, and a spell that was
       * already moved to the stack zone goes back to the zone it came from.
+@@ -624,6 +661,11 @@ public class ComputerUtil {
+ 
+         typeList = CardLists.filter(typeList, CardPredicates.canBeSacrificedBy(ability, effect));
+ 
++        if (ai.isAI() && !ability.isManaAbility() && SpecialCardAi.SureWin.keepsBeatenOpponentIn(ai) == null) {
++            // the Treasures kept for Revel in Riches are not mana, and not fodder for Deadly Dispute either
++            typeList.removeAll(ComputerUtilMana.hoardedTreasures(ai));
++        }
++
+         // don't sacrifice the card we're pumping
+         typeList = ComputerUtilCost.paymentChoicesWithoutTargets(typeList, ability, ai);
+         if (ability.getParamOrDefault("AILogic", "").startsWith("AristocratCounters")) {
+@@ -644,7 +686,11 @@ public class ComputerUtil {
+         int count = 0;
+ 
+         while (count < amount) {
+-            Card prefCard = getCardPreference(ai, source, "SacCost", typeList, ability);
++            // Abyssal Persecutor with an opponent at 0 or less: this is the sacrifice that puts them out
++            Card prefCard = SpecialCardAi.SureWin.sacrificeFirst(ai, typeList);
++            if (prefCard == null) {
++                prefCard = getCardPreference(ai, source, "SacCost", typeList, ability);
++            }
+             if (prefCard == null && ability.isManaAbility()) {
+                 // paying for mana: give up what the AI would miss least (a token, a creature that comes back)
+                 prefCard = ManaSacrifice.chooseFodder(ai, typeList);
+@@ -943,6 +989,10 @@ public class ComputerUtil {
+                         }
+                         break;
+                     }
++                    if (SpecialCardAi.WinGuard.damageUnlessSacrificedKills(ai, sub)) {
++                        wouldDieFromNotSacrificing = true; // Enchanter's Bane on the AI's Sanguine Bond at 5 life
++                        break;
++                    }
+                     sub = sub.getSubAbility();
+                 }
+             }
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java b/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
 index 43a128be..27553115 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
