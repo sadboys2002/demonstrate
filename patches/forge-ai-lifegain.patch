@@ -1,0 +1,151 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiCostDecision.java b/forge-ai/src/main/java/forge/ai/AiCostDecision.java
+index 34d90ca1..32f70687 100644
+--- a/forge-ai/src/main/java/forge/ai/AiCostDecision.java
++++ b/forge-ai/src/main/java/forge/ai/AiCostDecision.java
+@@ -811,6 +811,67 @@ public class AiCostDecision extends CostDecisionMakerBase {
+         return table.isEmpty() ? null : PaymentDecision.counters(table);
+     }
+ 
++    /**
++     * Karlov of the Ghost Council ("remove six +1/+1 counters: exile target creature") spent its counters the moment
++     * it had six: a 22/22 Karlov, lethal as a commander, exiled three creatures in its own main phase and did not
++     * attack. +1/+1 counters are not paid from a creature of the AI
++     * - while more of that creature's own "put a counter" triggers are waiting on the stack (it is growing), or
++     * - when it is big enough to kill an opponent with one hit (their life, or 21 commander damage counting what it
++     *   has already dealt) and would not be afterwards. That holds until it has attacked this turn, and gives way when
++     *   the attack coming at the AI puts its life in danger.
++     */
++    private boolean keepsCountersToKill(final Card creature, final int remove) {
++        return keepsCountersToKill(player, ability, creature, remove);
++    }
++
++    /** The same question for an ability the look-ahead is about to try: does its cost take such counters? */
++    public static boolean keepsCountersToKill(final Player player, final SpellAbility ability) {
++        final Card source = ability.getHostCard();
++        if (ability.getPayCosts() == null || source == null) {
++            return false;
++        }
++        for (final CostPart part : ability.getPayCosts().getCostParts()) {
++            if (part instanceof CostRemoveCounter rem && rem.counter != null && rem.counter.is(CounterEnumType.P1P1)
++                    && rem.payCostFromSource() && !"All".equals(rem.getAmount())
++                    && keepsCountersToKill(player, ability, source, rem.getAbilityAmount(ability))) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private static boolean keepsCountersToKill(final Player player, final SpellAbility ability, final Card creature, final int remove) {
++        if (!creature.isCreature() || !creature.isInPlay() || creature.getController() != player) {
++            return false;
++        }
++        final Game game = player.getGame();
++        for (final SpellAbilityStackInstance si : game.getStack()) {
++            if (si.isTrigger() && creature.equals(si.getSourceCard()) && si.getSpellAbility() != ability
++                    && si.getSpellAbility().getApi() == forge.game.ability.ApiType.PutCounter) {
++                return true;
++            }
++        }
++        final forge.game.phase.PhaseHandler ph = game.getPhaseHandler();
++        if (ph.isPlayerTurn(player) && creature.getDamageHistory().getCreatureAttacksThisTurn() > 0
++                && ph.getPhase().isAfter(forge.game.phase.PhaseType.COMBAT_DAMAGE)) {
++            return false;
++        }
++        if (!ph.isPlayerTurn(player) && game.getCombat() != null && ComputerUtilCombat.lifeInDanger(player, game.getCombat())) {
++            return false;
++        }
++        final int power = creature.getNetPower();
++        for (final Player opp : player.getOpponents()) {
++            int need = opp.getLife();
++            if (creature.isCommander()) {
++                need = Math.min(need, 21 - opp.getCommanderDamage(creature));
++            }
++            if (need > 0 && power >= need && power - remove < need) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     @Override
+     public PaymentDecision visit(CostRemoveCounter cost) {
+         final String amount = cost.getAmount();
+@@ -861,6 +922,10 @@ public class AiCostDecision extends CostDecisionMakerBase {
+             return null;
+         }
+ 
++        if (cost.counter.is(CounterEnumType.P1P1) && keepsCountersToKill(source, c)) {
++            return null;
++        }
++
+         counterTable.put(null, source, cost.counter, c);
+         return PaymentDecision.counters(counterTable);
+     }
+diff --git a/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java b/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
+index 59caeac8..b92f2811 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
+@@ -67,6 +67,34 @@ public class PermanentAi extends SpellAbilityAi {
+         return false;
+     }
+ 
++    /** How far below the life total of its win a creature is held back; further down it is cast for its body. */
++    private static final int LIFE_WIN_REACH = 10;
++
++    /**
++     * "At the beginning of your upkeep, if you have 40 or more life, you win the game" (Felidar Sovereign, Test of
++     * Endurance) cast below that life does nothing but show the table what to remove: the AI cast Felidar Sovereign at
++     * 39, 35, 34 and 39 life and lost it each time before an upkeep at 40. Such a card stays in hand until the life is
++     * there. A creature is only held while the life is within reach; far below, it is a creature like any other.
++     */
++    public static boolean waitsForLifeToWin(final Player ai, final Card source) {
++        for (final Trigger t : source.getTriggers()) {
++            if (t.getMode() != TriggerType.Phase || !"You".equals(t.getParam("LifeTotal")) || !t.hasParam("Execute")
++                    || !source.getSVar(t.getParam("Execute")).contains("WinsGame")) {
++                continue;
++            }
++            final String amount = t.getParamOrDefault("LifeAmount", "");
++            if (!amount.startsWith("GE") || !StringUtils.isNumeric(amount.substring(2))) {
++                continue;
++            }
++            final int need = Integer.parseInt(amount.substring(2));
++            final int life = ai.getLife();
++            if (life < need && (!source.isCreature() || life >= need - LIFE_WIN_REACH)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     /**
+      * The rest of the logic not covered by the canPlayAI template is defined
+      * here
+@@ -111,6 +139,10 @@ public class PermanentAi extends SpellAbilityAi {
+             }
+         }
+ 
++        if (sa.isSpell() && waitsForLifeToWin(ai, source)) {
++            return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
++        }
++
+         if (source.getType().hasSupertype(Supertype.World)) {
+             CardCollection list = CardLists.getType(ai.getCardsIn(ZoneType.Battlefield), "World");
+             if (!list.isEmpty()) {
+diff --git a/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityPicker.java b/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityPicker.java
+index 034e65d4..e4ef72a7 100644
+--- a/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityPicker.java
++++ b/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityPicker.java
+@@ -381,6 +381,13 @@ public class SpellAbilityPicker {
+         if (shouldWaitForLater(sa)) {
+             return AiPlayDecision.AnotherTime;
+         }
++        // the board evaluation sees a 4/6 body and an exiled creature, not the win they give up
++        if (sa.isSpell() && forge.ai.ability.PermanentAi.waitsForLifeToWin(player, sa.getHostCard())) {
++            return AiPlayDecision.AnotherTime;
++        }
++        if (sa.isActivatedAbility() && forge.ai.AiCostDecision.keepsCountersToKill(player, sa)) {
++            return AiPlayDecision.AnotherTime;
++        }
+ 
+         return AiPlayDecision.WillPlay;
+     }

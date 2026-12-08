@@ -89,4 +89,30 @@ From the twelve game logs. "T30" is the table turn.
 - g106 was stuck on two lands for six turns; g104 and g107 never drew a lifegain source; g109 was at 59 life when a
   burn spell cleared its board and 17 attackers followed.
 
-All of the misplays are in Forge's AI; none was changed here.
+All of the misplays are in Forge's AI.
+
+## After `patches/forge-ai-lifegain.patch`
+
+Two of them are patched (the README's patch table has the rules):
+- a "win at N life" card stays in hand until the life is there; a creature only while the life is within 10 of it;
+- +1/+1 counters are not paid from a creature while more of its own counter triggers are on the stack, or when it can
+  kill an opponent with one hit and could not afterwards.
+
+The twelve games were played again with the same seeds (`build/deck_games/lifegain-patched/`). They diverge from the
+first changed decision, so the rows are a check that the misplays are gone, not a measure of strength.
+
+| | Before | After |
+|---|---|---|
+| Felidar Sovereign cast at 30–39 life | 4 (39, 35, 34, 39) | 0 |
+| Felidar Sovereign casts, life at the time | 39, 79, 35, 34, 39 | 46, 41; and 9, 12, 18 as a body |
+| Test of Endurance cast below 50 | 1 (at 30) | 0 (never cast) |
+| Karlov's exile activated | 43 times | 35 times |
+| Wins | 7 of 12 (1 by Felidar Sovereign) | 9 of 12 (none by a win card) |
+
+Felidar Sovereign cast at 46 (g105) and 41 (g201) did not win either: it was dealt with before the upkeep both times.
+On a fixed board the AI holds it at 39, casts it at 40 and at 25, holds Test of Endurance at 49, and a 22/22 Karlov
+facing a player at 20 life keeps its counters and attacks for 22 (`bridge/lifegain_test.py`, `ai_win_cards` and
+`ai_karlov`).
+
+Still open: everything else in the list above (Skullclamp on tokens, Well of Lost Dreams, sequencing of Soul Wardens,
+drain targets, Angel of Destiny cast far below the 55 life it needs), and Karlov below lethal size still spends at six.

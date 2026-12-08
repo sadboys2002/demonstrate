@@ -174,7 +174,54 @@ def t_test_of_endurance(b):
     fresh_game(b)
 
 
-TESTS = {f.__name__[2:]: f for f in [t_many_triggers, t_order_remembered, t_may_always_yes, t_lifelink_combat, t_felidar_39, t_felidar, t_test_of_endurance]}
+def ai_turn(b, p1bf, p1hand, p1life, mylife=40, p0bf="Forest"):
+    """Opponent 1 (an AI on Forge's fixed rules) gets this board and plays one turn of its own; I only pass."""
+    b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my main phase", 120, idle_ok=True)
+    lines = ["turn=6", "activeplayer=p1", "activephase=UPKEEP", "removesummoningsickness=true",
+             f"p0life={mylife}", f"p1life={p1life}", "p2life=40", "p3life=40", f"p0battlefield={p0bf}", "p0hand=",
+             f"p1battlefield={p1bf}", f"p1hand={p1hand}", "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
+    b.wait(lambda s: s["activePlayer"] == b.opp(0)["id"] and b.opp(0)["life"] == p1life, "the new board", 30, idle_ok=True)
+    b.wait(lambda s: s["gameOver"] or b.me()["lost"] or s["activePlayer"] == b.opp(1)["id"], "opponent 1's turn to end", 90, idle_ok=True)
+    return b.opp(0)
+
+
+def has(player, name): return any(c["name"] == name for c in player["battlefield"])
+
+
+def t_ai_win_cards(b):
+    print("== the AI holds a 'win at N life' card until the life is there (patches/forge-ai-lifegain.patch)")
+    lands = ";".join(["Plains"] * 7)
+    o = ai_turn(b, lands, "Felidar Sovereign", 39)
+    check(not has(o, "Felidar Sovereign") and o["handCount"] >= 1, "Felidar Sovereign at 39 life stays in hand")
+    o = ai_turn(b, lands, "Felidar Sovereign", 25)
+    check(has(o, "Felidar Sovereign"), "at 25 life it is cast for its body")
+    o = ai_turn(b, lands, "Test of Endurance", 49)
+    check(not has(o, "Test of Endurance"), "Test of Endurance at 49 life stays in hand")
+    o = ai_turn(b, lands, "Felidar Sovereign", 40)
+    check(has(o, "Felidar Sovereign"), "Felidar Sovereign at 40 life is cast")
+    fresh_game(b)   # it wins at the next upkeep
+
+
+def t_ai_karlov(b):
+    print("== the AI keeps Karlov's counters while they are lethal, and spends them otherwise")
+    karlov = "Plains;Swamp;Plains;Swamp;Karlov of the Ghost Council|Counters:P1P1=20"
+    o = ai_turn(b, karlov, "", 40, p0bf="Forest;Serra Angel")
+    k = next(c for c in o["battlefield"] if c["name"] == "Karlov of the Ghost Council")
+    print("   nobody in reach of a 22/22: counters", counters(k), "| my Serra Angel:", has(b.me(), "Serra Angel"))
+    check(counters(k) < 20, "with nobody at 22 life or less, the exile is used as before")
+    o = ai_turn(b, karlov, "", 40, mylife=20, p0bf="Forest;Serra Angel")
+    me = b.me()
+    kept = [counters(c) for c in o["battlefield"] if c["name"] == "Karlov of the Ghost Council"]
+    print("   me at 20 life: Karlov's counters", kept, "| my life", me["life"], "| my Serra Angel:", has(me, "Serra Angel"))
+    # whether it then attacks into the Angel is the attack code's business; the counters must still be there for it
+    check(kept == [20] or me["life"] <= 0, "with me at 20 life the counters are kept: the same exile is not used")
+    if me["lost"] or b.state["gameOver"]:
+        fresh_game(b)
+
+
+TESTS = {f.__name__[2:]: f for f in [t_many_triggers, t_order_remembered, t_may_always_yes, t_lifelink_combat, t_felidar_39, t_felidar,
+                                     t_test_of_endurance, t_ai_win_cards, t_ai_karlov]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
