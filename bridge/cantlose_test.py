@@ -89,7 +89,9 @@ def t_altwin_stopped(b):
     print("== an opponent's Revel in Riches with ten Treasures does not win while I have Platinum Angel")
     board(b, "Platinum Angel;Forest", "", "Revel in Riches;" + ";".join([TREASURE] * 10))
     check(shields(b.opp(0), "cantWin") == ["Platinum Angel"], f"opponent 1's state says they can't win, and why ({b.opp(0).get('shields')})")
-    s = b.wait(lambda s: s["gameOver"] or s["activePlayer"] == b.opp(1)["id"], "the turn after opponent 1's", 60, idle_ok=True)
+    turn = b.state["turn"]
+    # the turn number, not "opponent 2 is active": an AI turn with an empty board can go by between two state messages
+    s = b.wait(lambda s: s["gameOver"] or s["turn"] > turn + 1, "the turn after opponent 1's", 60, idle_ok=True)
     check(not s["gameOver"] and not any(p["lost"] or p.get("won") for p in s["players"]), "their upkeep passed: nobody won, nobody is out")
     log = [e["text"] for e in s["log"] if "Revel" in e["text"]]
     print("   log:", log[-2:])
@@ -158,7 +160,8 @@ def t_worship(b):
     b.wait(lambda s: next(p for p in s["players"] if p["id"] == s["me"])["life"] == 5, "the board", 20)
     b.settle(0.6)
     check(shields(b.me(), "lifeFloor") == ["Worship"], f"Worship is named as holding my life at 1 ({b.me().get('shields')})")
-    b.wait(lambda s: s["activePlayer"] == b.opp(1)["id"] or next(p for p in s["players"] if p["id"] == s["me"])["lost"], "opponent 1's turn to pass", 60, idle_ok=True)
+    # the turn number, not "opponent 2 is active": an AI turn with an empty board can go by between two state messages
+    b.wait(lambda s: s["turn"] > 9 or next(p for p in s["players"] if p["id"] == s["me"])["lost"], "opponent 1's turn to pass", 60, idle_ok=True)
     me = b.me(); show(b, me)
     check(not me["lost"] and me["life"] in (1, 5), f"after their combat I am at {me['life']} (1 if they attacked) and in the game")
 

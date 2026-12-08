@@ -137,7 +137,9 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   until the stack is empty; an opponent's spell, an attack or any question stops it. The stack panel shows neighbours
   that read the same as one row ("Soul Warden ×18"), and the log folds the repeats ("the same 4 lines 15 more times").
   On a "you may" trigger, "Always yes" beside Yes and No answers it for the rest of the game ("Ask about optional
-  abilities again" in the … menu takes that back).
+  abilities again" in the … menu takes that back). When such a trigger has come back more than ten times in a row,
+  each one set off by the one before (two Enduring Scalelords), the question is asked again with "This has repeated
+  10 times." under it and stays a question until the stack is empty; after that "Always yes" answers again.
 - **Stops:** the Stops button on the turn strip chooses the steps where the game waits for you.
   "Pass until end of turn" is in the … menu next to the prompt buttons.
 
@@ -165,7 +167,8 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   Untouchable) while the game goes on.
 - `python3 -I -u bridge/lifegain_test.py` checks a lifegain turn the same way: six creatures entering beside three
   Soul Wardens and an Ajani's Pridemate (no order question, one "resolve all", 36 triggers, a short log), two different
-  lifegain triggers ordered once and remembered, "Always yes" on Suture Priest, lifelink damage before the triggers it
+  lifegain triggers ordered once and remembered, "Always yes" on Suture Priest, "Always yes" on two Enduring
+  Scalelords that set each other off (asked again after ten repeats, No ends it), lifelink damage before the triggers it
   causes, the Felidar Sovereign and Test of Endurance wins at my upkeep, and the AI holding those two cards and
   Karlov's counters (`forge-ai-lifegain.patch`).
 - `python3 -I -u bridge/cantlose_test.py` checks "you can't lose" and "you can't win" cards the same way: a player at 0 or

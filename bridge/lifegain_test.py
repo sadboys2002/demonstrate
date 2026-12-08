@@ -111,6 +111,47 @@ def t_may_always_yes(b):
     check(not b.state["prompt"].get("autoAnswers"), "'ask again' forgets it")
 
 
+def t_always_yes_loop(b):
+    print("== A9: two Enduring Scalelords set each other off; 'Always yes' asks again after ten repeats")
+    board(b, ";".join(["Forest"] * 4 + ["Enduring Scalelord"] * 2 + ["Good-Fortune Unicorn"]), "Grizzly Bears;Grizzly Bears")
+    scalelords = lambda: sorted(counters(c) for c in b.me()["battlefield"] if c["name"] == "Enduring Scalelord")
+    def until_asked_again():
+        """Resolve everything, 'Always yes' to each first question; returns the state when the bridge asks by itself."""
+        said = 0
+        end = time.time() + 60
+        while time.time() < end:
+            s = b.wait(lambda s: s["prompt"].get("optionalTrigger") or s["prompt"].get("repeats") or (not s["stack"] and s["prompt"]["okEnabled"]),
+                       "a question or an empty stack", 30)
+            if s["prompt"].get("repeats"): return s, said
+            if not s["stack"]: raise SystemExit("FAIL: the stack emptied without the question coming back")
+            b.send({"t": "alwaysYes"}); said += 1; b.settle(0.3)
+        raise SystemExit("FAIL: 'Always yes' was still answering after 60 s")
+    for n in (1, 2):
+        before = scalelords()
+        click(b, hand(b, "Grizzly Bears"), 0.6); pay(b)
+        b.send({"t": "ok"})   # the Bears resolve, the Unicorn's trigger goes on the stack
+        b.wait(lambda s: s["stack"] and s["prompt"]["okEnabled"], "the Unicorn's trigger", 20)
+        b.send({"t": "resolveStack"})
+        s, said = until_asked_again()
+        p = s["prompt"]; got = scalelords()
+        print(f"   Bears {n}: 'Always yes' said {said} time(s); asked again with counters at {got}: {msg(b)[-70:]} | {p['okLabel']} / {p['cancelLabel']}")
+        check((said >= 1) == (n == 1), "the first time I am asked and say 'Always yes'" if n == 1 else "the second time 'Always yes' still holds: no question until the loop")
+        check(p.get("repeats") == 10 and "This has repeated 10 times" in p["message"], f"the question is back after ten repeats and says why ({p.get('repeats')})")
+        check(not p.get("optionalTrigger") and p["okEnabled"] and p["cancelEnabled"], "it offers Yes and No, not 'Always yes'")
+        check(sum(got) - sum(before) <= 12, f"the Scalelords got ten counters, not thousands ({before} > {got})")
+        check(p.get("autoAnswers", 0) >= 1, "the state still says answers are being given for me")
+        # under the loop is the other Scalelord's first trigger, a second way in: it asks too instead of starting over
+        nos = 0
+        while b.state["stack"] and nos < 5:
+            check(b.state["prompt"].get("repeats") == 10, "the question says why") if nos else None
+            b.send({"t": "cancel"}); nos += 1
+            b.wait(lambda s: s["prompt"]["okEnabled"] and (not s["stack"] or s["prompt"].get("repeats") or s["prompt"].get("optionalTrigger")), "the next question or an empty stack", 30)
+            b.settle(0.4)
+        check(not b.state["stack"] and nos == 2 and sum(scalelords()) == sum(got), f"two Nos end it, one for each Scalelord's trigger still on the stack: no more counters ({nos}, {scalelords()})")
+    b.send({"t": "askAgain"}); b.settle(0.5)
+    check(not b.state["prompt"].get("autoAnswers"), "'ask again' forgets it")
+
+
 def t_lifelink_combat(b):
     print("== lifelink combat damage, then the 'whenever you gain life' triggers (Ajani's Pridemate, Sanguine Bond)")
     board(b, "Plains;Vampire Nighthawk;Ajani's Pridemate;Sanguine Bond", "")
@@ -221,7 +262,7 @@ def t_ai_karlov(b):
         fresh_game(b)
 
 
-TESTS = {f.__name__[2:]: f for f in [t_many_triggers, t_order_remembered, t_may_always_yes, t_lifelink_combat, t_felidar_39, t_felidar,
+TESTS = {f.__name__[2:]: f for f in [t_many_triggers, t_order_remembered, t_may_always_yes, t_always_yes_loop, t_lifelink_combat, t_felidar_39, t_felidar,
                                      t_test_of_endurance, t_ai_win_cards, t_ai_karlov]}
 
 if __name__ == "__main__":

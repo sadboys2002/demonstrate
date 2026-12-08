@@ -139,7 +139,8 @@ def t_revel_nine(b):
     print("== Revel in Riches with nine Treasures does not win")
     board(b, "Forest;Grizzly Bears", "", "Revel in Riches;" + ";".join([TREASURE] * 9))
     turn = b.state["turn"]
-    s = b.wait(lambda s: s["gameOver"] or (s["activePlayer"] == b.opp(1)["id"]), "the turn after opponent 1's", 60, idle_ok=True)
+    # the turn number, not "opponent 2 is active": an AI turn with an empty board can go by between two state messages
+    s = b.wait(lambda s: s["gameOver"] or s["turn"] > turn + 1, "the turn after opponent 1's", 60, idle_ok=True)
     check(not s["gameOver"] and not any(p["lost"] for p in s["players"]), "nobody has won or lost after that upkeep")
     fresh_game(b)
 

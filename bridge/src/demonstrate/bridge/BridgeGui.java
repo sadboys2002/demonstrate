@@ -166,6 +166,79 @@ final class BridgeGui extends AbstractGuiGame {
         }
     }
 
+    // "Always yes" on a pair of "you may" triggers that set each other off (two Enduring Scalelords: a counter on one
+    // is the other's reason to ask) never ends: Forge answers each one from its store without a question, and its
+    // repeat guard counts mandatory triggers only. So the answer is held back for a trigger that has come back more
+    // than ASK_AFTER times in a row, and the player is asked again with the count. "In a row" is a chain: each trigger
+    // was put on the stack by the one that resolved just before it. Six Suture Priest triggers from six creatures
+    // entering together are six first links, not a chain of six. The answer stays held back until the stack is
+    // empty: the loop usually has a second way in (the other Scalelord's first trigger is still under it), and a No
+    // followed by ten more silent repeats would be no answer at all.
+    private static final int ASK_AFTER = 10;
+    /** "Always yes" answers held back, by the key Forge stores them under: how often the trigger has come back. */
+    private final Map<String, Integer> heldBack = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String storedKey(IGameController gc, String key) {
+        return gc.getYieldController().isAbilityScope() ? forge.player.AutoYieldStore.abilitySuffix(key) : key;
+    }
+
+    /** Counts the chains; Forge posts its events on the game thread. */
+    public final class Repeats {
+        private final forge.game.Game game;
+        /** Stack item id: how many times each optional trigger is in the chain that ends with this item. */
+        private final Map<Integer, Map<String, Integer>> chainOf = new HashMap<>();
+        private Map<String, Integer> resolved = Map.of();
+
+        Repeats(forge.game.Game game) {
+            this.game = game;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPriority(forge.game.event.GameEventPlayerPriority ev) {
+            if (game.getStack().isEmpty()) {   // nothing came back: every chain is over, "Always yes" holds again
+                resolved = Map.of();
+                chainOf.clear();
+                IGameController gc = getGameController();
+                for (String stored : new ArrayList<>(heldBack.keySet())) {
+                    heldBack.remove(stored);
+                    if (gc != null) {
+                        gc.getYieldController().setTriggerDecision(stored, forge.player.AutoYieldStore.TriggerDecision.ACCEPT, false);
+                    }
+                }
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onResolved(forge.game.event.GameEventSpellResolved ev) {
+            forge.game.spellability.SpellAbilityStackInstance top = game.getStack().peek();   // still there
+            Map<String, Integer> chain = top == null ? null : chainOf.remove(top.getId());
+            resolved = chain == null ? Map.of() : chain;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onCast(forge.game.event.GameEventSpellAbilityCast ev) {
+            StackItemView si = ev.si();
+            if (si == null || !si.isTrigger()) {
+                resolved = Map.of();   // a player did something: what follows is a new chain
+                return;
+            }
+            Map<String, Integer> chain = new HashMap<>(resolved);
+            IGameController gc = getGameController();
+            String key = si.getKey();
+            if (si.isOptionalTrigger() && key != null && !key.isEmpty() && gc != null) {
+                // counted by what the ability says, so that a loop through ever new tokens is one loop
+                int times = chain.merge(forge.player.AutoYieldStore.abilitySuffix(key), 1, Integer::sum);
+                String stored = storedKey(gc, key);
+                if (times > ASK_AFTER && (heldBack.containsKey(stored)
+                        || gc.getTriggerDecision(key) == forge.player.AutoYieldStore.TriggerDecision.ACCEPT)) {
+                    heldBack.merge(stored, times - 1, Math::max);
+                    gc.getYieldController().setTriggerDecision(stored, forge.player.AutoYieldStore.TriggerDecision.ASK, false);
+                }
+            }
+            chainOf.put(si.getId(), chain);
+        }
+    }
+
     /**
      * Forge can still hand a prompt to a player who has just left the game: a concede (or a loss) lands while
      * the game thread is between two inputs, and the next "pass priority?" is then put to someone who can no
@@ -494,9 +567,16 @@ final class BridgeGui extends AbstractGuiGame {
         if (controller instanceof forge.player.PlayerControllerHuman pch && view != null && looping == null) {
             StackItemView top = view.peekStack();
             if (top != null && top.isOptionalTrigger() && pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputConfirm) {
-                p.addProperty("optionalTrigger", true);   // "Always yes" can be offered beside Yes and No
+                Integer repeats = top.getKey() == null ? null : heldBack.get(storedKey(controller, top.getKey()));
+                if (repeats == null) {
+                    p.addProperty("optionalTrigger", true);   // "Always yes" can be offered beside Yes and No
+                } else {
+                    // "Always yes" was the answer until now: say why the question is back (see Repeats)
+                    p.addProperty("repeats", repeats);
+                    p.addProperty("message", p.get("message").getAsString() + "\nThis has repeated " + repeats + " times.");
+                }
             }
-            int kept = 0;
+            int kept = heldBack.size();
             for (var e : controller.getYieldController().getAutoTriggers()) {
                 kept += e.getValue() == forge.player.AutoYieldStore.TriggerDecision.ASK ? 0 : 1;
             }
@@ -698,6 +778,7 @@ final class BridgeGui extends AbstractGuiGame {
                 }
             }
             case "askAgain" -> {
+                heldBack.clear();
                 List<String> keys = new ArrayList<>();
                 gc.getYieldController().getAutoTriggers().forEach(e -> keys.add(e.getKey()));
                 for (String key : keys) {
@@ -1422,6 +1503,7 @@ final class BridgeGui extends AbstractGuiGame {
             watching = true;
             writer.settle(gv.getGame());
             gv.getGame().subscribeToEvents(new Watch(gv.getGame(), writer));
+            gv.getGame().subscribeToEvents(new Repeats(gv.getGame()));
         }
         applyAiTuning();
         touch();

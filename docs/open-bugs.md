@@ -20,11 +20,12 @@ B1–B4 in `c4a9b83` (bridge and app). Still open from sections A and B:
   play whose X is below its cost's minimum, and logs a stack trace if one still gets through.
 - **A5, the rest.** The 21-Sliver test board's turn takes about 155 s with no AI timeouts (before: over 12 minutes for
   the first priority). What is left is Forge's own state checking.
-- **A9 (new). "Always yes" in the app loops for ever** on a pair like the two Scalelords: only the AI now declines after
-  ten repeats. Bridge code: stop "Always yes" for a trigger that keeps coming back and ask again.
-- **A10 (new). Tests that wait for a player to be active can miss a fast AI turn.** `lifegain_test.py` failed on every
-  full run once the engine got faster and was changed to wait for the turn number; `altwin_test.py` and
-  `cantlose_test.py` have the same wait in three places.
+- **A9. Fixed in the bridge.** "Always yes" in the app looped for ever on a pair like the two Scalelords (only the AI
+  declined after ten repeats). The bridge now counts how often an optional trigger has been set off by the one before
+  it; past ten, "Always yes" is held back and the player is asked, with "This has repeated 10 times." in the prompt,
+  for every such trigger until the stack is empty. Then "Always yes" holds again. `lifegain_test.py always_yes_loop`.
+- **A10. Fixed.** Tests that waited for a player to be active could miss a fast AI turn. `lifegain_test.py` had been
+  changed to wait for the turn number; the three waits in `altwin_test.py` and `cantlose_test.py` now do the same.
 - **B1, app check.** The bridge test shows the count only goes down; the app screenshots don't prove it either way.
 
 ## A. Engine and bridge bugs
