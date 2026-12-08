@@ -469,7 +469,7 @@ final class BridgeGui extends AbstractGuiGame {
             case "B" -> forge.card.MagicColor.BLACK;
             case "R" -> forge.card.MagicColor.RED;
             case "G" -> forge.card.MagicColor.GREEN;
-            default -> forge.card.MagicColor.COLORLESS;
+            default -> (byte) forge.card.mana.ManaAtom.COLORLESS;   // a mana type, not MagicColor's 0
         };
     }
 

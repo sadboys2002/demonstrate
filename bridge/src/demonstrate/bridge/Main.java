@@ -243,6 +243,12 @@ public final class Main {
             // ConcurrentModificationException in Tracker.unfreeze), so a test waits for that message.
             game.getAction().invoke(() -> {
               try {
+                // Forge empties a pool only when the new board names one, and by way of "lose unspent mana": with
+                // Kruphix on the old board the old mana turned colorless and stayed.
+                for (forge.game.player.Player p : game.getPlayers()) {
+                    p.getManaPool().resetPool();
+                    p.updateManaForView();
+                }
                 state.applyToGame(game);
                 // "ai": "rules" keeps the opponents on Forge's fixed rules, so a scripted scenario plays out the same
                 // way every time; otherwise they think ahead as they do in a real game.

@@ -23,8 +23,10 @@ import forge.util.collect.FCollection;
 /** Turns Forge's view objects into the JSON the app renders. Only what the local player may see is written. */
 final class StateWriter {
     private static final String[] MANA_NAMES = { "W", "U", "B", "R", "G", "C" };
+    // the pool is keyed by mana type, where colorless is its own bit (ManaAtom.COLORLESS, 32) and not MagicColor's 0:
+    // with MagicColor.COLORLESS here, colorless mana (Sol Ring, what Kruphix keeps) never reached the app
     private static final byte[] MANA_BYTES = { MagicColor.WHITE, MagicColor.BLUE, MagicColor.BLACK, MagicColor.RED,
-            MagicColor.GREEN, MagicColor.COLORLESS };
+            MagicColor.GREEN, (byte) forge.card.mana.ManaAtom.COLORLESS };
 
     private final Predicate<CardView> mayView;
     /** "Can't lose" and "can't win" log lines already sent in the current turn. */
@@ -82,7 +84,9 @@ final class StateWriter {
                     saidLastTurn.addAll(saidThisTurn);
                     saidThisTurn.clear();
                 } else if (e.type() == forge.game.GameLogEntryType.EFFECT_REPLACED && e.message() != null
-                        && (e.message().contains("lose the game") || e.message().contains("win the game"))
+                        // (the same for Kruphix and Horizon Stone, "If you would lose unspent mana, that mana becomes
+                        // colorless instead": one line per step of every turn while mana floats; the name bar shows it)
+                        && (e.message().contains("lose the game") || e.message().contains("win the game") || e.message().contains("lose unspent mana"))
                         && (!saidThisTurn.add(e.message()) || saidLastTurn.contains(e.message()))) {
                     continue;
                 }
@@ -143,6 +147,7 @@ final class StateWriter {
             }
         }
         o.add("mana", mana);
+        o.add("manaStays", manaStays(p, gv));
 
         o.addProperty("handCount", p.getZoneSize(ZoneType.Hand));
         o.addProperty("libraryCount", p.getZoneSize(ZoneType.Library));
@@ -232,6 +237,81 @@ final class StateWriter {
      * "source" is the card to name: for a spell's or an emblem's lasting effect, the card it came from.
      * Empty for a player who is out and once the game is over.
      */
+    /**
+     * What keeps this player's unspent mana from emptying at the end of a step, asked of Forge the way its own pool
+     * does (ManaPool.clearPool): [{"kind", "types", "source", "count"}], "types" being letters of W U B R G C.
+     *   keep     a card says this mana is not lost (Upwelling: every type; Omnath, Locus of Mana: green)
+     *   convert  a card turns mana that would be lost into the type in "types" (Kruphix, Horizon Stone: colorless)
+     *   turn     "count" mana now in the pool stays until end of turn (Shizuko, Karn, Legacy Reforged, Tanuki Transplanter)
+     */
+    private JsonArray manaStays(PlayerView p, GameView gv) {
+        JsonArray a = new JsonArray();
+        forge.game.Game game = gv.getGame();
+        forge.game.player.Player pl = game == null ? null : game.getPlayer(p);
+        if (pl == null || gv.isGameOver() || pl.getOutcome() != null) {
+            return a;
+        }
+        try {
+            for (forge.game.card.Card c : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+                for (forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
+                    if (st.checkConditions(forge.game.staticability.StaticAbilityMode.UnspentMana) && st.matchesValidParam("ValidPlayer", pl)) {
+                        manaStay(a, "keep", st.hasParam("ManaType") ? manaLetter(MagicColor.fromName(st.getParam("ManaType"))) : "WUBRGC", c, 0);
+                    }
+                }
+            }
+            for (forge.game.replacement.ReplacementEffect re : game.getReplacementHandler().getReplacementList(
+                    forge.game.replacement.ReplacementType.LoseMana, forge.game.ability.AbilityKey.mapFromAffected(pl),
+                    forge.game.replacement.ReplacementLayer.Other)) {
+                manaStay(a, "convert", "C", re.getHostCard(), 0);
+            }
+            int turn = 0;
+            StringBuilder types = new StringBuilder();
+            for (forge.game.mana.Mana m : pl.getManaPool()) {
+                if (m.isPersistentMana()) {
+                    turn++;
+                    String l = manaLetter(m.getColor());
+                    if (types.indexOf(l) < 0) {
+                        types.append(l);
+                    }
+                }
+            }
+            if (turn > 0) {
+                manaStay(a, "turn", types.toString(), null, turn);
+            }
+        } catch (RuntimeException ex) {
+            // the pool changed under us on the game thread: the next snapshot will have it
+        }
+        return a;
+    }
+
+    private static String manaLetter(byte type) {
+        for (int i = 0; i < MANA_BYTES.length; i++) {
+            if (MANA_BYTES[i] == type) {
+                return MANA_NAMES[i];
+            }
+        }
+        return "C";   // MagicColor's colorless is 0
+    }
+
+    private static void manaStay(JsonArray a, String kind, String types, forge.game.card.Card host, int count) {
+        forge.game.card.Card from = host == null ? null : host.getEffectSource();
+        String name = from != null ? from.getName() : host == null ? "" : host.getName();
+        for (com.google.gson.JsonElement e : a) {
+            JsonObject x = e.getAsJsonObject();
+            if (x.get("kind").getAsString().equals(kind) && x.get("source").getAsString().equals(name) && x.get("types").getAsString().equals(types)) {
+                return;   // two copies of a card say it once
+            }
+        }
+        JsonObject o = new JsonObject();
+        o.addProperty("kind", kind);
+        o.addProperty("types", types);
+        o.addProperty("source", name);
+        if (count > 0) {
+            o.addProperty("count", count);
+        }
+        a.add(o);
+    }
+
     private JsonArray shields(PlayerView p, GameView gv) {
         JsonArray a = new JsonArray();
         forge.game.Game game = gv.getGame();

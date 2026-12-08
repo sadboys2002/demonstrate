@@ -74,6 +74,104 @@ struct PlayerState: Decodable, Identifiable {
     var winSource: String?
     /// The cards that keep this player in the game, or keep them from winning it (see StateWriter.shields).
     var shields: [Shield]?
+    /// What keeps this player's unspent mana from emptying at the end of a step (see StateWriter.manaStays).
+    var manaStays: [ManaStay]?
+}
+
+/// One reason a player's unspent mana does not simply empty when a step ends.
+struct ManaStay: Decodable, Hashable {
+    /// keep (a card says this mana is not lost), convert (mana that would be lost becomes colorless instead),
+    /// turn (`count` mana now in the pool stays until end of turn)
+    var kind: String
+    /// Letters of W U B R G C: the types kept, the type converted to, or the types of the mana that stays this turn.
+    var types: String
+    /// The card to name; empty for "turn".
+    var source: String
+    var count: Int?
+}
+
+extension PlayerState {
+    static let manaTypes = ["W", "U", "B", "R", "G", "C"]
+    static let manaWords = ["W": "white", "U": "blue", "B": "black", "R": "red", "G": "green", "C": "colorless"]
+
+    /// The mana pool in W U B R G C order, without the empty types.
+    var floating: [(type: String, count: Int)] {
+        Self.manaTypes.compactMap { t in (mana[t] ?? 0) > 0 ? (t, mana[t]!) : nil }
+    }
+    var floatingTotal: Int { mana.values.reduce(0, +) }
+
+    private var stays: [ManaStay] { manaStays ?? [] }
+    /// Types a card keeps as they are.
+    private var keptTypes: Set<String> { Set(stays.filter { $0.kind == "keep" }.flatMap { $0.types.map(String.init) }) }
+    private var converts: Bool { stays.contains { $0.kind == "convert" } }
+    private var untilEndOfTurn: Int { stays.first { $0.kind == "turn" }?.count ?? 0 }
+    private func cards(_ kind: String) -> String {
+        var names: [String] = []
+        for s in stays where s.kind == kind && !s.source.isEmpty && !names.contains(s.source) { names.append(s.source) }
+        return names.joined(separator: ", ")
+    }
+    private func words(_ types: Set<String>) -> String {
+        Self.manaTypes.filter(types.contains).compactMap { Self.manaWords[$0] }.joined(separator: " and ")
+    }
+
+    /// A card keeps or converts this player's unspent mana, whether or not there is any right now.
+    var manaOutlasts: Bool { !keptTypes.isEmpty || converts }
+
+    /// What the end of the current step does to the mana now in the pool, in a few words, with the card behind it:
+    /// "stays · Upwelling", "becomes colorless · Kruphix, God of Horizons", "green stays · Omnath, Locus of Mana",
+    /// "3 stay this turn". Nil when it all simply empties.
+    var manaFate: String? {
+        let present = Set(floating.map(\.type))
+        guard !present.isEmpty else { return nil }
+        let lost = present.subtracting(keptTypes)
+        let kept = present.intersection(keptTypes)
+        if lost.isEmpty { return "stays · " + cards("keep") }
+        if converts {
+            // colorless that "becomes colorless" just stays
+            if lost == ["C"] { return "stays · " + (kept.isEmpty ? cards("convert") : "\(cards("keep")), \(cards("convert"))") }
+            if kept.isEmpty { return "becomes colorless · " + cards("convert") }
+            return "\(words(kept)) stays, the rest becomes colorless"   // two cards: their names are in the tooltip
+        }
+        var parts: [String] = []
+        if !kept.isEmpty { parts.append("only \(words(kept)) stays · " + cards("keep")) }
+        if untilEndOfTurn > 0 {
+            parts.append(untilEndOfTurn >= floatingTotal ? "stays this turn" : "\(untilEndOfTurn) of it stay\(untilEndOfTurn == 1 ? "s" : "") this turn")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
+
+    /// The standing rule, for a player with an empty pool: "Mana stays · Upwelling".
+    var manaRule: String? {
+        guard manaOutlasts else { return nil }
+        let all = keptTypes.count == Self.manaTypes.count
+        if all { return "Mana stays · " + cards("keep") }
+        if converts {
+            return keptTypes.isEmpty ? "Unspent mana becomes colorless · " + cards("convert")
+                : "\(words(keptTypes).capitalized) mana stays, other mana becomes colorless · \(cards("keep")), \(cards("convert"))"
+        }
+        return "\(words(keptTypes).capitalized) mana stays · " + cards("keep")
+    }
+
+    /// The tooltip: what is floating and what happens to it.
+    func manaSentence(you: Bool) -> String {
+        let who = you ? "You have" : "\(name) has"
+        let whose = you ? "Your" : "\(name)'s"
+        let pool = floating.map { "\($0.count) \(Self.manaWords[$0.type] ?? $0.type)" }.joined(separator: ", ")
+        var lines: [String] = []
+        if !floating.isEmpty { lines.append("\(who) \(pool) mana floating (unspent).") }
+        let all = keptTypes.count == Self.manaTypes.count
+        if all {
+            lines.append("\(whose) unspent mana is not lost as steps and turns end (\(cards("keep"))).")
+        } else {
+            if !keptTypes.isEmpty { lines.append("\(whose) unspent \(words(keptTypes)) mana is not lost as steps and turns end (\(cards("keep"))).") }
+            if converts { lines.append("\(keptTypes.isEmpty ? "Unspent" : "Other unspent") mana becomes colorless at the end of each step instead of being lost (\(cards("convert"))).") }
+            else if !floating.isEmpty && untilEndOfTurn < floatingTotal {
+                lines.append(keptTypes.isEmpty && untilEndOfTurn == 0 ? "It empties when this step ends." : "The rest empties when this step ends.")
+            }
+        }
+        if untilEndOfTurn > 0 { lines.append("\(untilEndOfTurn) of it stay\(untilEndOfTurn == 1 ? "s" : "") until end of turn.") }
+        return lines.joined(separator: "\n")
+    }
 }
 
 /// One card's hold on how a player's game can end.

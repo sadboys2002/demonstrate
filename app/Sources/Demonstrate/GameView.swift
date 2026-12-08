@@ -155,6 +155,9 @@ struct PlayerHeader: View {
                     .lineLimit(1)
                     .fixedSize()
                 }
+                if !player.lost, !player.floating.isEmpty || player.manaOutlasts {
+                    ManaPoolChip(player: player, you: player.id == state.me)
+                }
                 if !commanderDamageToMe.isEmpty {
                     // a row of its own: with two or three commanders at the table it would push the counts above off the bar
                     HStack(spacing: 5) {
@@ -177,6 +180,42 @@ struct PlayerHeader: View {
 /// One line of a name bar for the cards that keep the player in the game ("Can't lose · Platinum Angel"), or from
 /// winning it. Filled in once they are the only thing keeping the player in: at 0 or less life, ten poison, 21
 /// commander damage. All the cards of one kind share a line, so four Platinum Angels do not fill the bar.
+/// A player's floating (unspent) mana in their name bar, and what the end of the step does to it. With a card that
+/// keeps or converts unspent mana around, the rule is shown even while the pool is empty.
+struct ManaPoolChip: View {
+    let player: PlayerState
+    let you: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if !player.floating.isEmpty {
+                HStack(spacing: 5) {
+                    Text("MANA").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                    ForEach(player.floating, id: \.type) { m in
+                        HStack(spacing: 1.5) {
+                            ManaCostView(symbols: [m.type], size: 13)
+                            Text("\(m.count)").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.ink)
+                        }
+                    }
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+            if let line = player.floating.isEmpty ? player.manaRule : player.manaFate {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Image(systemName: line.contains("becomes colorless") ? "arrow.triangle.2.circlepath" : "pin.fill")
+                    Text(line).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(player.floating.isEmpty ? Theme.dim : Theme.selectable)
+            }
+        }
+        .help(player.manaSentence(you: you))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(player.manaSentence(you: you)))
+    }
+}
+
 struct ShieldChip: View {
     let state: GameState
     let player: PlayerState

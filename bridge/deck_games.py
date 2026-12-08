@@ -80,7 +80,7 @@ def play(seed, mode, decks, out, timeout):
         send({"t": "start", "human": decks[0], "ai": decks[1:4], "seed": seed, "humanAi": mode == "ai"})
 
         logf = open(f"{out}/g{seed}.log", "w", buffering=1)
-        t0 = time.time(); last_msg = t0; last_act = 0; state = None; lost_turn = {}
+        t0 = time.time(); last_msg = t0; last_act = 0; state = None; lost_turn = {}; last_pools = {}; last_phase = None
         quiet = 60 if mode == "pass" else 240   # an AI may think for a while with nothing to report
         while True:
             if time.time() - t0 > timeout:
@@ -104,6 +104,11 @@ def play(seed, mode, decks, out, timeout):
                 elif t == "state":
                     state = m; res["turn"] = max(res["turn"], m["turn"])
                     for e in m["log"]: logf.write(f"{int(time.time() - t0)} T{m['turn']} {e['type']}: {e['text']}\n")
+                    pools = {x["name"]: x["mana"] for x in m["players"] if x.get("mana")}
+                    if pools != last_pools or (pools and m["phase"] != last_phase):   # floating mana, as each step sees it
+                        logf.write(f"{int(time.time() - t0)} T{m['turn']} POOL: {m['phase']}: " + ("; ".join(
+                            n + " " + "".join(f"{{{c}}}x{k}" for c, k in v.items()) for n, v in pools.items()) or "empty") + "\n")
+                    last_pools = pools; last_phase = m["phase"]
                     res["outcomeLog"] += [e["text"] for e in m["log"] if e["type"] == "GAME_OUTCOME"]
                     for p in m["players"]:
                         if p["lost"]: lost_turn.setdefault(p["id"], m["turn"])

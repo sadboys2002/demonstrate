@@ -100,6 +100,12 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   "KEPT IN BY Platinum Angel", and the life total turns blue. "Can't win · ..." is the yellow line. Hover for the sentence.
   A trigger that returns every time it resolves (Transcendence at 20 life beside Platinum Angel) is passed for you from
   the fourth repeat; Forge ends that game as a draw after 50.
+- **Floating mana:** every player's unspent mana is in their name bar ("MANA", a symbol and a count per type), yours
+  also above the prompt buttons, where clicking a symbol pays with it. Auto spends floating mana before it taps anything.
+  When a card keeps mana from emptying, the line below says what the end of the step will do and names the card:
+  "stays · Upwelling", "becomes colorless · Kruphix, God of Horizons", "green stays, the rest becomes colorless"
+  (Omnath beside Kruphix), "3 of it stay this turn" (Shizuko, Karn, Tanuki Transplanter). With an empty pool the rule is
+  still there in grey ("Mana stays · Upwelling"). Hover for the sentence.
 - **Stops:** the Stops button on the turn strip chooses the steps where the game waits for you.
   "Pass until end of turn" is in the … menu next to the prompt buttons.
 
@@ -130,6 +136,10 @@ random precons and the shuffles' starting point. For each game it prints:
   (with the card), or an opponent's card winning the game (with the card);
 - the AI look-ahead errors in that game's engine log ("rollout failed", "Couldn't map"), and any other exception there;
 - anything nobody could answer: a stalled prompt, an engine crash or error, a question asked in a game with no human.
+
+The game log (`gN.log`) also has a `POOL` line whenever somebody's floating mana changes or is carried into another
+step, e.g. `T37 POOL: END_OF_TURN: Kruphix, God of Horizons {G}x67`. While an AI is thinking the numbers can dip and come
+back: it tries payments against its real pool.
 
 In `--mode pass` the first seat never plays a card, so put the deck you want to watch in the second seat
 (`--mode pass random "Ramirez Treasure [B3]"`).
@@ -164,6 +174,12 @@ Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refr
   Phyrexian Unlife turning damage into poison; Angel's Grace running out; Worship; Exquisite Archangel; Lich's Mastery;
   Abyssal Persecutor keeping three opponents at 0 in until it is sacrificed; and Transcendence beside Platinum Angel,
   a loop that ends in a draw after four presses of OK.
+- `python3 -I -u bridge/manapool_test.py` checks floating mana the same way: every player's pool in the state, colorless
+  included; the pool emptying with the step; Upwelling keeping all four players' mana from step to step and into the next
+  turn; Kruphix and Horizon Stone turning it colorless (and the log saying so once); Omnath keeping green only, alone and
+  beside Kruphix; mana that stays until end of turn; what the state says of each (`manaStays`); Auto paying from the pool
+  before it taps a land; clicking a symbol in the pool; undo and Cancel putting floating mana back; an AI casting a spell
+  with mana it carried into its turn.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
