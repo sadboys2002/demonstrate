@@ -102,6 +102,11 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   "KEPT IN BY Platinum Angel", and the life total turns blue. "Can't win · ..." is the yellow line. Hover for the sentence.
   A trigger that returns every time it resolves (Transcendence at 20 life beside Platinum Angel) is passed for you from
   the fourth repeat; Forge ends that game as a draw after 50.
+- **Poison and empty libraries:** poison counters are a chip in the name bar ("☠ 3 poison"); from seven on it is filled in
+  and counts against ten ("☠ 8/10 poison"), the way commander damage does from 15 ("⚔ 17/21"). The library count turns
+  yellow at ten cards and red at three, and a player with none gets a line of their own, "NO LIBRARY · out at next
+  draw": an empty library does not lose by itself, the next draw does. Infect damage to a creature arrives as -1/-1
+  counters ("1 -1/-1" on the tile, the smaller power and toughness beside it), never as damage. Hover for the sentence.
 - **Floating mana:** every player's unspent mana is in their name bar ("MANA", a symbol and a count per type), yours
   also above the prompt buttons, where clicking a symbol pays with it. Auto spends floating mana before it taps anything.
   When a card keeps mana from emptying, the line below says what the end of the step will do and names the card:
@@ -161,6 +166,8 @@ It ends with the tags of every deck at the table. Each game's result (`gN.json`)
 
 `Classifier.java` in the bridge tags cards from Forge's card scripts: `alt-win`, `self-loss`, `cant-lose`,
 `opponents-cant-win`, `cant-win`, `opponents-cant-lose`, `poison`, `energy`, `mana-doesnt-empty`, `infinite-combo`.
+`poison` is infect, toxic, poisonous or "poison counter" in the text; in a deck that has such a card, its proliferate
+cards carry the tag too (Contagion Clasp in a poison deck, not in a planeswalker deck).
 The engine sends the tags of our own decks with `ready` (`ours`), and answers `{"t":"classify","decks":[...]}` for any deck.
 `infinite-combo` marks cards whose whole two-card combo is in the deck; the list is `bridge/data/combos.txt`, taken from
 Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refresh).
@@ -189,6 +196,11 @@ Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refr
   Phyrexian Unlife turning damage into poison; Angel's Grace running out; Worship; Exquisite Archangel; Lich's Mastery;
   Abyssal Persecutor keeping three opponents at 0 in until it is sacrificed; and Transcendence beside Platinum Angel,
   a loop that ends in a draw after four presses of OK.
+- `python3 -I -u bridge/losses_test.py` checks the rarer ways out the same way: infect (-1/-1 counters on a creature and
+  no damage, poison and no life loss), toxic, proliferate offering only the players who have counters, the tenth poison
+  counter; an empty library (an opponent and me: in until the next draw, then out for decking, the others playing on);
+  Maze's End winning with the tenth Gate for me and for an AI, every other player marked as lost to it; and Door to
+  Nothingness used by me on an opponent and by an AI on me, with the card named and the game going on.
 - `python3 -I -u bridge/manapool_test.py` checks floating mana the same way: every player's pool in the state, colorless
   included; the pool emptying with the step; Upwelling keeping all four players' mana from step to step and into the next
   turn; Kruphix and Horizon Stone turning it colorless (and the log saying so once); Omnath keeping green only, alone and

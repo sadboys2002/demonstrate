@@ -37,7 +37,8 @@ import forge.item.PaperCard;
  *   opponents-cant-win  opponents can't win the game (replacement of GameWin, for opponents or for everyone)
  *   cant-win            you can't win the game (Abyssal Persecutor)
  *   opponents-cant-lose opponents can't lose the game
- *   poison              gives poison counters: infect, toxic, poisonous, or says "poison counter"
+ *   poison              gives poison counters: infect, toxic, poisonous, or says "poison counter"; in a deck that
+ *                       has such a card, the cards that proliferate as well (they add to the poison already given)
  *   energy              makes or spends {E}
  *   mana-doesnt-empty   unspent mana stays, or changes instead of being lost (UnspentMana, LoseMana, PersistentMana)
  *   infinite-combo      the deck holds every card of a known infinite combo this card is part of
@@ -121,6 +122,23 @@ final class Classifier {
         return tags;
     }
 
+    /** The card proliferates: an ability of its script does, or its text says so outside a reminder. */
+    static boolean proliferates(CardRules rules) {
+        if (rules == null) {
+            return false;
+        }
+        for (ICardFace face : rules.getAllFaces()) {
+            if (face == null) {
+                continue;
+            }
+            String oracle = face.getOracleText() == null ? "" : face.getOracleText().replaceAll("\\([^)]*\\)", "");
+            if (oracle.toLowerCase(Locale.ROOT).contains("proliferate")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void script(String line, Set<String> tags) {
         if (line.contains("$ WinsGame")) {
             tags.add("alt-win");
@@ -173,6 +191,21 @@ final class Classifier {
                 String name = e.getKey().getName();
                 names.put(key(name), name);
                 byCard.computeIfAbsent(name, n -> new TreeSet<>()).addAll(tags(e.getKey().getRules()));
+            }
+        }
+
+        // proliferate is poison in a deck that gives poison counters, and only there (Atraxa's planeswalkers)
+        if (byCard.values().stream().anyMatch(t -> t.contains("poison"))) {
+            for (DeckSection section : List.of(DeckSection.Commander, DeckSection.Main)) {
+                CardPool pool = deck.get(section);
+                if (pool == null) {
+                    continue;
+                }
+                for (Map.Entry<PaperCard, Integer> e : pool) {
+                    if (proliferates(e.getKey().getRules())) {
+                        byCard.get(e.getKey().getName()).add("poison");
+                    }
+                }
             }
         }
 

@@ -133,7 +133,7 @@ struct PlayerHeader: View {
                 }
                 HStack(spacing: 8) {
                     Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait").help("Cards in hand")
-                    Label("\(player.libraryCount)", systemImage: "square.stack.3d.up").help("Cards in library")
+                    LibraryCount(count: player.libraryCount, victim: player.id == state.me ? "you" : player.name, out: player.lost)
                     ZoneButton(title: "Graveyard", icon: "leaf", cards: player.graveyard)
                     ZoneButton(title: "Exile", icon: "circle.dashed", cards: player.exile)
                 }
@@ -142,6 +142,17 @@ struct PlayerHeader: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(Theme.dim)
                 .labelStyle(.titleAndIcon)
+                if player.libraryCount == 0, !player.lost {
+                    // a line of its own: the count above is one small number among four
+                    let tip = LibraryCount.sentence(0, victim: player.id == state.me ? "you" : player.name)
+                    Text("NO LIBRARY · out at next draw")
+                        .font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
+                        .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.danger))
+                        .help(tip)
+                        .accessibilityLabel(Text(tip))
+                }
                 if !player.counters.isEmpty {
                     // a row of its own: my own bar is 210 points wide, and one more item in the row above squeezed
                     // every number in it (hand, library, the counters themselves) down to nothing
@@ -153,7 +164,10 @@ struct PlayerHeader: View {
                                 .help("\(energy) energy counter\(energy == 1 ? "" : "s") ({E})")
                                 .accessibilityLabel(Text("\(energy) energy"))
                         }
-                        ForEach(player.counters.filter { $0.key != "Energy" }.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
+                        if let poison = player.counters["Poison"] {
+                            PoisonChip(amount: poison, victim: player.id == state.me ? "you" : player.name, out: player.lost)
+                        }
+                        ForEach(player.counters.filter { $0.key != "Energy" && $0.key != "Poison" }.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
                             Text("\(v) \(k)").foregroundStyle(Theme.danger)
                         }
                     }
@@ -302,6 +316,69 @@ struct CommanderDamageChip: View {
             .padding(.vertical, damage.close ? 1 : 0)
             .background(Capsule().fill(warn ? Theme.danger : .clear))
             .overlay(Capsule().strokeBorder(damage.close && !warn ? Theme.danger : .clear, lineWidth: 1))
+            .help(tip)
+            .accessibilityLabel(Text(tip))
+    }
+}
+
+/// "☠ 3 poison" in a name bar; from 7 on it is filled in and counts against the ten that put a player out.
+struct PoisonChip: View {
+    let amount: Int
+    /// "you" or the player's name, for the tooltip.
+    let victim: String
+    var out = false
+
+    static let lethal = 10
+    /// From here on the count is drawn as a warning.
+    static let warnAt = 7
+    private var close: Bool { amount >= Self.warnAt }
+    private var warn: Bool { close && !out }
+    private var tip: String {
+        let left = Self.lethal - amount
+        let head = "\(victim == "you" ? "You have" : "\(victim) has") \(amount) poison counter\(amount == 1 ? "" : "s")."
+        if left <= 0 { return head }
+        return head + " \(left) more and \(victim == "you" ? "you are" : "they are") out. Poison counters do not go away."
+    }
+
+    var body: some View {
+        Text(close ? "☠ \(amount)/\(Self.lethal) poison" : "☠ \(amount) poison")
+            .font(.system(size: 10.5, weight: close ? .heavy : .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(warn ? Color.white : Theme.danger)
+            .padding(.horizontal, close ? 5 : 0)
+            .padding(.vertical, close ? 1 : 0)
+            .background(Capsule().fill(warn ? Theme.danger : .clear))
+            .overlay(Capsule().strokeBorder(close && !warn ? Theme.danger : .clear, lineWidth: 1))
+            .help(tip)
+            .accessibilityLabel(Text(tip))
+    }
+}
+
+/// The library count in a name bar. Yellow from ten cards down, red from three: a player with no cards left is out
+/// the next time they would draw.
+struct LibraryCount: View {
+    let count: Int
+    /// "you" or the player's name, for the tooltip.
+    let victim: String
+    var out = false
+
+    static let lowAt = 10
+    static let criticalAt = 3
+    static func sentence(_ count: Int, victim: String) -> String {
+        let you = victim == "you"
+        if count == 0 { return "\(you ? "Your" : "\(victim)'s") library is empty: \(you ? "you are" : "they are") out the next time \(you ? "you" : "they") would draw a card." }
+        let head = "\(count) card\(count == 1 ? "" : "s") in \(you ? "your" : "\(victim)'s") library."
+        return count <= lowAt ? head + " With none left, \(you ? "you are" : "they are") out at \(you ? "your" : "their") next draw." : head
+    }
+    private var tint: Color? { out || count > Self.lowAt ? nil : count <= Self.criticalAt ? Theme.danger : Theme.selectable }
+
+    var body: some View {
+        let tip = out ? "Cards in library" : Self.sentence(count, victim: victim)
+        Label("\(count)", systemImage: tint == nil ? "square.stack.3d.up" : "square.stack.3d.up.trianglebadge.exclamationmark")
+            .fontWeight(tint == nil ? .regular : .heavy)
+            .foregroundStyle(tint ?? Theme.dim)
             .help(tip)
             .accessibilityLabel(Text(tip))
     }
