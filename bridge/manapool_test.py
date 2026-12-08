@@ -198,7 +198,49 @@ def t_ai(b):
     check(b.state["phase"] == "END_OF_TURN" and b.state["activePlayer"] != b.state["me"], f"(seen at its end step: {b.state['phase']})")
 
 
-TESTS = {f.__name__[2:]: f for f in [t_plain, t_upwelling, t_kruphix, t_horizon_stone, t_until_end_of_turn, t_pay, t_undo, t_ai]}
+def ai_turn(b):
+    """Let the first opponent play its turn; I stand at its end step afterwards."""
+    b.send({"t": "stops", "mine": ["MAIN1", "END_OF_TURN"], "theirs": ["END_OF_TURN"]})
+    for _ in range(12):
+        step(b)
+        if b.state["phase"] == "END_OF_TURN" and b.state["activePlayer"] == b.opp(0)["id"]: return
+    raise SystemExit("the AI's end step never came")
+
+
+def t_ai_pinnacle(b):
+    print("== an AI goes on feeding Helix Pinnacle past ten counters, with no more than it still needs (forge-ai-manapool.patch)")
+    board(b, "Forest", "", "Upwelling;Helix Pinnacle|Counters:TOWER=60", extra=["p1manapool=" + " ".join(["G"] * 30)])
+    tower = lambda: next(c for c in b.opp(0)["battlefield"] if c["name"] == "Helix Pinnacle")["counters"].get("tower", 0)
+    check(tower() == 60 and pool(b.opp(0)) == {"G": 30}, f"Helix Pinnacle starts with 60 counters and the AI with 30 green floating ({tower()}, {pool(b.opp(0))})")
+    ai_turn(b)
+    check(tower() == 90, f"after a turn round all 30 are on it: {tower()} counters")
+    # the game ends here, so this is the last scenario
+    board(b, "Forest", "", "Upwelling;Helix Pinnacle|Counters:TOWER=95", extra=["p1manapool=" + " ".join(["G"] * 30)])
+    b.send({"t": "stops", "mine": ["MAIN1"], "theirs": []})
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["gameOver"], "the game to end", 60, idle_ok=True); b.settle(1.0)
+    o = b.opp(0)
+    check(tower() == 100 and pool(o).get("G", 0) >= 25, f"from 95 it adds the five it needs and keeps the rest: {tower()} counters, pool {pool(o)}")
+    check(o.get("won") and o.get("winSource") == "Helix Pinnacle", f"and wins at its upkeep by Helix Pinnacle ({o.get('winSource')})")
+
+
+def t_ai_small_x(b):
+    print("== an AI with Kruphix keeps an X spell rather than cast it for X=2 from leftover mana (forge-ai-manapool.patch)")
+    lands = ";".join(["Forest|Tapped"] * 4 + ["Island|Tapped"] * 3)
+    def after(bf):
+        board(b, "Forest", "", bf, extra=["p1hand=Craw Wurm;Stonecoil Serpent"])
+        ai_turn(b)
+        return [c["name"] for c in b.opp(0)["battlefield"] if c["name"] not in ("Forest", "Island")], b.opp(0)["handCount"]
+    names, left = after(lands)
+    print("   without Kruphix:", names)
+    check("Stonecoil Serpent" in names, "without Kruphix it casts Stonecoil Serpent that turn")
+    names, left = after(lands + ";Kruphix, God of Horizons")
+    print("   with Kruphix:", names, "| cards in hand:", left)
+    check("Craw Wurm" in names and "Stonecoil Serpent" not in names and left == 1, "with Kruphix it casts Craw Wurm and keeps the Serpent for a bigger X")
+
+
+TESTS = {f.__name__[2:]: f for f in [t_plain, t_upwelling, t_kruphix, t_horizon_stone, t_until_end_of_turn, t_pay, t_undo, t_ai,
+                                     t_ai_small_x, t_ai_pinnacle]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
