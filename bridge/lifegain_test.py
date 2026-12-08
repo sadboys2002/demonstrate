@@ -182,7 +182,8 @@ def ai_turn(b, p1bf, p1hand, p1life, mylife=40, p0bf="Forest"):
              f"p1battlefield={p1bf}", f"p1hand={p1hand}", "p2battlefield=", "p2hand=", "p3battlefield=", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
     b.send({"t": "setup", "lines": lines, "ai": "rules"})
     b.wait(lambda s: s["activePlayer"] == b.opp(0)["id"] and b.opp(0)["life"] == p1life, "the new board", 30, idle_ok=True)
-    b.wait(lambda s: s["gameOver"] or b.me()["lost"] or s["activePlayer"] == b.opp(1)["id"], "opponent 1's turn to end", 90, idle_ok=True)
+    # the turn number, not "opponent 2 is active": an AI turn with an empty board can go by between two state messages
+    b.wait(lambda s: s["gameOver"] or b.me()["lost"] or s["turn"] > 6, "opponent 1's turn to end", 90, idle_ok=True)
     return b.opp(0)
 
 
