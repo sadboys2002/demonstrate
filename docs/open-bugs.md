@@ -26,6 +26,11 @@ B1–B4 in `c4a9b83` (bridge and app). Still open from sections A and B:
   for every such trigger until the stack is empty. Then "Always yes" holds again. `lifegain_test.py always_yes_loop`.
 - **A10. Fixed.** Tests that waited for a player to be active could miss a fast AI turn. `lifegain_test.py` had been
   changed to wait for the turn number; the three waits in `altwin_test.py` and `cantlose_test.py` now do the same.
+- **A11 (new). Log folding depends on timing.** With ten suites running at once, `lifegain_test.py`'s 36-trigger turn
+  logged 28 lines instead of 23: the repeated groups were folded line by line ("15 more times: You triggered Soul
+  Warden", one per line) instead of as one block ("the same 4 lines 15 more times"), and the last trigger pair was not
+  folded at all. Alone it passes. The bridge folds what arrives together, so a busy machine gets a longer log; the
+  check's limit is 24.
 - **B1, app check.** The bridge test shows the count only goes down; the app screenshots don't prove it either way.
 
 ## A. Engine and bridge bugs
