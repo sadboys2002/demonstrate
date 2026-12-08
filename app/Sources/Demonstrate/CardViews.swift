@@ -205,7 +205,21 @@ struct CardTile: View {
         return .none
     }
 
+    /// The creatures attacking this card (a planeswalker), mine or anybody's.
+    private var attackedBy: [Card] {
+        guard interactive, card.isWalker, let s = engine.state else { return [] }
+        return s.attackers(of: card)
+    }
+    /// My next declared attacker goes at this planeswalker.
+    private var aimedAt: Bool { interactive && engine.state?.attackAim?.id == card.id }
+    /// I am declaring attackers and could aim them at this planeswalker.
+    private var attackable: Bool {
+        guard interactive, card.isWalker, let s = engine.state, s.declaringAttackers, card.controller != s.me else { return false }
+        return s.attackableWalkers.contains { $0.id == card.id }
+    }
+
     private var borderColor: Color {
+        if aimedAt || !attackedBy.isEmpty { return Theme.danger }
         switch highlight {
         case .chosen: return Theme.chosen
         case .selectable: return Theme.selectable
@@ -213,6 +227,9 @@ struct CardTile: View {
         case .none: return .black.opacity(0.5)
         }
     }
+
+    /// Nothing to point out about this card: no highlight, not attacked, not aimed at.
+    private var plain: Bool { highlight == .none && !aimedAt && attackedBy.isEmpty }
 
     private var frameColor: Color { Theme.frame(card.colors, land: card.isLand) }
     private var frameFill: LinearGradient {
@@ -231,9 +248,16 @@ struct CardTile: View {
         .clipShape(RoundedRectangle(cornerRadius: style.corner))
         .overlay(
             RoundedRectangle(cornerRadius: style.corner)
-                .strokeBorder(borderColor, lineWidth: highlight == .none ? 1 : 2.5)
+                .strokeBorder(borderColor, lineWidth: plain ? 1 : 2.5)
         )
-        .shadow(color: highlight == .none ? .clear : borderColor.opacity(0.7), radius: 5)
+        .overlay {
+            // while I declare attackers: a planeswalker I could aim at, drawn like the opponents' name bars
+            if attackable, plain {
+                RoundedRectangle(cornerRadius: style.corner)
+                    .strokeBorder(Theme.selectable, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+            }
+        }
+        .shadow(color: plain ? .clear : borderColor.opacity(0.7), radius: 5)
         .overlay(alignment: .topTrailing) {
             if card.attacking || card.blocking {
                 Image(systemName: card.attacking ? "bolt.fill" : "shield.fill")
@@ -407,7 +431,8 @@ struct CardTile: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .padding(.horizontal, 3)
-                .background(RoundedRectangle(cornerRadius: 3).fill((card.attacking ? Theme.danger : Theme.chosen).opacity(0.9)))
+                .background(RoundedRectangle(cornerRadius: 3).fill((card.blocking ? Theme.chosen : Theme.danger).opacity(0.9)))
+                .help(combatHelp)
         }
     }
 
@@ -433,22 +458,47 @@ struct CardTile: View {
                 .padding(.horizontal, 4)
                 .background(RoundedRectangle(cornerRadius: 3).fill(.white.opacity(onPicture ? 0.92 : 0.55)))
         } else if let l = card.loyalty, !l.isEmpty {
+            // the loyalty shield of a printed planeswalker: its shape and the white edge keep it apart from a
+            // power/toughness box and readable on dark art
             Text(l)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.system(size: large ? 13 : 12, weight: .heavy, design: .rounded))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 5)
-                .background(RoundedRectangle(cornerRadius: 3).fill(.black.opacity(onPicture ? 0.85 : 0.7)))
+                .padding(.horizontal, 6)
+                .padding(.top, 1).padding(.bottom, 3)
+                .frame(minWidth: 24)
+                .background(LoyaltyShape().fill(.black.opacity(0.9)))
+                .overlay(LoyaltyShape().stroke(.white.opacity(0.9), lineWidth: 1.2))
+                .help("\(l) loyalty")
+                .accessibilityLabel(Text("\(l) loyalty"))
         }
     }
 
     /// "→ defender" on an attacker, "⛨ attacker" on a blocker.
     private var combatNote: String? {
-        guard interactive, let s = engine.state, card.attacking || card.blocking else { return nil }
+        guard interactive, let s = engine.state else { return nil }
+        let on = attackedBy
+        if !on.isEmpty {
+            // a planeswalker under attack: how many creatures, and the damage coming through as the blocks stand
+            let dmg = s.unblockedDamage(to: card)
+            return style == .scan ? "⚔ \(dmg) dmg" : "⚔ ×\(on.count) · \(dmg) dmg"   // a scan is 58 points wide
+        }
+        if aimedAt { return style == .scan ? "⚔ target" : "⚔ your target" }
+        guard card.attacking || card.blocking else { return nil }
         if let entry = s.combat.first(where: { $0.attacker == card.id }) {
             return "→ " + s.defenderName(entry)
         }
         let blocked = s.combat.filter { $0.blockers.contains(card.id) }.compactMap { s.card($0.attacker)?.name }
         return blocked.isEmpty ? nil : "blocks " + blocked.joined(separator: ", ")
+    }
+
+    private var combatHelp: String {
+        guard let s = engine.state else { return "" }
+        let on = attackedBy
+        guard !on.isEmpty else { return aimedAt ? "Your next attackers go at \(card.name)" : "" }
+        let dmg = s.unblockedDamage(to: card)
+        let names = on.map { c in "\(c.name)\(c.power.map { " (\($0))" } ?? "")" }.joined(separator: ", ")
+        let fate = Int(card.loyalty ?? "").map { dmg >= $0 ? " That is enough to destroy it." : " It would be left with \($0 - dmg) loyalty." } ?? ""
+        return "\(card.name) is attacked by \(names). \(dmg) damage is unblocked.\(fate)"
     }
 
     private var removableFromCombat: Bool {
@@ -463,11 +513,31 @@ struct CardTile: View {
         if card.commander { parts.append("Cmdr") }
         if !short, card.token { parts.append("Token") }
         if card.sick && card.isCreature && !card.tapped { parts.append("Sick") }
-        for (name, n) in card.counters.sorted(by: { $0.key < $1.key }) {
+        // loyalty counters are the number in the shield; twice on one tile, the second covered the card
+        let shown = card.loyalty?.isEmpty == false && card.power == nil ? card.counters.filter { $0.key != "Loyalty" } : card.counters
+        for (name, n) in shown.sorted(by: { $0.key < $1.key }) {
             parts.append("\(n) \(name)")
         }
         if card.damage > 0 { parts.append("\(card.damage) dmg") }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// The outline of a planeswalker's loyalty box: flat on top, a point at the bottom.
+struct LoyaltyShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let dip = min(4, r.height * 0.22), c: CGFloat = 3
+        p.move(to: CGPoint(x: r.minX + c, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - c, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + c), control: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - dip))
+        p.addLine(to: CGPoint(x: r.midX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY - dip))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + c))
+        p.addQuadCurve(to: CGPoint(x: r.minX + c, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
+        p.closeSubpath()
+        return p
     }
 }
 

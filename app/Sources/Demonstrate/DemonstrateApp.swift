@@ -303,6 +303,7 @@ struct LobbyView: View {
 
 /// Test scaffolding, driven by environment variables so it never runs in normal use:
 ///   DEMONSTRATE_AUTOSTART=1         start a game with the first four precons as soon as the engine is ready (2: the next four...)
+///   DEMONSTRATE_DECK=<name>         with AUTOSTART: my deck is that one from decks/ ("Atraxa Superfriends [B2]")
 ///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
 ///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25) and quit
 ///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
@@ -319,7 +320,11 @@ final class DebugPilot {
                 // @Published fires in willSet; start after the engine has finished handling "ready"
                 // DEMONSTRATE_AUTOSTART=2, 3... takes the next four precons instead of the first four
                 let from = (max(1, Int(env["DEMONSTRATE_AUTOSTART"] ?? "") ?? 1) - 1) * 4 % max(1, decks.count - 3)
-                DispatchQueue.main.async { engine.startGame(human: decks[from], ai: Array(decks[(from + 1)...(from + 3)])) }
+                // DEMONSTRATE_DECK=<name of a deck in decks/> puts that deck in my seat
+                DispatchQueue.main.async {
+                    let mine = env["DEMONSTRATE_DECK"].flatMap { name in engine.ourDecks.first { $0.name == name }?.path }
+                    engine.startGame(human: mine ?? decks[from], ai: Array(decks[(from + 1)...(from + 3)]))
+                }
             }.store(in: &bag)
         }
         if let until = env["DEMONSTRATE_AUTOPILOT"].flatMap(Int.init) {
@@ -382,6 +387,7 @@ final class DebugPilot {
     // DEMONSTRATE_SCRIPT=<file of JSON lines>. The pilot passes priority until it is my first main phase, then
     // runs one step every 0.6 s:
     //   {"setup": ["p0battlefield=...", ...]}   replace the board (bridge test hook); the next step waits for it to finish
+    //                                            ("ai": "rules" keeps the opponents on Forge's fixed rules)
     //   {"send": {"t": "crashTest"}}             any raw message to the engine
     //   {"ok": true} / {"cancel": true}          press a prompt button
     //   {"card": "Name", "of": 0, "n": 0}        click the n-th card of that name (battlefield, then hand, then command zone);
@@ -393,6 +399,10 @@ final class DebugPilot {
     //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input)
     //   {"dismiss": true}                        close the sample dialog
     //   {"manual": true}                         stop answering real questions; leave their dialogs up
+    //   {"answer": [0, 2]}  {"answer": "Draw"}   answer the real question that is up: item indices (a button's index for a
+    //                                            confirm), or the first item or button whose text contains the words
+    //   {"untilBlock": true}                     press OK until I am asked to declare blockers (gives up after 90 s)
+    //   {"dump": "/path.json"}                   write the prompt, the combat and the questions that are up to a file
     //   {"autoplay": "/dir", "every": 4}         play the game out (cards from hand, no attacks); every 4th turn a picture of the window goes
     //                                            to /dir with the attached cards listed in /dir/attached.txt; quits at the end
     //   {"tiles": "scan"}                        draw cards as "art", "scan" or "text" for this run (see TileStyle)
@@ -438,7 +448,7 @@ final class DebugPilot {
         if let lines = step["setup"] as? [String] {
             // The engine replaces the board on another thread: the next step waits until it says it has finished.
             let before = engine.setupsDone
-            engine.send(["t": "setup", "lines": lines])
+            engine.send(["t": "setup", "lines": lines, "ai": step["ai"] as? String ?? ""])
             afterSetup(before, engine, deadline: Date().addingTimeInterval(30)) { self.step(steps.dropFirst(), engine) }
             return
         } else if let raw = step["send"] as? [String: Any] {
@@ -470,6 +480,19 @@ final class DebugPilot {
             engine.watching = true
         } else if step["manual"] != nil {
             manualAsks = true
+        } else if let value = step["answer"], let a = engine.asks.first(where: { $0.id >= 0 }) {
+            var picked = value as? [Int] ?? []
+            if let words = value as? String {
+                let labels = a.kind == "confirm" ? a.options ?? [] : (a.items ?? []).map { Card.plain($0.label) }
+                picked = labels.firstIndex { $0.localizedCaseInsensitiveContains(words) }.map { [$0] } ?? []
+                if picked.isEmpty { NSLog("Demonstrate script: nothing to answer with %@ among %@", words, labels.description) }
+            }
+            if a.kind == "confirm" { engine.answer(a, value: picked.first ?? 0) } else { engine.answer(a, value: picked) }
+        } else if step["untilBlock"] != nil {
+            pressOK(until: "", engine, deadline: Date().addingTimeInterval(90), blockers: true) { self.step(steps.dropFirst(), engine) }
+            return
+        } else if let path = step["dump"] as? String {
+            Self.dump(engine, to: path)
         } else if let dir = step["autoplay"] as? String {
             autoplay(engine, dir: dir, every: step["every"] as? Int ?? 4)
             return
@@ -584,12 +607,12 @@ final class DebugPilot {
     /// Passes priority until it is mine in `phase` with nothing on the stack, then runs `next`. OK is pressed once per
     /// prompt (again after 1.5 s of nothing), so that a slow update is not answered twice.
     private func pressOK(until phase: String, _ engine: Engine, deadline: Date, lastKey: String = "", lastPress: Date = .distantPast,
-                         _ next: @escaping () -> Void) {
+                         blockers: Bool = false, _ next: @escaping () -> Void) {
         var key = lastKey, pressed = lastPress
         if let s = engine.state {
             let p = s.prompt
-            if engine.gameOver || s.mePlayer?.lost == true || Date() > deadline
-                || (s.phase == phase && s.activePlayer == s.me && p.okEnabled && s.stack.isEmpty && p.message.contains("Priority")) {
+            if engine.gameOver || s.mePlayer?.lost == true || Date() > deadline || (blockers && s.declaringBlockers)
+                || (!blockers && s.phase == phase && s.activePlayer == s.me && p.okEnabled && s.stack.isEmpty && p.message.contains("Priority")) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: next)
                 return
             }
@@ -601,7 +624,42 @@ final class DebugPilot {
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            self.pressOK(until: phase, engine, deadline: deadline, lastKey: key, lastPress: pressed, next)
+            self.pressOK(until: phase, engine, deadline: deadline, lastKey: key, lastPress: pressed, blockers: blockers, next)
+        }
+    }
+
+    /// What a picture cannot be searched for: the prompt, who attacks what, and the questions on screen, as JSON.
+    private static func dump(_ engine: Engine, to path: String) {
+        var out: [String: Any] = [:]
+        if let s = engine.state {
+            let p = s.prompt
+            func names(_ ids: [Int]) -> [String] { ids.map { s.card($0)?.name ?? "#\($0)" } }
+            out["turn"] = s.turn
+            out["phase"] = s.phase ?? ""
+            out["prompt"] = ["message": p.message, "ok": p.okEnabled, "okLabel": p.okLabel ?? "", "cancel": p.cancelEnabled,
+                             "cancelLabel": p.cancelLabel ?? "", "selectable": names(p.selectableCards), "actionable": names(p.actionableCards),
+                             "chosen": names(p.chosen), "selectablePlayers": p.selectablePlayers.map { s.player($0)?.name ?? "?" },
+                             "chosenPlayers": p.chosenPlayers.map { s.player($0)?.name ?? "?" }, "min": p.min ?? -1, "max": p.max ?? -1]
+            out["combat"] = s.combat.map { ["attacker": s.card($0.attacker)?.name ?? "?", "defender": s.defenderName($0), "blockers": names($0.blockers)] }
+            out["stack"] = s.stack.map { "\($0.sourceName ?? "?"): \(Card.plain($0.text ?? ""))" }
+            out["players"] = s.players.map { pl in
+                ["name": pl.name, "life": pl.life, "lost": pl.lost, "won": pl.won ?? false, "library": pl.libraryCount, "hand": pl.handCount,
+                 "counters": pl.counters, "lossReason": pl.lossReason ?? "", "lossSource": pl.lossSource ?? "", "winSource": pl.winSource ?? "",
+                 "battlefield": pl.battlefield.map { c in
+                     c.name + (c.loyalty.map { " L\($0)" } ?? "") + (c.counters.isEmpty ? "" : " \(c.counters)") + (c.tapped ? " T" : "")
+                 }] as [String: Any]
+            }
+        }
+        out["asks"] = engine.asks.map { a in
+            ["kind": a.kind, "title": a.title ?? "", "message": a.message ?? "", "min": a.min ?? -1, "max": a.max ?? -1, "options": a.options ?? [],
+             "items": (a.items ?? []).map { "\($0.enabled == false ? "(off) " : "")\(Card.plain($0.label))" }] as [String: Any]
+        }
+        out["gameOver"] = engine.gameOver
+        out["winner"] = engine.winner ?? ""
+        out["notice"] = engine.notice ?? ""
+        out["log"] = engine.log.suffix(25).map { Card.plain($0.text) }
+        if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: URL(fileURLWithPath: path))
         }
     }
 

@@ -87,12 +87,23 @@ drawn. A new style is a case in `TileStyle` and a face in `CardTile` (`app/Sourc
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
 start a game, play itself to a turn and save a picture of its window (see `DebugPilot`).
+`DEMONSTRATE_DECK="Atraxa Superfriends [B2]"` puts a deck from `decks/` in your seat of that game.
 
 ## Combat and prompts
 
 - **Attacking:** on your declare-attackers step, pick who to aim at (the chips above OK, or click an opponent's
   name bar, or a planeswalker), then click creatures. Click an attacker again, or right-click → Remove from combat,
   to take it back. Cancel is "Alpha Strike" until something attacks, then "Call Back".
+  While you aim, every opponent's planeswalker has a dashed edge and a chip of its own under "AIM ATTACKERS AT" (name and
+  loyalty); the one you aimed at turns red ("⚔ your target").
+- **Planeswalkers:** loyalty is the number in the shield at the bottom right of the tile, in every card style. Clicking
+  your planeswalker lists its abilities with the cost as a badge (green +, red −); one you cannot use is greyed out and
+  says why ("Needs 7 loyalty, has 4", "Already used an ability this turn", "Only in your main phase, with an empty
+  stack"). A planeswalker under attack, yours or anyone's, has a red edge and "⚔ ×4 · 7 dmg": the attackers and the
+  damage that is unblocked as the blocks stand. When it is yours, the block prompt says what that leaves it with.
+- **Proliferate:** click the permanents and players with a yellow edge; chosen ones turn blue (a player's bar says
+  CHOSEN). Nothing is chosen for you. The second button selects everything of yours (permanents, not your own poison),
+  then everything, then clears.
 - **Blocking:** click an attacker, then the creatures that block it. Several blockers on one attacker is fine.
 - **Damage:** Forge follows the current rules, so there is no blocker-ordering step. When damage can be split
   (several blockers, trample) a dialog asks for the split and enforces lethal-before-trample.
@@ -105,7 +116,8 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
 - **Poison and empty libraries:** poison counters are a chip in the name bar ("☠ 3 poison"); from seven on it is filled in
   and counts against ten ("☠ 8/10 poison"), the way commander damage does from 15 ("⚔ 17/21"). The library count turns
   yellow at ten cards and red at three, and a player with none gets a line of their own, "NO LIBRARY · out at next
-  draw": an empty library does not lose by itself, the next draw does. Infect damage to a creature arrives as -1/-1
+  draw": an empty library does not lose by itself, the next draw does. With Jace, Wielder of Mysteries or Laboratory
+  Maniac out the line is green instead, "NO LIBRARY · next draw wins". Infect damage to a creature arrives as -1/-1
   counters ("1 -1/-1" on the tile, the smaller power and toughness beside it), never as damage. Hover for the sentence.
 - **Floating mana:** every player's unspent mana is in their name bar ("MANA", a symbol and a count per type), yours
   also above the prompt buttons, where clicking a symbol pays with it. Auto spends floating mana before it taps anything.

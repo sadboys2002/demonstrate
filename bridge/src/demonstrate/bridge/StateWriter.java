@@ -270,6 +270,7 @@ final class StateWriter {
      *   zeroLife   "you don't lose the game for having 0 or less life" (Phyrexian Unlife)
      *   rescue     "if you would lose the game, instead ..." (Exquisite Archangel): it works once
      *   lifeFloor  "damage that would reduce your life total to less than 1 reduces it to 1 instead" (Worship)
+     *   drawWins   with an empty library: this player's next draw wins the game (Jace, Wielder of Mysteries)
      *   cantWin    this player can't win the game (an opponent's Platinum Angel, their own Abyssal Persecutor)
      * "source" is the card to name: for a spell's or an emblem's lasting effect, the card it came from.
      * Empty for a player who is out and once the game is over.
@@ -375,6 +376,22 @@ final class StateWriter {
                 forge.game.ability.AbilityKey.mapFromAffected(pl), null)) {
             if (re.getLayer() == forge.game.replacement.ReplacementLayer.CantHappen) {
                 shield(a, "cantWin", re);
+            }
+        }
+        if (pl.getZone(forge.game.zone.ZoneType.Library).isEmpty()) {
+            // "if you would draw a card while your library has no cards in it, you win the game instead"
+            // (Laboratory Maniac, Jace, Wielder of Mysteries): the next draw is a win, not the loss it is for anyone else
+            try {
+                for (forge.game.replacement.ReplacementEffect re : rh.getReplacementList(forge.game.replacement.ReplacementType.Draw,
+                        forge.game.ability.AbilityKey.mapFromAffected(pl), null)) {
+                    forge.game.card.Card host = re.getHostCard();
+                    String with = re.getParam("ReplaceWith");
+                    if (host != null && with != null && host.getSVar(with).contains("WinsGame")) {
+                        shield(a, "drawWins", re);
+                    }
+                }
+            } catch (RuntimeException ex) {
+                System.err.println("[bridge] shields: could not ask about a draw from an empty library: " + ex);
             }
         }
         if (pl.getLife() >= 1) {

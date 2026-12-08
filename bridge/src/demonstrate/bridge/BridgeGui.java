@@ -315,7 +315,18 @@ final class BridgeGui extends AbstractGuiGame {
         String looping = loopNote;
         p.addProperty("message", looping != null ? looping : energyQuestion(tidy(promptMessage)));
         p.addProperty("okLabel", okLabel);
-        p.addProperty("cancelLabel", cancelLabel);
+        // Proliferate turns Cancel into a button that selects in turns everything of mine, everything, nothing;
+        // Forge labels it with the bare word for what the next press selects.
+        String cancelWords = cancelLabel;
+        if (promptMessage != null && promptMessage.contains("for proliferate") && cancelWords != null) {
+            cancelWords = switch (cancelWords.toLowerCase(java.util.Locale.ROOT)) {
+                case "mine" -> "Select mine";
+                case "all" -> "Select all";
+                case "none", "clear all" -> "Clear";
+                default -> cancelWords;
+            };
+        }
+        p.addProperty("cancelLabel", cancelWords);
         p.addProperty("okEnabled", okEnabled && looping == null);
         p.addProperty("cancelEnabled", cancelEnabled && looping == null);
         IGameController controller = getGameController();
@@ -837,7 +848,9 @@ final class BridgeGui extends AbstractGuiGame {
         req.addProperty("title", "Choose ability to play");
         req.addProperty("min", 0);
         req.addProperty("max", 1);
-        req.add("items", items(abilities, null));
+        JsonArray rows = items(abilities, null);
+        explainLoyaltyAbilities(hostCard, rows);
+        req.add("items", rows);
         req.add("preselected", new JsonArray());
         if (hostCard != null) {
             req.add("card", writer.card(hostCard));
@@ -848,6 +861,49 @@ final class BridgeGui extends AbstractGuiGame {
         }
         SpellAbilityView sa = abilities.get(picked.get(0));
         return triggerEvent == null || sa.canPlay() ? sa : null;
+    }
+
+    private static final java.util.regex.Pattern LOYALTY_COST = java.util.regex.Pattern.compile("^\\s*([+\\-\u2212]?)(\\d+|X):");
+
+    /**
+     * A planeswalker's abilities: each row gets its loyalty cost apart from the words ("loyalty": "+1", "-3", "0"), and a
+     * row that cannot be chosen says why ("why"): used this turn already, not enough loyalty, or not the moment for it.
+     */
+    private void explainLoyaltyAbilities(CardView hostCard, JsonArray rows) {
+        try {
+            GameView gv = getGameView();
+            forge.game.Game game = gv == null ? null : gv.getGame();
+            forge.game.card.Card card = game == null || hostCard == null ? null : game.findById(hostCard.getId());
+            if (card == null || !card.isPlaneswalker()) {
+                return;
+            }
+            int loyalty = card.getCurrentLoyalty();
+            forge.game.player.Player turn = game.getPhaseHandler().getPlayerTurn();
+            PhaseType phase = game.getPhaseHandler().getPhase();
+            boolean myMain = turn != null && turn.equals(card.getController()) && phase != null && phase.isMain() && game.getStack().isEmpty();
+            for (JsonElement e : rows) {
+                JsonObject row = e.getAsJsonObject();
+                java.util.regex.Matcher m = LOYALTY_COST.matcher(row.get("label").getAsString());
+                if (!m.find()) {
+                    continue;
+                }
+                boolean minus = !m.group(1).isEmpty() && !"+".equals(m.group(1));
+                row.addProperty("loyalty", (minus ? "\u2212" : "0".equals(m.group(2)) ? "" : "+") + m.group(2));
+                if (!row.has("enabled") || row.get("enabled").getAsBoolean()) {
+                    continue;
+                }
+                int need = "X".equals(m.group(2)) ? 0 : Integer.parseInt(m.group(2));
+                if (card.getPlaneswalkerAbilityActivated() > 0) {
+                    row.addProperty("why", "Already used an ability this turn");
+                } else if (minus && need > loyalty) {
+                    row.addProperty("why", "Needs " + need + " loyalty, has " + loyalty);
+                } else if (!myMain) {
+                    row.addProperty("why", "Only in your main phase, with an empty stack");
+                }
+            }
+        } catch (RuntimeException ex) {
+            System.err.println("[bridge] loyalty abilities: " + ex);
+        }
     }
 
     private List<Integer> distribute(String title, int total, JsonArray targets, boolean atLeastOne, boolean maySkip, JsonObject extra) {

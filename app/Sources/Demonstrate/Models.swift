@@ -35,7 +35,30 @@ struct GameState: Decodable {
 
     /// True while the local player is choosing attackers.
     var declaringAttackers: Bool {
-        phase == "COMBAT_DECLARE_ATTACKERS" && activePlayer == me && !prompt.chosenPlayers.isEmpty
+        guard phase == "COMBAT_DECLARE_ATTACKERS", activePlayer == me else { return false }
+        // aimed at a player, or at a planeswalker: then the prompt's chosen thing is a card and no player is
+        return !prompt.chosenPlayers.isEmpty || attackAim != nil
+    }
+
+    /// The opponent's planeswalker my next declared attacker will go at, if I aimed at one.
+    var attackAim: Card? {
+        guard phase == "COMBAT_DECLARE_ATTACKERS", activePlayer == me, prompt.chosenPlayers.isEmpty, prompt.message.contains("to attack") else { return nil }
+        return prompt.chosen.lazy.compactMap { card($0) }.first { $0.controller != me && $0.isWalker }
+    }
+
+    /// Opponents' planeswalkers, which can be attacked in place of their controller.
+    var attackableWalkers: [Card] {
+        opponents.filter { !$0.lost }.flatMap { $0.battlefield.filter(\.isWalker) }
+    }
+
+    /// The creatures attacking this permanent (a planeswalker).
+    func attackers(of card: Card) -> [Card] {
+        combat.filter { $0.defenderCard == card.id }.compactMap { self.card($0.attacker) }
+    }
+
+    /// Their combined power, leaving out the blocked ones.
+    func unblockedDamage(to card: Card) -> Int {
+        combat.filter { $0.defenderCard == card.id && $0.blockers.isEmpty }.compactMap { self.card($0.attacker)?.power }.reduce(0) { $0 + max(0, $1) }
     }
 
     /// True while the local player is choosing blockers.
@@ -176,7 +199,8 @@ extension PlayerState {
 
 /// One card's hold on how a player's game can end.
 struct Shield: Decodable, Hashable {
-    /// cantLose, zeroLife (no loss for 0 or less life), rescue (replaces the loss, once), lifeFloor (damage stops at 1 life), cantWin
+    /// cantLose, zeroLife (no loss for 0 or less life), rescue (replaces the loss, once), lifeFloor (damage stops at 1 life), cantWin,
+    /// drawWins (library empty: the next draw wins the game)
     var kind: String
     /// The card to name.
     var source: String
@@ -342,6 +366,8 @@ struct Card: Decodable, Identifiable, Equatable {
 
     var isLand: Bool { land ?? false }
     var isCreature: Bool { creature ?? false }
+    /// A planeswalker that is not also a creature right now: it shows loyalty where a creature shows power/toughness.
+    var isWalker: Bool { loyalty?.isEmpty == false && power == nil }
 
     /// Mana symbols of the cost, e.g. "{1}{W}{B}" -> ["1", "W", "B"]. Empty for lands.
     var costSymbols: [String] {
@@ -445,6 +471,10 @@ struct AskItem: Decodable {
     var maxAmount: Int?
     var cardName: String?
     var defender: Bool?
+    /// A planeswalker ability's cost, apart from the words: "+1", "−3", "0".
+    var loyalty: String?
+    /// Why the item cannot be chosen ("Needs 7 loyalty, has 4").
+    var why: String?
 }
 
 struct Envelope: Decodable {

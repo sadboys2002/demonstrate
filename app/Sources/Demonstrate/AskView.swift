@@ -41,7 +41,7 @@ struct AskOverlay: View {
 
 /// Tall enough for the rows, up to a scrolling maximum.
 private func listHeight(_ items: [AskItem]) -> CGFloat {
-    let rows = items.reduce(CGFloat(0)) { $0 + ($1.card != nil ? 78 : 34) + 4 }
+    let rows = items.reduce(CGFloat(0)) { $0 + ($1.card != nil ? 78 : $1.enabled == false && $1.why != nil ? 58 : 34) + 4 }
     return min(380, max(40, rows))
 }
 
@@ -52,11 +52,36 @@ private struct ItemRow: View {
             if let card = item.card {
                 CardTile(card: card, interactive: false)
             }
-            Text(Card.plain(item.label))
-                .font(.system(size: 12.5))
-                .foregroundStyle(item.enabled == false ? Theme.dim : Theme.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if let cost = item.loyalty {
+                // the cost apart from the words: plus and minus are told apart at a glance, also by colour
+                Text(cost)
+                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 22)
+                    .background(LoyaltyShape().fill(off ? Color.gray.opacity(0.5) : cost.hasPrefix("+") ? Theme.actionable.opacity(0.75)
+                                                    : cost.hasPrefix("−") ? Theme.danger.opacity(0.8) : Color.gray))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.loyalty == nil ? Card.plain(item.label) : Self.withoutCost(Card.plain(item.label)))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(off ? Theme.dim.opacity(0.7) : Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if off, let why = item.why {
+                    Label(why, systemImage: "nosign")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Theme.selectable)
+                }
+            }
         }
+        .help(off ? item.why ?? "Not available now" : "")
+    }
+
+    private var off: Bool { item.enabled == false }
+
+    /// "+1: Draw a card." without the "+1: " the badge already shows.
+    private static func withoutCost(_ label: String) -> String {
+        guard let colon = label.firstIndex(of: ":"), label.distance(from: label.startIndex, to: colon) <= 4 else { return label }
+        return label[label.index(after: colon)...].trimmingCharacters(in: .whitespaces)
     }
 }
 

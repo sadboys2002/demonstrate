@@ -368,12 +368,18 @@ def t_planeswalker(b):
     click(b, ch, 0.8); pass_until_empty(b)
     show_asks(seen)
     check(any(a["kind"] == "choose" and len(a["items"]) >= 3 for a in seen), "clicking Chandra lists her loyalty abilities")
+    costs = [it.get("loyalty") for a in seen if a["kind"] == "choose" for it in a["items"]]
+    check(costs[:4] == ["+1", "+1", "\u22123", "\u22127"], f"each ability comes with its loyalty cost ({costs})")
+    why = [it.get("why") for a in seen if a["kind"] == "choose" for it in a["items"] if it.get("enabled") is False]
+    check(why == ["Needs 7 loyalty, has 4"], f"the ultimate she cannot pay for says why ({why})")
     check(mine(b, "Chandra, Torch of Defiance").get("loyalty") == "5", f"+1 took her to 5 ({mine(b, 'Chandra, Torch of Defiance').get('loyalty')})")
     check([p["life"] for p in b.state["players"] if p["id"] != b.state["me"]] == [38, 38, 38], "each opponent took 2")
     seen.clear()
     click(b, mine(b, "Chandra, Torch of Defiance"), 0.8)
     show_asks(seen)
     check(not seen or all(it.get("enabled") is False for a in seen for it in a.get("items", [])) or b.state["stack"] == [], "a second activation this turn is refused")
+    why = {it.get("why") for a in seen for it in a.get("items", [])}
+    check(why == {"Already used an ability this turn"}, f"and every ability says it was used this turn ({why})")
     for a in list(seen): pass
     b.ask_handler = None
     if b.state["prompt"]["cancelEnabled"] and "priority" not in msg(b).lower(): b.send({"t": "cancel"}); b.settle(0.4)

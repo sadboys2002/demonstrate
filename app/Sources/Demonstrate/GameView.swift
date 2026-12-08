@@ -64,9 +64,11 @@ struct PlayerHeader: View {
     private var selectable: Bool { state.prompt.selectablePlayers.contains(player.id) }
     /// The opponent my next declared attacker will go at.
     private var attackTarget: Bool { state.declaringAttackers && state.prompt.chosenPlayers.contains(player.id) }
+    /// Picked in a prompt that lets me choose players (proliferate, "any number of target players").
+    private var picked: Bool { !state.declaringAttackers && state.prompt.chosenPlayers.contains(player.id) }
     private var canBeAttacked: Bool { state.declaringAttackers && player.id != state.me && !player.lost }
     private var incoming: Int { state.combat.filter { $0.defenderPlayer == player.id }.count }
-    private var edge: Color { attackTarget ? Theme.danger : selectable || canBeAttacked ? Theme.selectable : .clear }
+    private var edge: Color { attackTarget ? Theme.danger : picked ? Theme.chosen : selectable || canBeAttacked ? Theme.selectable : .clear }
     /// Commander damage this player has taken, one entry per dealing commander.
     private var commanderDamageToMe: [CommanderDamage] { state.commanderDamage(to: player) }
 
@@ -111,6 +113,11 @@ struct PlayerHeader: View {
                             .padding(.horizontal, 4).padding(.vertical, 1)
                             .background(Capsule().fill(Theme.danger))
                     }
+                    if picked {
+                        Text("CHOSEN").font(.system(size: 9, weight: .heavy)).foregroundStyle(.black)
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(Capsule().fill(Theme.chosen))
+                    }
                     if incoming > 0 {
                         Label("\(incoming)", systemImage: "bolt.fill")
                             .font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.danger)
@@ -144,12 +151,17 @@ struct PlayerHeader: View {
                 .labelStyle(.titleAndIcon)
                 if player.libraryCount == 0, !player.lost {
                     // a line of its own: the count above is one small number among four
-                    let tip = LibraryCount.sentence(0, victim: player.id == state.me ? "you" : player.name)
-                    Text("NO LIBRARY · out at next draw")
-                        .font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
+                    // Jace, Wielder of Mysteries and Laboratory Maniac turn that draw into a win
+                    let wins = (player.shields ?? []).first { $0.kind == "drawWins" }
+                    let who = player.id == state.me ? "you" : player.name
+                    let tip = wins.map { "\(who == "you" ? "Your" : who + "'s") library is empty: the next card \(who == "you" ? "you" : "they") would draw wins \(who == "you" ? "you" : "them") the game instead (\($0.source))." }
+                        ?? LibraryCount.sentence(0, victim: who)
+                    // the card's name is in the tooltip: with it the line was wider than my 210-point bar
+                    Text(wins != nil ? "NO LIBRARY · next draw wins" : "NO LIBRARY · out at next draw")
+                        .font(.system(size: 9, weight: .heavy)).foregroundStyle(wins != nil ? .black : .white)
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background(Capsule().fill(Theme.danger))
+                        .background(Capsule().fill(wins != nil ? Theme.actionable : Theme.danger))
                         .help(tip)
                         .accessibilityLabel(Text(tip))
                 }
@@ -189,8 +201,8 @@ struct PlayerHeader: View {
             Spacer(minLength: 0)
         }
         .padding(6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(attackTarget ? Theme.danger.opacity(0.18) : selectable ? Theme.selectable.opacity(0.18) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: attackTarget || selectable ? [] : [4, 3])))
+        .background(RoundedRectangle(cornerRadius: 8).fill(attackTarget ? Theme.danger.opacity(0.18) : picked ? Theme.chosen.opacity(0.22) : selectable ? Theme.selectable.opacity(0.18) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: attackTarget || selectable || picked ? [] : [4, 3])))
         .help(canBeAttacked ? "Click to aim your next attackers at \(player.name)" : "")
         .contentShape(Rectangle())
         .onTapGesture { engine.click(player: player.id) }
@@ -753,7 +765,7 @@ struct PromptView: View {
             if state.declaringAttackers {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("AIM ATTACKERS AT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
-                    HStack(spacing: 5) {
+                    FlowLayout(spacing: 5) {
                         ForEach(state.opponents.filter { !$0.lost }) { opp in
                             let on = prompt.chosenPlayers.contains(opp.id)
                             Button {
@@ -768,12 +780,53 @@ struct PromptView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        // their planeswalkers can be attacked in their place: one chip each, with its loyalty
+                        ForEach(state.attackableWalkers) { walker in
+                            let on = state.attackAim?.id == walker.id
+                            Button {
+                                engine.click(card: walker)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(walker.name.components(separatedBy: ",").first ?? walker.name)
+                                    Text(walker.loyalty ?? "")
+                                        .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                        .padding(.horizontal, 4).padding(.bottom, 1)
+                                        .background(LoyaltyShape().fill(.black.opacity(0.6)))
+                                }
+                                .font(.system(size: 10.5, weight: on ? .bold : .regular))
+                                .lineLimit(1)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .foregroundStyle(on ? .white : Theme.ink)
+                                .background(Capsule().fill(on ? Theme.danger : Color.white.opacity(0.08)))
+                                .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.selectable.opacity(0.5), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .help("\(walker.name), \(state.player(walker.controller)?.name ?? "an opponent")'s planeswalker with \(walker.loyalty ?? "?") loyalty")
+                            .onHover { if $0 { engine.inspected = walker } }
+                        }
                     }
-                    Text("Click a creature to attack with it, again to take it back. Planeswalkers can be clicked as targets too.")
+                    Text("Click a creature to attack with it, again to take it back. A planeswalker (dashed edge) can be attacked in place of its controller: click it, or its name here.")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
             } else if state.declaringBlockers {
+                let walkers = state.mePlayer?.battlefield.filter { !state.attackers(of: $0).isEmpty } ?? []
+                if !walkers.isEmpty {
+                    // what the attack is after, before the how-to: the planeswalkers lose loyalty, not I life
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(walkers) { w in
+                            let dmg = state.unblockedDamage(to: w)
+                            let left = (Int(w.loyalty ?? "") ?? 0) - dmg
+                            Text("⚔ \(w.name) (\(w.loyalty ?? "?") loyalty): \(dmg) unblocked damage, \(left > 0 ? "left with \(left)" : "destroyed")")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(left > 0 ? Theme.selectable : Theme.danger)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
                 Text("Click an attacker, then the creatures that block it. Click a blocker again to take it back.")
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            } else if prompt.message.contains("for proliferate") {
+                Text("Click the permanents and players (yellow edge) that should get one more of each counter they have; blue is chosen. Nothing is chosen for you: leave out what you do not want to grow, such as your own poison.")
                     .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
