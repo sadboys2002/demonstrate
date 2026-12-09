@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiAttackController.java b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-index 0665d67e..aa8fe5b5 100644
+index 0665d67e..e6657675 100644
 --- a/forge-ai/src/main/java/forge/ai/AiAttackController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiAttackController.java
 @@ -240,15 +240,17 @@ public class AiAttackController {
@@ -318,8 +318,19 @@ index 0665d67e..aa8fe5b5 100644
                          combat.addAttacker(attacker, defender);
                          attackersAssigned.add(attacker);
  
+@@ -2107,6 +2327,10 @@ public class AiAttackController {
+      * one the AI can pay for.
+      */
+     private boolean holdsBackForTapAbility(final Card attacker) {
++        // Phenax, God of Deception: seven cards milled are worth more to a mill deck than four damage (docs/open-bugs.md C4.7)
++        if (Resources.millsInstead(ai, attacker)) {
++            return true;
++        }
+         if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
+             // the lower the priority, the less willing the AI is to use the creature for attacking.
+             // TODO Somehow subtract expected damage of other attacking creatures from enemy life total
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
-index 716b7ec6..86e09fc5 100644
+index 716b7ec6..7f3b8407 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 @@ -88,6 +88,9 @@ public class ComputerUtil {
@@ -416,6 +427,18 @@ index 716b7ec6..86e09fc5 100644
                      sub = sub.getSubAbility();
                  }
              }
+@@ -1258,6 +1308,11 @@ public class ComputerUtil {
+         final Card card = sa.getHostCard();
+         final CardState cardState = card.isFaceDown() ? card.getState(CardStateName.Original) : card.getCurrentState();
+ 
++        // what makes the attackers bigger comes before the attack (docs/open-bugs.md C4.6)
++        if (Resources.beforeCombat(ai, sa)) {
++            return true;
++        }
++
+         if (card.hasSVar("PlayMain1")) {
+             if (card.getSVar("PlayMain1").equals("ALWAYS") || sa.getPayCosts().hasNoManaCost()) {
+                 return true;
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java b/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
 index 43a128be..27553115 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java

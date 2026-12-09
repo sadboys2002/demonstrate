@@ -263,6 +263,17 @@ public final class Main {
                     p.resetCommanderStats(); // cast counts and commander damage of cards the setup has just removed
                     refreshCommanderDamageView(p);
                 }
+                // "casts": {"p1": 2} says how often that player's commanders have been cast already (their tax)
+                if (cmd.has("casts")) {
+                    JsonObject casts = cmd.getAsJsonObject("casts");
+                    for (int i = 0; i < game.getPlayers().size(); i++) {
+                        if (!casts.has("p" + i)) continue;
+                        forge.game.player.Player p = game.getPlayers().get(i);
+                        for (forge.game.card.Card c : p.getCommanders()) {
+                            for (int n = casts.get("p" + i).getAsInt(); n > 0; n--) p.incCommanderCast(c);
+                        }
+                    }
+                }
                 BridgeGui g = gui;
                 if (g != null) {
                     g.afterSetup(game);

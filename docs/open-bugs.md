@@ -108,7 +108,7 @@ Persecutor without an outlet in play (C1.4), Platinum Angel cast after Transcend
 | C2.3 | Blocks with the card that keeps it alive when the block looks even (Platinum Angel at 3 life). | can't-lose g101 | **Fixed.** A permanent that says "you can't lose the game" only blocks where it survives; never as a trade, a chump or one of a gang. The cause: with the Angel out, the life check says "no danger", so it was a 4/4 like any other. |
 | C2.4 | Kenrith's lifegain: 0 of 127 activations, including at 5 life before a lethal drain. | Maze's End g401 | **Fixed on the board, not seen in a game yet.** At a fifth of the starting life or less (8), in its own main phase, a mana-only ability that gives it three or more life is used before anything is cast; with the permanent still in hand it is cast first when the mana covers both. In the ten replays it never began a turn at 8 or less (it went out from 18 to 25 life within one round), so the rule had no occasion: 0 of 51 activations. |
 | C2.5 | Heroic Intervention cast mid-combat with nothing to answer. | poison g302, g305 | **Fixed.** It was the look-ahead that added it as a "combat trick" after blocks, against the fixed rules' own verdict; that is refused now for spells that protect all of its permanents until end of turn. Still cast in answer to Wrath of God. Not cast in the eight replays (twice in the first run). |
-| C2.6 | The control deck doesn't defend while it waits for its win (all five Elminster losses to life). | alternate wins | **Open; the cause is not the blocking.** In four of the five lost games it met the last attacks with no creature or one: its mana went to recasting its commander (four times in g103, each time killed by an attack on the planeswalker), to card draw and to mana rocks, and a board wipe came late (at 8 life in g104) or never (g103). What would help is C4 work: hold up a wipe by the size of the boards against it, and count commander tax against what the planeswalker gives. Replay: still 3 of 8 won, 5 lost to life. |
+| C2.6 | The control deck doesn't defend while it waits for its win (all five Elminster losses to life). | alternate wins | **Fixed in phase 6 for the wipe and the recast (see C4); 5 of 8 won.** The cause was not the blocking. In four of the five lost games it met the last attacks with no creature or one: its mana went to recasting its commander (four times in g103, each time killed by an attack on the planeswalker), to card draw and to mana rocks, and a board wipe came late (at 8 life in g104) or never (g103). What would help is C4 work: hold up a wipe by the size of the boards against it, and count commander tax against what the planeswalker gives. Replay: still 3 of 8 won, 5 lost to life. |
 
 Fixed in the new `patches/forge-ai-defence.patch` (`AiBlockController`, `ComputerUtilCombat`, `AiCardMemory`) and, for
 files other patches own, in those patches; a board for each in `bridge/defence_test.py`, with three opponents where
@@ -221,26 +221,71 @@ lowest life total every time. Not seen in the replays, so shown on the boards on
 in ten games in both runs, neither time at a player near death), Court of Cunning (its trigger did not come up in the
 new run; six times at one player before), the clones (the Ezuri deck was not replayed).
 
-Still open in C3: Karlov's counters below lethal size (C1.10: what an exile is worth); other effects that pick an
-opponent still use Forge's own `getWeakestOpponent`/`getStrongestOpponent` (life only) and were not moved to
-`TableRead`: damage spells at a player, discard, Door to Nothingness (C1.12, most on the table). Alternate wins that
+Still open in C3: Karlov's counters below lethal size (C1.10: what an exile is worth). Damage spells at a player,
+discard and Door to Nothingness were moved to `TableRead` in phase 6 (see C4). Alternate wins that
 are not a count on the card are not read (Approach of the Second Sun's second cast, Mechanized Production, Simic
 Ascendancy if its script counts differently); such a deck is a threat by its board only. The human player is read the
 same way as the AIs: three AIs will turn on a human with eight Gates.
 
 ### C4. It spends resources badly
 
-| # | Misplay | Seen |
+| # | Misplay | Seen | Now |
+|---|---|---|---|
+| C4.1 | X and kicker: Maddening Cacophony unkicked with the mana spent on small spells; Secure the Wastes for X = 1–2; X ≤ 2 spells still cast with banked mana (3 left after the mana-pool patch). | mill g306, lifegain, mana pool | **Fixed.** A kicker that costs three or more and is at most two land drops away keeps the spell in hand; with the mana there, the kicked spell is cast before a cheaper spell can take its mana (the look-ahead's list holds only the plain spell, so the kicked one is built for it). An X spell with no target is not cast for X under 3, or under half of the turn's mana, unless the AI is in danger or would discard. Replays: X of 2 or less went from 8 of 29 to 2 of 30 X spells (mana pool); Secure the Wastes once for X = 2 before, not now; Cacophony kicked 2 of 3 times (0 of 2 before; the third was cast on its fourth turn, the kicker out of reach). Targeted X spells are not covered: Mind Grind was cast for 2 once. |
+| C4.2 | Tutors cast as soon as possible: Mystical Tutor turn 2 then Ponder the same turn; Solve the Equation on turns 3–6 for a seven-mana spell. | alternate wins | **Fixed.** An instant or sorcery that searches its own library for a nonland card waits until the card it would take (the win card, else the best) costs at most its lands plus two (plus one when the card goes on top of the library). Elminster replays: the earliest tutor was on table turn 6 (its second turn), then 15 and 21; now 31 (its eighth). Creature and land tutors are left alone. |
+| C4.3 | Energy: dumps all of it at once (Aether Refinery took 10), or hoards it when gains outrun sinks (died with 36); paid one of two Voltstorm Angel triggers. | energy g1 | **Fixed on the board; no effect in the games.** "Pay any amount of energy" now leaves what the other energy costs on its board will ask for this turn, and an energy-only "you may pay" trigger Forge declines is paid on its own turn when the energy is there (the board: both Angels paid and a Refinery token of six, before one or none and a token of ten). The hoarding was not a refusal: Sphinx of the Revelation is activated on the board, before and after; the deck has few sinks and holds its mana. Aether Refinery is only activated with the look-ahead on, never by the fixed rules. Replays: 3 of 10 won before, 2 now. |
+| C4.4 | Equipment: Skullclamp never on a token (0 of 17), re-equipped to the same creature three times a turn, used on its own Plague Stinger; Grafted Exoskeleton on a creature that already has toxic. | lifegain, poison | **Open, not looked at** (`AttachAi`). |
+| C4.5 | Optional payments skipped: Well of Lost Dreams paid on 14 of 77 triggers, Dawn of Hope about 10 of 26; Karn's Bastion and Contagion Clasp almost never activated. | lifegain, poison | **Open, not looked at.** Most of these need mana held open through other players' turns, which the AI does not plan. |
+| C4.6 | Sequencing: Soul Warden cast after the turn's other creatures; Archangel of Thune and Elspeth after combat when before would have made the attack lethal. | lifegain g100, g108, g201 | **Fixed.** A permanent that makes creatures or grows the team is cast in the first main phase when what it adds makes this turn's attack kill a player; Elspeth's tokens are made before combat on such a turn. A creature that triggers on other creatures entering is cast before them. On the board Elspeth comes first and the player at 12 is out; before, she came after combat. Not seen in the ten replays (Archangel cast once, Elspeth once, neither on a kill turn). |
+| C4.7 | Phenax attacks instead of milling (costs 7 cards each time); Jace, Memory Adept +1 instead of 0 the turn before he died. | mill g303 | **Phenax fixed**: a creature with its own "{T}: mill" that mills more than it would hit for stays home and mills, unless the attack kills. Replays: 4 attacks and 3 mills before, 2 and 3 now. **Jace open.** |
+| C4.8 | Counterspells on small spells. | mill g303 | **Fixed.** With more than two players, a counterspell is not cast on a spell of mana value 2 or less that is not aimed at the AI or its permanents; the look-ahead's own list of answers is cut the same way. Replays: too few to count (5 counterspells in eight mill games before and now; Elminster 15 and 11). |
+| C4.9 | Cards never cast across 7–10 games: Rise of the Dark Realms, Syr Konrad, Psychic Corrosion, Drowned Secrets, Mind Funeral, Guild Summit, Constant Mists, Life from the Loam, Splendid Reclamation; Nephalia Drownyard unused. | mill, Maze's End | **Not a misplay, nothing changed.** Each is cast on a board with the mana for it and something to do (old build and new), and the four later runs show them: Rise of the Dark Realms cast 2 and discarded 2 (nine mana), Syr Konrad triggered 47 times, Psychic Corrosion cast 7, Drowned Secrets 1, Mind Funeral 2, Guild Summit 5, Splendid Reclamation 1 (discarded 5: few lands in the graveyard), Nephalia Drownyard activated about 7 times. Life from the Loam is refused for want of three lands in its graveyard (11 times, rightly). Constant Mists was never cast in a game and is cast on the board under a lethal attack; in the games the deck was not holding two mana at that moment. The first runs were simply too few games for seven- to nine-mana cards. |
+
+C2.6, the control deck. A creature board wipe is now judged against all opponents' boards together (Forge compared
+one opponent's creatures with its own, so three medium boards never added up, and the seat of the empty-handed
+opponent decided it), and one that is due is cast before anything else in the main phase: opposing power of 6 or
+more that would take half its life in a round, with its own creatures worth less than half of theirs. A planeswalker
+commander that has been cast before is not recast into a board that kills it on the next attack (one opponent's
+attackers, less what its blockers stop, against the loyalty it would have after a plus). The first cast and a cast
+onto a quiet board are made as before. Elminster replays, eight games on seeds 100–107: 3 won after phase 4, 2 on
+the build before this phase, 5 now, with 3 losses to life instead of 5 or 6; Approach of the Second Sun was cast 10
+times (3 before). It cast fewer wipes (10, before 14) and its commander as often (17); eight games cannot say which
+rule made the difference.
+
+The "Still open in C3" effects were cheap to move: damage at a player (`DamageDealAi`, `DamageAiBase`) asks
+`TableRead.lifeLossTarget`, discard sorts its targets with `TableRead.sortForDiscard` (a player close to winning by a
+card first, then the fullest hand), and Door to Nothingness takes a player close to winning before the biggest board.
+
+New rules are in `Resources.java` (`patches/forge-ai-resources.patch`, with `ComputerUtilAbility`, `DestroyAllAi`,
+`ImmediateTriggerAi`, `TokenAi`, `DiscardAi`, `DamageAiBase`, `DamageDealAi`); the lines in files other patches own
+are in those patches. A board for each in `bridge/resources_test.py`, 54 checks, with and without the look-ahead
+where the two take different paths; on the build before, 23 checks failed (`build/deck_games/c4-before/
+resources_test.before*.txt`, three partial runs). The setup hook takes `"casts": {"p1": 2}` for commander tax.
+
+Replays on the notes' seeds (`build/deck_games/c4/`, 78 games, none stalled or left a question unanswered; one
+look-ahead error, a card the game copier could not map, not in the changed code). Before is the build of phase 5:
+`build/deck_games/c4-before/` for the five decks phase 5 did not replay and `build/deck_games/c3/` for the rest.
+Counted by `bridge/resource_stats.py`. Two runs of one seed differ within a few turns, so read these as tendencies.
+
+| Deck, seeds | Before | Now |
 |---|---|---|
-| C4.1 | X and kicker: Maddening Cacophony unkicked with the mana spent on small spells; Secure the Wastes for X = 1–2; X ≤ 2 spells still cast with banked mana (3 left after the mana-pool patch). | mill g306, lifegain, mana pool |
-| C4.2 | Tutors cast as soon as possible: Mystical Tutor turn 2 then Ponder the same turn; Solve the Equation on turns 3–6 for a seven-mana spell. | alternate wins |
-| C4.3 | Energy: dumps all of it at once (Aether Refinery took 10), or hoards it when gains outrun sinks (died with 36); paid one of two Voltstorm Angel triggers. | energy g1 |
-| C4.4 | Equipment: Skullclamp never on a token (0 of 17), re-equipped to the same creature three times a turn, used on its own Plague Stinger; Grafted Exoskeleton on a creature that already has toxic. | lifegain, poison |
-| C4.5 | Optional payments skipped: Well of Lost Dreams paid on 14 of 77 triggers, Dawn of Hope about 10 of 26; Karn's Bastion and Contagion Clasp almost never activated. | lifegain, poison |
-| C4.6 | Sequencing: Soul Warden cast after the turn's other creatures; Archangel of Thune and Elspeth after combat when before would have made the attack lethal. | lifegain g100, g108, g201 |
-| C4.7 | Phenax attacks instead of milling (costs 7 cards each time); Jace, Memory Adept +1 instead of 0 the turn before he died. | mill g303 |
-| C4.8 | Counterspells on small spells. | mill g303 |
-| C4.9 | Cards never cast across 7–10 games: Rise of the Dark Realms, Syr Konrad, Psychic Corrosion, Drowned Secrets, Mind Funeral, Guild Summit, Constant Mists, Life from the Loam, Splendid Reclamation; Nephalia Drownyard unused. | mill, Maze's End |
+| Satya (energy) g1–g10 | 3 won; Aether Refinery used 5 times | 2 won; 3 times |
+| Kruphix (mana pool) g1–g10 | 1 won; 29 X spells, 8 for X ≤ 2 | 1 won; 30 X spells, 2 for X ≤ 2 |
+| Elminster g100–g107 | 2 won, 6 lost (5 to life); first tutor on table turn 6; 14 wipes; Approach cast 3 times | 5 won, 3 lost to life; first tutor on turn 31; 10 wipes; Approach 10 times |
+| Ezuri g100–g107 | 2 won; Biovisionary cast 3 times, Simic Ascendancy never | 2 won; 6 times, twice |
+| Ramirez g100–g107 | 0 won | 0 won |
+| Karlov (lifegain) g100–g109 | 8 won; Secure the Wastes for 2 once | 7 won; none for 2 or less |
+| Ixhel (poison) g300–g307 | 1 won | 1 won |
+| Phenax (mill) g300–g307 | 1 won; Phenax attacked 4 times, milled 3; Cacophony kicked 0 of 2 | 2 won; attacked 2, milled 3; kicked 2 of 3 |
+| Kenrith (Maze's End) g300–g307 | 5 won | 4 won |
+
+What the table shows: the control deck is the one that moved, and small X is nearly gone. Everything else is inside
+what eight or ten games scatter. Ramirez (treasure) still wins nothing and Ixhel one game; neither is a resource
+problem these rules touch.
+
+Still open in C4: equipment (C4.4), optional payments and held-up mana (C4.5), Jace's 0 (C4.7), targeted X spells,
+Aether Refinery on the fixed rules. From C3: Karlov's counters below lethal size, and alternate wins that are not a
+count on the card.
 
 ## Plan of execution
 
@@ -254,7 +299,7 @@ same way as the AIs: three AIs will turn on a human with eight Gates.
   must apply on its own to upstream `71f1d26` and all of them together must equal `vendor/forge`'s diff.
 - **Every fix comes with a fixed-board check** in a bridge test (the way `lifegain_test.py`'s `ai_win_cards` does it),
   so a later chat can't undo it unnoticed. Then the affected decks are replayed on the same seeds as a before/after.
-- **All twelve bridge suites pass before each commit** (`bridge/*_test.py`), run while nothing else is playing games.
+- **All thirteen bridge suites pass before each commit** (`bridge/*_test.py`), run while nothing else is playing games.
 
 | Patch | Files it owns now |
 |---|---|
@@ -265,6 +310,7 @@ same way as the AIs: three AIs will turn on a human with eight Gates.
 | `forge-ai-wins` | SpecialCardAi, GameLossAi, DigAi, SacrificeWorth |
 | `forge-ai-defence` | AiBlockController, ComputerUtilCombat, AiCardMemory |
 | `forge-ai-table` | TableRead (new), LifeLoseAi, MillAi, CloneAi, CopyPermanentAi |
+| `forge-ai-resources` | Resources (new), ComputerUtilAbility, DestroyAllAi, ImmediateTriggerAi, TokenAi, DiscardAi, DamageAiBase, DamageDealAi |
 | `forge-engine` | AiAttackController, ComputerUtil, ComputerUtilCard, PlayerControllerAi, FlatMonteCarloPicker, GameAction, GameActionUtil, PlayerProperty |
 
 ### Order

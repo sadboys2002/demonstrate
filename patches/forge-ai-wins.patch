@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/SpecialCardAi.java b/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
-index 1f7f23c2..8854897d 100644
+index 1f7f23c2..a295cbc0 100644
 --- a/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
 +++ b/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
 @@ -40,11 +40,15 @@ import forge.game.phase.PhaseType;
@@ -67,7 +67,7 @@ index 1f7f23c2..8854897d 100644
              if (ph.is(PhaseType.END_OF_TURN) && ph.isPlayerNextTurn(ai) && !availableGates.isEmpty()) {
                  return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
              }
-@@ -2200,4 +2242,424 @@ public class SpecialCardAi {
+@@ -2200,4 +2242,426 @@ public class SpecialCardAi {
          }
      }
  
@@ -487,7 +487,9 @@ index 1f7f23c2..8854897d 100644
 +            if (sa == null || !ai.isAI()) {
 +                return false;
 +            }
-+            return loopsBesideCantLose(ai, sa) || drawsOutLibrary(ai, sa);
++            // and the plays that waste a card or a turn's mana (docs/open-bugs.md C4): asked here because every place
++            // that approves a play, with or without the look-ahead, already asks this method
++            return loopsBesideCantLose(ai, sa) || drawsOutLibrary(ai, sa) || Resources.holdsBack(ai, sa);
 +        }
 +    }
 +
@@ -515,7 +517,7 @@ index ad0862ed..8b1294cd 100644
  
          if (playReusable(ai, sa)) {
 diff --git a/forge-ai/src/main/java/forge/ai/ability/GameLossAi.java b/forge-ai/src/main/java/forge/ai/ability/GameLossAi.java
-index 2e4d228f..95f2ff3b 100644
+index 2e4d228f..29c9e951 100644
 --- a/forge-ai/src/main/java/forge/ai/ability/GameLossAi.java
 +++ b/forge-ai/src/main/java/forge/ai/ability/GameLossAi.java
 @@ -2,6 +2,7 @@ package forge.ai.ability;
@@ -526,7 +528,7 @@ index 2e4d228f..95f2ff3b 100644
  import forge.ai.SpellAbilityAi;
  import forge.game.player.Player;
  import forge.game.spellability.SpellAbility;
-@@ -9,20 +10,31 @@ import forge.game.spellability.SpellAbility;
+@@ -9,20 +10,32 @@ import forge.game.spellability.SpellAbility;
  public class GameLossAi extends SpellAbilityAi {
      @Override
      protected AiAbilityDecision canPlay(Player ai, SpellAbility sa) {
@@ -552,7 +554,8 @@ index 2e4d228f..95f2ff3b 100644
 +            if (opp.cantLose() || !sa.canTarget(opp)) {
 +                continue;
 +            }
-+            final int score = ComputerUtil.evaluateBoardPosition(ai, opp) * 4 + opp.getLife();
++            // (and before them all, the one about to win by a card, by poison or by milling: TableRead)
++            final int score = ComputerUtil.evaluateBoardPosition(ai, opp) * 4 + opp.getLife() + forge.ai.TableRead.mustGoFirst(ai, opp);
 +            if (score > bestScore) {
 +                best = opp;
 +                bestScore = score;

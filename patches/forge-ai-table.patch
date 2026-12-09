@@ -1,13 +1,14 @@
 diff --git a/forge-ai/src/main/java/forge/ai/TableRead.java b/forge-ai/src/main/java/forge/ai/TableRead.java
 new file mode 100644
-index 00000000..35b1d9fd
+index 00000000..5dcfa057
 --- /dev/null
 +++ b/forge-ai/src/main/java/forge/ai/TableRead.java
-@@ -0,0 +1,568 @@
+@@ -0,0 +1,586 @@
 +package forge.ai;
 +
 +import java.util.ArrayList;
 +import java.util.Arrays;
++import java.util.Comparator;
 +import java.util.HashSet;
 +import java.util.List;
 +import java.util.Set;
@@ -421,6 +422,23 @@ index 00000000..35b1d9fd
 +            }
 +        }
 +        return best;
++    }
++
++    /**
++     * The order in which a "target player discards" looks at the opponents: the one closest to winning by a card
++     * first, then the fullest hand. It used to be a shuffle.
++     */
++    public static void sortForDiscard(final Player ai, final List<Player> opps) {
++        opps.sort(Comparator.comparingInt((Player p) -> -(threatTo(ai, p) + 10 * Math.min(7, p.getCardsIn(ZoneType.Hand).size()))));
++    }
++
++    /**
++     * What Door to Nothingness and the like add to their own score of a player: the one about to win by a card, by
++     * poison or by milling is taken out before the one with the most on the table.
++     */
++    public static int mustGoFirst(final Player ai, final Player opp) {
++        final int threat = threatTo(ai, opp);
++        return threat >= NEAR ? threat * 10000 : 0;
 +    }
 +
 +    /** Whom a mill goes at when it takes one player: the smallest library that is not empty yet. */

@@ -1,14 +1,15 @@
 diff --git a/forge-ai/src/main/java/forge/ai/SpellAbilityAi.java b/forge-ai/src/main/java/forge/ai/SpellAbilityAi.java
-index eb37c684..86b1bbb0 100644
+index eb37c684..02033030 100644
 --- a/forge-ai/src/main/java/forge/ai/SpellAbilityAi.java
 +++ b/forge-ai/src/main/java/forge/ai/SpellAbilityAi.java
-@@ -57,6 +57,15 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
+@@ -57,6 +57,16 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
      };
  
      public final AiAbilityDecision canPlayWithSubs(final Player aiPlayer, final SpellAbility sa) {
 +        final AiAbilityDecision decision = canPlayWithSubsAnyX(aiPlayer, sa);
 +        // X has been chosen by now: a small one waits while the player's unspent mana stays
-+        if (decision.willingToPlay() && forge.ai.ability.ManaAi.smallXBetterBanked(aiPlayer, sa)) {
++        // or is small against what a whole turn's mana would make it (docs/open-bugs.md C4.1)
++        if (decision.willingToPlay() && (forge.ai.ability.ManaAi.smallXBetterBanked(aiPlayer, sa) || Resources.smallX(aiPlayer, sa))) {
 +            return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
 +        }
 +        return decision;
