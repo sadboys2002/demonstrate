@@ -31,6 +31,11 @@ B1–B4 in `c4a9b83` (bridge and app). Still open from sections A and B:
   Warden", one per line) instead of as one block ("the same 4 lines 15 more times"), and the last trigger pair was not
   folded at all. Alone it passes. The bridge folds what arrives together, so a busy machine gets a longer log; the
   check's limit is 24.
+- **A12 (new). A test's "end my turn" lost under load.** With twelve suites running at once after phase 5,
+  `play_test.py monarch_vote` timed out at turn 9, main phase 1: my priority, OK enabled, empty stack, the log stopped
+  at "Your Main phase, precombat". The turn never ended. Alone the suite passes (161 of 161). Probably the same family
+  as A10 and A11: a wait or an action that races a fast state change. Seen once; check whether it comes back in the
+  phase 7 runs.
 - **B1, app check.** The bridge test shows the count only goes down; the app screenshots don't prove it either way.
 
 ## A. Engine and bridge bugs
