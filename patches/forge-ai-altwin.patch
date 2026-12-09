@@ -1,8 +1,20 @@
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java b/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
-index 54500237..75e1c4e0 100644
+index 54500237..ccce28f2 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
-@@ -2294,10 +2294,91 @@ public class ComputerUtilMana {
+@@ -1735,6 +1735,11 @@ public class ComputerUtilMana {
+             return false;
+         }
+ 
++        // the lands that pay for the life gain a permanent is being cast for (docs/open-bugs.md C2.4)
++        if (AiCardMemory.isRememberedCard(ai, sourceCard, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_LIFE_GAIN)) {
++            return true;
++        }
++
+         final AiController flatMcAi = ((PlayerControllerAi)ai.getController()).getAi();
+         if (flatMcAi.flatMonteCarloActive()) {
+             // Flat Monte Carlo compares plays with every source free, and the heuristics reserve sources for the "next
+@@ -2294,10 +2299,91 @@ public class ComputerUtilMana {
          return damage;
      }
  

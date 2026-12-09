@@ -1,8 +1,27 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiAttackController.java b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-index 0665d67e..7b0ebdd2 100644
+index 0665d67e..473e31e3 100644
 --- a/forge-ai/src/main/java/forge/ai/AiAttackController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-@@ -987,6 +987,80 @@ public class AiAttackController {
+@@ -583,6 +583,18 @@ public class AiAttackController {
+             return potentialAttackers;
+         }
+ 
++        if (!ComputerUtilCombat.lifelineWalkers(ai).isEmpty()) {
++            // at 0 or less life behind an emblem that counts one planeswalker (Gideon of the Trials): whoever can
++            // block stays with it, "can't lose" made every creature look free to attack (docs/open-bugs.md C2.2)
++            final CardCollection free = new CardCollection();
++            for (final Card c : potentialAttackers) {
++                if (c.hasKeyword(Keyword.VIGILANCE) || ComputerUtilCard.willUntap(ai, c) || !CombatUtil.canBlock(c, true)) {
++                    free.add(c);
++                }
++            }
++            return free;
++        }
++
+         final CardCollection notNeededAsBlockers = new CardCollection(potentialAttackers);
+ 
+         final List<Card> vigilantes = new ArrayList<>();
+@@ -987,6 +999,155 @@ public class AiAttackController {
          return false;
      }
  
@@ -80,10 +99,85 @@ index 0665d67e..7b0ebdd2 100644
 +        return result;
 +    }
 +
++    /**
++     * An assault sends every attacker at the player it kills. With other opponents still in the game that can be the
++     * AI's own end: three Hill Giants went at a player on 5 life, and the next player's two Craw Wurms met no blocker
++     * and an AI on 9 (docs/open-bugs.md C2.2). When the AI would not survive the others' next attacks with everything
++     * tapped, the attackers the kill does not need are kept back, the weakest first, until it would; the kill itself
++     * always goes, and if nothing kept back saves the AI everything goes as before.
++     */
++    private List<Card> heldBackFromAssault(final List<Card> byPowerDesc, final Combat combat, final GameEntity defender,
++            final Map<Card, Player> elsewhere) {
++        final List<Card> held = new ArrayList<>();
++        if (!(defender instanceof Player) || ai.cantLose()) {
++            return held;
++        }
++        final Player target = (Player) defender;
++        final List<Player> others = new ArrayList<>(ai.getOpponents());
++        others.remove(target);
++        for (final Player p : elsewhere.values()) {
++            others.remove(p); // a second player this attack takes out
++        }
++        if (others.isEmpty()) {
++            return held;
++        }
++        final List<Card> going = new ArrayList<>();
++        for (final Card c : byPowerDesc) {
++            if (!elsewhere.containsKey(c) && canAttackWrapper(c, defender) && isEffectiveAttacker(ai, c, combat, defender)) {
++                going.add(c);
++            }
++        }
++        if (going.size() < 2 || !isLethalAfterBlocks(going, defender, target.getLife())) {
++            return held; // the kill is not in the combat damage alone: nothing can be spared
++        }
++        final Predicate<Card> tapsToAttack = c -> !c.hasKeyword(Keyword.VIGILANCE) && !ComputerUtilCard.willUntap(ai, c);
++        final CardCollection away = new CardCollection(CardLists.filter(going, tapsToAttack));
++        away.addAll(CardLists.filter(elsewhere.keySet(), tapsToAttack));
++        if (ComputerUtil.predictNextCombatsRemainingLife(ai, true, false, 0, away, others) != Integer.MIN_VALUE) {
++            return held; // it lives through the counter-attack as it is
++        }
++        int lo = 1;
++        int hi = going.size();
++        while (lo < hi) {
++            final int mid = (lo + hi) / 2;
++            if (isLethalAfterBlocks(going.subList(0, mid), defender, target.getLife())) {
++                hi = mid;
++            } else {
++                lo = mid + 1;
++            }
++        }
++        final List<Card> spare = new ArrayList<>(going.subList(lo, going.size()));
++        for (int i = spare.size() - 1; i >= 0; i--) {
++            AITimeoutTracker.check();
++            final Card c = spare.get(i);
++            if (!tapsToAttack.test(c)) {
++                continue;
++            }
++            held.add(c);
++            away.remove(c);
++            if (ComputerUtil.predictNextCombatsRemainingLife(ai, true, false, 0, away, others) != Integer.MIN_VALUE) {
++                return held;
++            }
++        }
++        held.clear(); // dead either way: take the kill with everything
++        return held;
++    }
++
++    private boolean killDeclared;
++
++    /**
++     * Whether the attack just declared takes a player out through combat damage, however that player blocks. The
++     * look-ahead compares the heuristics' attack with smaller ones and values a tapped creature above an opponent
++     * out of the game: it called such attacks back (docs/open-bugs.md C2.2).
++     */
++    public boolean declaredAKill() {
++        return killDeclared;
++    }
++
      private GameEntity chooseDefender(final Combat c, final boolean bAssault) {
          final FCollectionView<GameEntity> defs = c.getDefenders();
          if (defs.size() == 1) {
-@@ -1051,7 +1125,32 @@ public class AiAttackController {
+@@ -1051,7 +1212,32 @@ public class AiAttackController {
              }
  
              // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
@@ -117,7 +211,7 @@ index 0665d67e..7b0ebdd2 100644
  
              // Determine who will be attacked
              GameEntity defender = chooseDefender(combat, bAssault);
-@@ -1071,7 +1170,8 @@ public class AiAttackController {
+@@ -1071,7 +1257,8 @@ public class AiAttackController {
                  }
                  refreshCombatants(defender);
              }
@@ -127,7 +221,7 @@ index 0665d67e..7b0ebdd2 100644
                  return aiAggression;
              }
  
-@@ -1128,16 +1228,30 @@ public class AiAttackController {
+@@ -1128,16 +1315,30 @@ public class AiAttackController {
                  final long deadline = AITimeoutTracker.deadlineNanos(id, timeoutNanos);
                  final AtomicBoolean combatClosed = new AtomicBoolean(false);
  
@@ -162,16 +256,24 @@ index 0665d67e..7b0ebdd2 100644
                              //TODO: if there are other ways to tap this creature (like mana creature), then don't need to attack
                              mustAttackDef = finalDefender;
                          } else {
-@@ -1232,10 +1346,18 @@ public class AiAttackController {
+@@ -1232,10 +1433,26 @@ public class AiAttackController {
                      System.out.println("Assault");
                  List<Card> left = new ArrayList<>(attackersLeft);
                  CardLists.sortByPowerDesc(left);
++                killDeclared = defender instanceof Player
++                        && isLethalAfterBlocks(left, defender, ((Player) defender).getLife());
 +                // what this kill does not need goes at another opponent it can kill as well
 +                final Map<Card, Player> elsewhere = attackMax == null && !nextTurn && ai.getController().isAI()
 +                        ? splitAssault(left, combat, defender) : Collections.emptyMap();
++                // and what it needs to live through the other opponents' turns stays at home
++                final List<Card> atHome = attackMax == null && !nextTurn && ai.getController().isAI()
++                        ? heldBackFromAssault(left, combat, defender, elsewhere) : Collections.emptyList();
                  for (Card attacker : left) {
                      if (attackMax != null && combat.getAttackers().size() >= attackMax)
                          return aiAggression;
++                    if (atHome.contains(attacker)) {
++                        continue;
++                    }
  
 +                    final Player other = elsewhere.get(attacker);
 +                    if (other != null) {

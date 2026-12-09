@@ -96,14 +96,55 @@ Persecutor without an outlet in play (C1.4), Platinum Angel cast after Transcend
 
 ### C2. It doesn't defend itself
 
-| # | Misplay | Seen |
+| # | Misplay | Seen | Now |
+|---|---|---|---|
+| C2.1 | **Hardly blocks**: 17 blocks against 79 unblocked attackers (poison), 13 of 79 (mill); no block at lethal with an untapped 3/7. | poison g302, mill g304 | **Partly fixed.** Why it declined: both of the suspected reasons. It valued its creatures over its life, because the two numbers that decide it were written for 20 life: "in danger" meant 4 life or less after this combat, and a trade was only made below about half of 20 life, so at 40 never. Both now scale with the starting life. And it judged only the combat in front of it: with more opponents still to attack before it untaps, it now adds the worst of their attacks, so it chump blocks when the two together would kill it and keeps a blocker out of a block it dies in when the next player's attacker is the bigger one. Not reproduced: the missed lethal block of mill g304 (Nemesis of Reason blocks Yidris on the fixed board, before and after) and the unblocked 11 damage of poison g302 (blocked before the fix too); what the boards in those games had that mine lack is not in the logs. |
+| C2.2 | Leaves no blocker before a lethal swing (Kenrith attacks); doesn't defend a planeswalker carrying its emblem. | Maze's End g304, g400; can't-lose g106 | **Emblem fixed**: with Gideon of the Trials' emblem as all that keeps it in, attackers at Gideon are blocked first (chump blocks included) and its blockers stay home on its own turn. **The kill attacks of phase 3 fixed**: an attack that kills one opponent no longer sends everything when the other opponents' return attacks would kill it; what the kill does not need stays home. With the look-ahead the rollouts used to thin or cancel such an attack; a kill is now declared as built. **Kenrith's attack of g304 not reproduced**: at 17 life against 18 power it stays home on the fixed board, before and after. |
+| C2.3 | Blocks with the card that keeps it alive when the block looks even (Platinum Angel at 3 life). | can't-lose g101 | **Fixed.** A permanent that says "you can't lose the game" only blocks where it survives; never as a trade, a chump or one of a gang. The cause: with the Angel out, the life check says "no danger", so it was a 4/4 like any other. |
+| C2.4 | Kenrith's lifegain: 0 of 127 activations, including at 5 life before a lethal drain. | Maze's End g401 | **Fixed on the board, not seen in a game yet.** At a fifth of the starting life or less (8), in its own main phase, a mana-only ability that gives it three or more life is used before anything is cast; with the permanent still in hand it is cast first when the mana covers both. In the ten replays it never began a turn at 8 or less (it went out from 18 to 25 life within one round), so the rule had no occasion: 0 of 51 activations. |
+| C2.5 | Heroic Intervention cast mid-combat with nothing to answer. | poison g302, g305 | **Fixed.** It was the look-ahead that added it as a "combat trick" after blocks, against the fixed rules' own verdict; that is refused now for spells that protect all of its permanents until end of turn. Still cast in answer to Wrath of God. Not cast in the eight replays (twice in the first run). |
+| C2.6 | The control deck doesn't defend while it waits for its win (all five Elminster losses to life). | alternate wins | **Open; the cause is not the blocking.** In four of the five lost games it met the last attacks with no creature or one: its mana went to recasting its commander (four times in g103, each time killed by an attack on the planeswalker), to card draw and to mana rocks, and a board wipe came late (at 8 life in g104) or never (g103). What would help is C4 work: hold up a wipe by the size of the boards against it, and count commander tax against what the planeswalker gives. Replay: still 3 of 8 won, 5 lost to life. |
+
+Fixed in the new `patches/forge-ai-defence.patch` (`AiBlockController`, `ComputerUtilCombat`, `AiCardMemory`) and, for
+files other patches own, in those patches; a board for each in `bridge/defence_test.py`, with three opponents where
+it matters. Before the fix these failed: the trade at 40 life, both three-opponent boards, the kill attack (sent
+all-in on the fixed rules, thinned to one attacker by the look-ahead), both emblem boards, both Angel boards, Heroic
+Intervention with the look-ahead, and Kenrith's lifegain with Kenrith still in hand.
+
+Replays on the first runs' seeds (`build/deck_games/c2/`, 54 games: no game stalled or left a question unanswered;
+two look-ahead errors, both of known kinds and neither in the changed code). The games diverge from the first runs
+within a few turns, and the first runs were played on earlier builds, so this is not a like-for-like score. Counted
+by `bridge/block_stats.py` for the deck under test: attackers blocked of attackers faced, combat damage and life lost
+per game, games won.
+
+| Deck, seeds | First run | Now |
 |---|---|---|
-| C2.1 | **Hardly blocks**: 17 blocks against 79 unblocked attackers (poison), 13 of 79 (mill); no block at lethal with an untapped 3/7. | poison g302, mill g304 |
-| C2.2 | Leaves no blocker before a lethal swing (Kenrith attacks); doesn't defend a planeswalker carrying its emblem. | Maze's End g304, g400; can't-lose g106 |
-| C2.3 | Blocks with the card that keeps it alive when the block looks even (Platinum Angel at 3 life). | can't-lose g101 |
-| C2.4 | Kenrith's lifegain: 0 of 127 activations, including at 5 life before a lethal drain. | Maze's End g401 |
-| C2.5 | Heroic Intervention cast mid-combat with nothing to answer. | poison g302, g305 |
-| C2.6 | The control deck doesn't defend while it waits for its win (all five Elminster losses to life). | alternate wins |
+| Ixhel (poison) g300–g307 | 17 of 96 blocked (17%), 33.8 combat damage, 44.8 life lost, 2 won | 28 of 94 (29%), 32.1, 42.1, 1 won |
+| Phenax (mill) g300–g307 | 14 of 91 (15%), 26.0, 35.5, 3 won | 15 of 80 (18%), 26.5, 37.4, 3 won |
+| Kenrith (Maze's End) g300–g307 | 5 of 54 (9%), 18.5, 29.1, 5 won | 2 of 52 (3%), 22.8, 26.8, 4 won |
+| Kenrith g400, g401 (script passes, never blocks) | 0 of 15, 30.0, 50.0, 0 won | 0 of 13, 45.5, 53.0, 0 won |
+| Elminster g100–g107 | 32 of 104 (30%), 35.4, 49.1, 3 won | 14 of 77 (18%), 23.1, 32.8, 3 won |
+| Ayli (can't lose) g100–g107 | 7 of 112 (6%), 49.0, 65.5, 0 won | 6 of 106 (5%), 86.0, 65.8, 0 won |
+| Ezuri g100, g101 | 5 of 19, 36.0, 43.5, 1 won | 4 of 30, 85.5, 95.5, 0 won |
+| Ramirez g100, g101 | 4 of 21, 44.0, 57.5, 0 won | 5 of 13, 30.0, 42.0, 0 won |
+| Karlov (lifegain) g100, g101 | 4 of 20, 32.0, 40.5, 1 won | 9 of 27, 42.5, 55.0, 0 won |
+| Kruphix (mana pool) g1, g2 | 0 of 27, 47.0, 55.5, 0 won | 0 of 8, 33.5, 45.5, 1 won |
+| Satya (energy) g1, g2 | 5 of 43, 62.0, 64.0, 0 won | 2 of 32, 41.5, 43.0, 1 won |
+| Atraxa g1, g2 | no first run | 14 of 113, 87.5, 112.5, 1 won |
+
+What the table shows: the poison deck, which has the creatures, blocks more; nothing else moved beyond what eight
+games scatter. The share of attackers blocked turned out to be a poor measure of the block decision. Three games
+were played again with the deck's own creatures written down at every block (Kenrith g306, Ayli g101, Phenax g304):
+of 15 attackers left unblocked, 8 met an empty board, 4 flew over a board without flyers, and 3 were small
+attackers at 30 life or more. The decks do not lose to a block they decline at 6 life; they go out from
+18 to 25 life inside one round of three attacks, with few or no creatures, which the new look at "who else attacks
+before I untap" only helps when there is something to block with.
+
+Still open in C2: the control deck (C2.6); the two game positions that did not reproduce (mill g304's block,
+Maze's End g304's attack); Kenrith's lifegain has no game to show for it; holding creatures back from an ordinary
+attack (no kill in sight) is still Forge's own judgement, with the danger line at 8 life instead of 4. One side effect
+to know: the scaled numbers are also used where the AI predicts an opponent's blocks, so its attacks are planned
+against opponents who trade and chump earlier than before.
 
 ### C3. It reads the table wrong (whom to attack, whom to target)
 
@@ -151,6 +192,7 @@ Persecutor without an outlet in play (C1.4), Platinum Angel cast after Transcend
 | `forge-ai-manapool` | SpellAbilityAi, CountersPutAi, DrawAi, ManaAi |
 | `forge-ai-lifegain` | AiCostDecision, PermanentAi, SpellAbilityPicker |
 | `forge-ai-wins` | SpecialCardAi, GameLossAi, DigAi, SacrificeWorth |
+| `forge-ai-defence` | AiBlockController, ComputerUtilCombat, AiCardMemory |
 | `forge-engine` | AiAttackController, ComputerUtil, ComputerUtilCard, PlayerControllerAi, FlatMonteCarloPicker, GameAction, GameActionUtil, PlayerProperty |
 
 ### Order

@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/SpecialCardAi.java b/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
-index 1f7f23c2..b6fd8950 100644
+index 1f7f23c2..8854897d 100644
 --- a/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
 +++ b/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
 @@ -40,11 +40,15 @@ import forge.game.phase.PhaseType;
@@ -67,10 +67,135 @@ index 1f7f23c2..b6fd8950 100644
              if (ph.is(PhaseType.END_OF_TURN) && ph.isPlayerNextTurn(ai) && !availableGates.isEmpty()) {
                  return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
              }
-@@ -2200,4 +2242,299 @@ public class SpecialCardAi {
+@@ -2200,4 +2242,424 @@ public class SpecialCardAi {
          }
      }
  
++    /**
++     * Life before development (docs/open-bugs.md C2.4): Kenrith's "{2}{W}: target player gains 5 life" was activated
++     * 0 times in 127; at 5 life the AI cast Kenrith, a Tireless Tracker and an Expedition Map, and died to 5 damage
++     * it could see coming.
++     */
++    public static class Survival {
++        /**
++         * At a life total the AI calls dangerous, in a main phase of its own turn with nothing on the stack: an
++         * ability of a permanent it controls that gains it life for mana alone, before the mana goes elsewhere. It
++         * stops by itself once the life is back above the line.
++         */
++        public static SpellAbility pick(final Player ai, final List<SpellAbility> saList) {
++            final Game game = ai.getGame();
++            final PhaseHandler ph = game.getPhaseHandler();
++            if (ai.isAI() && ai.getController() instanceof PlayerControllerAi) {
++                AiCardMemory.clearMemorySet(ai, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_LIFE_GAIN);
++            }
++            if (!ai.isAI() || !ph.isPlayerTurn(ai) || !ph.getPhase().isMain() || !game.getStack().isEmpty()
++                    || ai.cantLoseForZeroOrLessLife() || !ai.canGainLife()) {
++                return null;
++            }
++            final int line = ComputerUtilCombat.scaleToStartingLife(ai, AiProfileUtil.getIntProperty(ai, AiProps.AI_IN_DANGER_THRESHOLD));
++            if (ai.getLife() > line) {
++                return null;
++            }
++            SpellAbility best = null;
++            int bestGain = 2; // a point or two is not worth a turn's mana
++            for (final SpellAbility sa : saList) {
++                final Card host = sa.getHostCard();
++                if (sa.getApi() != ApiType.GainLife || !sa.isActivatedAbility() || sa.isPwAbility() || host == null
++                        || !host.isInPlay() || sa.getPayCosts() == null || !sa.getPayCosts().isOnlyManaCost()
++                        || sa.getPayCosts().hasXInAnyCostPart() || !ComputerUtil.lifegainPositive(ai, host)) {
++                    continue;
++                }
++                sa.setActivatingPlayer(ai);
++                if (sa.usesTargeting()) {
++                    if (!sa.canTarget(ai)) {
++                        continue;
++                    }
++                } else if (!"You".equals(sa.getParamOrDefault("Defined", "You"))) {
++                    continue;
++                }
++                final int gain;
++                try {
++                    gain = AbilityUtils.calculateAmount(host, sa.getParam("LifeAmount"), sa);
++                } catch (final RuntimeException e) {
++                    continue;
++                }
++                if (gain > bestGain && sa.canPlay() && ComputerUtilCost.canPayCost(sa, ai, false)) {
++                    best = sa;
++                    bestGain = gain;
++                }
++            }
++            if (best != null) {
++                if (best.usesTargeting()) {
++                    best.resetTargets();
++                    best.getTargets().add(ai);
++                }
++                return best;
++            }
++            // nothing in play gains life: a permanent to cast that does, when the mana pays for both this turn
++            // (Kenrith from the command zone, then his ability, rather than Kenrith and another creature)
++            final int mana = ComputerUtilMana.getAvailableManaEstimate(ai);
++            for (final SpellAbility sa : saList) {
++                final Card host = sa.getHostCard();
++                if (!sa.isSpell() || host == null || !host.isPermanent() || host.isInPlay() || sa.getPayCosts() == null
++                        || sa.getPayCosts().hasXInAnyCostPart()) {
++                    continue;
++                }
++                final SpellAbility ability = cheapestLifeGain(ai, host);
++                if (ability == null || sa.getPayCosts().getTotalMana().getCMC() + ability.getPayCosts().getTotalMana().getCMC() > mana) {
++                    continue;
++                }
++                sa.setActivatingPlayer(ai);
++                ability.setActivatingPlayer(ai);
++                if (!sa.canPlay() || !ComputerUtilCost.canPayCost(sa, ai, false)) {
++                    continue;
++                }
++                // the lands the ability needs are kept out of the spell's payment: Kenrith was paid for with both Plains
++                if (!(ai.getController() instanceof PlayerControllerAi)) {
++                    continue;
++                }
++                final CardCollection sources = ComputerUtilMana.getManaSourcesToPayCost(
++                        ComputerUtilMana.calculateManaCost(ability.getPayCosts(), ability, ai, true, 0, false), ability, ai, false);
++                if (sources == null || sources.isEmpty()) {
++                    continue;
++                }
++                for (final Card c : sources) {
++                    AiCardMemory.rememberCard(ai, c, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_LIFE_GAIN);
++                }
++                if (ComputerUtilCost.canPayCost(sa, ai, false)) {
++                    return sa;
++                }
++                AiCardMemory.clearMemorySet(ai, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_LIFE_GAIN);
++            }
++            return null;
++        }
++
++        /** The card's cheapest "gain life" ability paid with mana alone (3 life or more, for you or a player you choose), or null. */
++        private static SpellAbility cheapestLifeGain(final Player ai, final Card card) {
++            SpellAbility found = null;
++            int cheapest = -1;
++            for (final SpellAbility sa : card.getSpellAbilities()) {
++                if (sa.getApi() != ApiType.GainLife || !sa.isActivatedAbility() || sa.isPwAbility() || sa.getPayCosts() == null
++                        || !sa.getPayCosts().isOnlyManaCost() || sa.getPayCosts().hasXInAnyCostPart()
++                        || !(sa.usesTargeting() || "You".equals(sa.getParamOrDefault("Defined", "You")))) {
++                    continue;
++                }
++                try {
++                    if (AbilityUtils.calculateAmount(card, sa.getParam("LifeAmount"), sa) < 3) {
++                        continue;
++                    }
++                } catch (final RuntimeException e) {
++                    continue;
++                }
++                final int cmc = sa.getPayCosts().getTotalMana().getCMC();
++                if (cheapest < 0 || cmc < cheapest) {
++                    cheapest = cmc;
++                    found = sa;
++                }
++            }
++            return found;
++        }
++    }
++
 +    /**
 +     * Plays that win the game on the spot, taken before anything else is weighed (docs/open-bugs.md, group C1).
 +     */

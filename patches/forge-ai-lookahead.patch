@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
-index a7222403..c407aa16 100644
+index a7222403..1d34f885 100644
 --- a/forge-ai/src/main/java/forge/ai/AiController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiController.java
 @@ -1159,6 +1159,9 @@ public class AiController {
@@ -12,7 +12,18 @@ index a7222403..c407aa16 100644
          if (sa instanceof WrappedAbility) {
              return canPlaySa(((WrappedAbility) sa).getWrappedAbility());
          }
-@@ -1846,21 +1849,47 @@ public class AiController {
+@@ -1830,7 +1833,9 @@ public class AiController {
+             aiAtk.reinforceWithBanding(combat);
+             // a creature for this attack commited
+             final Map<Card, GameEntity> committed = commitAttackers(attacker, combat);
+-            refineAttackWithFlatMonteCarlo(attacker, combat);
++            if (!aiAtk.declaredAKill()) { // a kill is not called back, nor thinned out until it no longer kills
++                refineAttackWithFlatMonteCarlo(attacker, combat);
++            }
+             restoreCommittedAttackers(combat, committed);
+         } catch (AITimeoutTracker.Expired e) {
+             // out of time: attack with what was decided so far; the validity check below repairs an illegal declaration
+@@ -1846,21 +1851,47 @@ public class AiController {
          // Correctness-critical and cheap, so it also runs when the deadline fired (outside the armed region).
          removeUnpayableAttackers(attacker, combat);
  
@@ -64,7 +75,7 @@ index a7222403..c407aa16 100644
              }
          }
      }
-@@ -1906,6 +1935,18 @@ public class AiController {
+@@ -1906,6 +1937,18 @@ public class AiController {
              if (SimAudit.ENABLED) {
                  SimAudit.afterChoice(game, player, chosen);
              }
@@ -83,7 +94,7 @@ index a7222403..c407aa16 100644
              return chosen;
          } catch (AITimeoutTracker.Expired e) {
              return null; // out of time: pass priority
-@@ -2417,6 +2458,8 @@ public class AiController {
+@@ -2417,6 +2460,8 @@ public class AiController {
          if (saList.isEmpty()) {
              saList = ComputerUtilAbility.getSpellAbilities(cards, player);
          }
@@ -92,7 +103,7 @@ index a7222403..c407aa16 100644
          if (!evokedOnStack.isEmpty()) {
              // a second Solitude cast while the triggers of the first are on the stack: let them resolve and look again
              saList.removeIf(sa -> sa.isSpell() && sa.getHostCard() != null && evokedOnStack.contains(sa.getHostCard().getName()));
-@@ -2432,6 +2475,12 @@ public class AiController {
+@@ -2432,6 +2477,17 @@ public class AiController {
          if (postBlockValue != null) {
              return postBlockValue;
          }
@@ -102,10 +113,15 @@ index a7222403..c407aa16 100644
 +        if (sureWin != null) {
 +            return sureWin;
 +        }
++        // at a dangerous life total, a permanent's own life gain before the mana goes elsewhere (docs/open-bugs.md C2.4)
++        final SpellAbility lifeFirst = SpecialCardAi.Survival.pick(player, saList);
++        if (lifeFirst != null) {
++            return lifeFirst;
++        }
          // A lethal Valakut line is a deterministic win; do not let deck-removal heuristics hide Scapeshift.
          for (final SpellAbility candidate : saList) {
              final Card host = candidate.getHostCard();
-@@ -3249,6 +3298,16 @@ public class AiController {
+@@ -3249,6 +3305,16 @@ public class AiController {
              return false; // an exile or removal on entering with nothing worth aiming at: the heuristics found no target
          }
  
@@ -122,7 +138,21 @@ index a7222403..c407aa16 100644
          if (forge.ai.ability.ChangeZoneAi.onlyReturnsCreaturesThatDie(player, sa)) {
              return false; // Persist with nothing but 1/1s to return: the rollouts like the trigger, the card is still wasted
          }
-@@ -3438,6 +3497,9 @@ public class AiController {
+@@ -3275,6 +3341,13 @@ public class AiController {
+             default:
+                 break;
+         }
++        if (sa.getApi() == ApiType.PumpAll && !sa.isCurse() && !opinion.willingToPlay()
++                && sa.getParamOrDefault("ValidCards", "").contains("YouCtrl") && !sa.hasParam("Duration")) {
++            // Heroic Intervention in the middle of a combat with no blocks and nothing on the stack: the rollouts
++            // score hexproof and indestructible on every permanent, and the turn ends with them (docs/open-bugs.md
++            // C2.5). The heuristics look at each creature for a fight or a spell the pump answers: their "no" stands.
++            return false;
++        }
+         if (TimedAbilityGuard.isTimed(sa) && !opinion.willingToPlay()) {
+             // a manland, crew, saddle or station is only worth its cost at one moment of the turn, and the heuristics
+             // know which: their "not now" is final, and the rollouts cannot see the waste (nothing in the score)
+@@ -3438,6 +3511,9 @@ public class AiController {
                      }
  
                      sa.setActivatingPlayer(player);
