@@ -101,16 +101,12 @@ final class BridgeGui extends AbstractGuiGame {
             return;
         }
         synchronized (flushLock) {
+            if (settingUp) {
+                return;   // half a board; the setup sends the whole one itself when it is in place
+            }
             for (int attempt = 0; attempt < 4; attempt++) {
                 try {
-                    writer.holdRun = loopCount >= 2;
-                    JsonObject state = writer.game(gv, me, logSent);
-                    state.addProperty("t", "state");
-                    watchForLoop(gv);
-                    keepResolving(gv);
-                    state.add("prompt", prompt());
-                    logSent = state.get("logSize").getAsInt();
-                    out(state);
+                    writeState(gv);
                     return;
                 } catch (RuntimeException ex) {
                     // most likely a concurrent modification while the engine is mid-update
@@ -118,6 +114,18 @@ final class BridgeGui extends AbstractGuiGame {
             }
             touch(); // try again shortly
         }
+    }
+
+    /** Call with flushLock held. */
+    private void writeState(GameView gv) {
+        writer.holdRun = loopCount >= 2;
+        JsonObject state = writer.game(gv, me, logSent);
+        state.addProperty("t", "state");
+        watchForLoop(gv);
+        keepResolving(gv);
+        state.add("prompt", prompt());
+        logSent = state.get("logSize").getAsInt();
+        out(state);
     }
 
     // A trigger that comes straight back each time it resolves, with nothing else on the stack: Transcendence at 20
@@ -158,7 +166,7 @@ final class BridgeGui extends AbstractGuiGame {
                 loopPassed = top.getId();
                 HeadlessGui.later(() -> {
                     IGameController gc = getGameController();
-                    if (gc != null) {
+                    if (gc != null && !settingUp) {
                         gc.selectButtonOk();
                     }
                 });
@@ -448,18 +456,67 @@ final class BridgeGui extends AbstractGuiGame {
 
     private boolean watching;
 
+    // ---- the "setup" test hook
+    //
+    // The board is replaced on a second engine thread, which is only safe while the game's own thread stands still:
+    // parked in the local player's "pass priority?" prompt, with nothing on its way that would release it. Three
+    // things used to get in between (docs/open-bugs.md, A12):
+    //  - a command read just before the setup ("ok" from a test that passes until its turn comes) was still queued
+    //    for the UI thread when the setup started on its own thread, and set the game going under it;
+    //  - a snapshot built in the middle of the setup (new life totals, old turn) could be written after "setupDone",
+    //    and a test that pressed OK on it passed priority on the new board before any snapshot had shown that board:
+    //    it waited for turn 5 while the game ran on to turn 77;
+    //  - the snapshot thread read zones the setup was emptying.
+    // So the setup takes its turn on the UI thread behind every earlier command, starts only when the game thread is
+    // parked at priority, and from then until "setupDone" commands are dropped, the automatic passes hold off and no
+    // snapshot is sent. The last thing before "setupDone" is the snapshot of the finished board with its prompt.
+
+    private volatile boolean settingUp;
+
+    /** The game thread is waiting in the local player's "pass priority?" prompt (the input is taken off before the thread is released). */
+    private boolean parkedAtPriority() {
+        return getGameController() instanceof forge.player.PlayerControllerHuman pch
+                && pch.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputPassPriority;
+    }
+
+    /**
+     * Runs `replace` once the game thread stands still at the local player's priority; `setupOver` must follow it.
+     * Gives up through `fail` when that has not come about in twenty seconds (a question is up, or it is nobody's
+     * turn to act but an opponent's).
+     */
+    void setupWhenParked(Runnable replace, java.util.function.Consumer<String> fail) {
+        setupWhenParked(replace, fail, System.nanoTime() + TimeUnit.SECONDS.toNanos(20));
+    }
+
+    private void setupWhenParked(Runnable replace, java.util.function.Consumer<String> fail, long deadline) {
+        HeadlessGui.later(() -> {
+            if (retired) {
+                fail.accept("that game is over");
+            } else if (parkedAtPriority()) {
+                synchronized (flushLock) {   // a snapshot being built is written out first
+                    settingUp = true;
+                }
+                replace.run();
+            } else if (System.nanoTime() > deadline) {
+                fail.accept("the player does not hold priority");
+            } else {
+                flusher.schedule(() -> setupWhenParked(replace, fail, deadline), 10, TimeUnit.MILLISECONDS);
+            }
+        });
+    }
+
     /**
      * The board has been replaced by the "setup" test hook; called on a game thread once it is in place. Forge's dev
      * mode sets the turn number without telling the view (the app said "Turn 1" until the next turn began), and the
      * prompt that was up keeps the marks worked out for the old board (no card was highlighted as playable until
-     * something was done). So: the turn goes to the view, the pools of the new board are taken as settled, and the
-     * "pass priority?" prompt is shown again, which works its marks out afresh.
+     * something was done). So: the turn goes to the view, the pools of the new board are taken as settled, the
+     * "pass priority?" prompt is shown again, which works its marks out afresh, and the new board is sent.
      */
     void afterSetup(forge.game.Game game) {
         game.updateTurnForView();
         writer.forget();
         writer.settle(game);
-        // "setupDone" waits for this (two seconds at most), so that whoever acts on it acts on the new prompt
+        // the snapshot below waits for this (two seconds at most), so that it carries the new prompt
         java.util.concurrent.CountDownLatch shown = new java.util.concurrent.CountDownLatch(1);
         HeadlessGui.later(() -> {
           try {
@@ -475,7 +532,6 @@ final class BridgeGui extends AbstractGuiGame {
                 }
                 waiting.showMessageInitial();
             }
-            touch();
           } finally {
             shown.countDown();
           }
@@ -485,6 +541,29 @@ final class BridgeGui extends AbstractGuiGame {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         }
+        GameView gv = getGameView();
+        synchronized (flushLock) {
+            for (int attempt = 0; gv != null && attempt < 100; attempt++) {
+                try {
+                    writeState(gv);
+                    return;
+                } catch (RuntimeException ex) {
+                    try {
+                        Thread.sleep(10);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+        }
+        System.err.println("[bridge] setup: the new board could not be sent before \"setupDone\"");
+    }
+
+    /** The setup has ended, whether or not it worked: commands and snapshots go their usual way again. */
+    void setupOver() {
+        settingUp = false;
+        touch();
     }
 
     // Auto on a cost that what is floating and what can still be tapped cannot finish ({1}{G} with four colorless):
@@ -689,7 +768,7 @@ final class BridgeGui extends AbstractGuiGame {
         }
         int top = gv.peekStack().getId();
         HeadlessGui.later(() -> {
-            if (!resolvingStack) {
+            if (!resolvingStack || settingUp) {
                 return;
             }
             if (!gc.getYieldController().autoPassUntilStackEmpty()) {
@@ -728,6 +807,11 @@ final class BridgeGui extends AbstractGuiGame {
             return;
         }
         String type = cmd.get("t").getAsString();
+        if (settingUp) {
+            // meant for the board that is being taken away; on the new one it would be a press nobody made
+            System.err.println("[bridge] setup: \"" + type + "\" arrived while the board was being replaced and was dropped");
+            return;
+        }
         switch (type) {
             case "ok" -> {
                 if (autoPayBlocked() != null) {

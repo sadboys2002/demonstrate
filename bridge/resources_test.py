@@ -284,7 +284,9 @@ def t_never_cast(b):
               ("Syr Konrad, the Grim", times("Swamp", 5), [ANGELS30], 1),
               ("Rise of the Dark Realms", times("Swamp", 9), [ANGELS30, "p0graveyard=Craw Wurm;Craw Wurm;Hill Giant"], 1),
               ("Guild Summit", "Island;Azorius Guildgate;Dimir Guildgate", [NOLAND], 1),
-              ("Splendid Reclamation", times("Forest", 4), [ANGELS30, "p1graveyard=Forest;Forest;Forest;Island"], 1),
+              # two turns: Forge's AI for "return all" spells casts on four tries in five (ChangeZoneAllAi) and looks at
+              # the card twice a turn, and with the game's fixed seed the boards before this one decide the roll
+              ("Splendid Reclamation", times("Forest", 4), [ANGELS30, "p1graveyard=Forest;Forest;Forest;Island"], 2),
               ("Life from the Loam", "Forest;Forest", [ANGELS30, "p1graveyard=Forest;Forest;Forest"], 1)]
     for card, lands, extra, turns in boards:
         o = ai_turn(b, lands, card, bfs=(WALL, WALL, WALL), extra=extra, timeout=200, turns=turns)

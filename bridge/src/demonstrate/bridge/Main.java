@@ -239,10 +239,13 @@ public final class Main {
             forge.game.GameState state = new forge.game.GameState();
             state.parse(lines);
             forge.game.Game game = hm.getGame();
-            // The board is replaced on another engine thread while the game's own thread waits for the player. Anything
-            // sent before "setupDone" could set the game going in the middle of it (seen as a
-            // ConcurrentModificationException in Tracker.unfreeze), so a test waits for that message.
-            game.getAction().invoke(() -> {
+            BridgeGui g = gui;
+            // The board is replaced on another engine thread while the game's own thread waits for the player. Nothing
+            // may set the game going in the middle of it (seen as a ConcurrentModificationException in
+            // Tracker.unfreeze), so the bridge starts only when that thread stands still and keeps it there (see
+            // BridgeGui.setupWhenParked). "setupDone" says the board, its turn and phase and the prompt are in place
+            // and the snapshot of them has been sent: what is sent after it is acted on, what came before is not.
+            Runnable replace = () -> game.getAction().invoke(() -> {
               try {
                 // Forge empties a pool only when the new board names one, and by way of "lose unspent mana": with
                 // Kruphix on the old board the old mana turned colorless and stayed.
@@ -274,16 +277,23 @@ public final class Main {
                         }
                     }
                 }
-                BridgeGui g = gui;
                 if (g != null) {
                     g.afterSetup(game);
                 }
               } finally {
+                if (g != null) {
+                    g.setupOver();
+                }
                 JsonObject done = new JsonObject();
                 done.addProperty("t", "setupDone");
                 wire.send(done);
               }
             });
+            if (g == null) {
+                replace.run();   // a game with no local player: nobody's command can come in between
+            } else {
+                g.setupWhenParked(replace, why -> error("setup: " + why));
+            }
         } catch (Throwable ex) {
             ex.printStackTrace();
             error("setup failed: " + ex);
