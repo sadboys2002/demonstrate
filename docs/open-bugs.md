@@ -9,6 +9,9 @@ Three kinds:
 - **B. App bugs**: what the window shows.
 - **C. AI misplays**: Forge's AI choosing badly. Legal plays, bad decisions.
 
+Strategy findings and other items that are not bugs (2026-12-09) were moved to `docs/ai-skill-todo.md`, the to-do list for
+the AI skill work.
+
 ## Status after phase 1 (2026-12-08)
 
 Fixed: A1, A2, A3, A5 and the main causes of A4 in `3f22deb` (`forge-engine.patch`, `bridge/engine_test.py`); A7, A8 and
@@ -131,8 +134,8 @@ like-for-like score:
 | Karlov g104 | took Enchanter's Bane's damage three times | the Bane never aimed at its enchantments in the replay |
 | Ramirez g100–g107 | 1 of 8 won (Mechanized Production) | 0 of 8; Revel in Riches cast in two games and never reached ten Treasures |
 
-Still open in C1: Karlov's counters below lethal size (C1.10), Helix Pinnacle's drip (C1.11, left on purpose), the
-Persecutor without an outlet in play (C1.4), Platinum Angel cast after Transcendence (C1.2).
+Still open in C1: Platinum Angel cast after Transcendence (C1.2). Karlov's counters (C1.10), Helix Pinnacle's drip
+(C1.11) and the Persecutor's outlet (C1.4) are strategy items, now in `docs/ai-skill-todo.md` (S6, S7).
 
 ### C2. It doesn't defend itself
 
@@ -181,10 +184,8 @@ attackers at 30 life or more. The decks do not lose to a block they decline at 6
 before I untap" only helps when there is something to block with.
 
 Still open in C2: the control deck (C2.6); the two game positions that did not reproduce (mill g304's block,
-Maze's End g304's attack); Kenrith's lifegain has no game to show for it; holding creatures back from an ordinary
-attack (no kill in sight) is still Forge's own judgement, with the danger line at 8 life instead of 4. One side effect
-to know: the scaled numbers are also used where the AI predicts an opponent's blocks, so its attacks are planned
-against opponents who trade and chump earlier than before.
+Maze's End g304's attack); Kenrith's lifegain has no game to show for it. Holding creatures back from an ordinary
+attack, and the side effect on predicted blocks, moved to `docs/ai-skill-todo.md` (S2, S3).
 
 ### C3. It reads the table wrong (whom to attack, whom to target)
 
@@ -256,11 +257,9 @@ lowest life total every time. Not seen in the replays, so shown on the boards on
 in ten games in both runs, neither time at a player near death), Court of Cunning (its trigger did not come up in the
 new run; six times at one player before), the clones (the Ezuri deck was not replayed).
 
-Still open in C3: Karlov's counters below lethal size (C1.10: what an exile is worth). Damage spells at a player,
-discard and Door to Nothingness were moved to `TableRead` in phase 6 (see C4). Alternate wins that
-are not a count on the card are not read (Approach of the Second Sun's second cast, Mechanized Production, Simic
-Ascendancy if its script counts differently); such a deck is a threat by its board only. The human player is read the
-same way as the AIs: three AIs will turn on a human with eight Gates.
+Still open in C3: nothing as a bug. Damage spells at a player, discard and Door to Nothingness were moved to
+`TableRead` in phase 6 (see C4). Karlov's counters, alternate wins that are not a count on the card, and the human
+being read the same way as the AIs moved to `docs/ai-skill-todo.md` (S3, S4, S7).
 
 ### C4. It spends resources badly
 
@@ -270,9 +269,9 @@ same way as the AIs: three AIs will turn on a human with eight Gates.
 | C4.2 | Tutors cast as soon as possible: Mystical Tutor turn 2 then Ponder the same turn; Solve the Equation on turns 3–6 for a seven-mana spell. | alternate wins | **Fixed.** An instant or sorcery that searches its own library for a nonland card waits until the card it would take (the win card, else the best) costs at most its lands plus two (plus one when the card goes on top of the library). Elminster replays: the earliest tutor was on table turn 6 (its second turn), then 15 and 21; now 31 (its eighth). Creature and land tutors are left alone. |
 | C4.3 | Energy: dumps all of it at once (Aether Refinery took 10), or hoards it when gains outrun sinks (died with 36); paid one of two Voltstorm Angel triggers. | energy g1 | **Fixed on the board; no effect in the games.** "Pay any amount of energy" now leaves what the other energy costs on its board will ask for this turn, and an energy-only "you may pay" trigger Forge declines is paid on its own turn when the energy is there (the board: both Angels paid and a Refinery token of six, before one or none and a token of ten). The hoarding was not a refusal: Sphinx of the Revelation is activated on the board, before and after; the deck has few sinks and holds its mana. Aether Refinery is only activated with the look-ahead on, never by the fixed rules. Replays: 3 of 10 won before, 2 now. |
 | C4.4 | Equipment: Skullclamp never on a token (0 of 17), re-equipped to the same creature three times a turn, used on its own Plague Stinger; Grafted Exoskeleton on a creature that already has toxic. | lifegain, poison | **Open, not looked at** (`AttachAi`). |
-| C4.5 | Optional payments skipped: Well of Lost Dreams paid on 14 of 77 triggers, Dawn of Hope about 10 of 26; Karn's Bastion and Contagion Clasp almost never activated. | lifegain, poison | **Open, not looked at.** Most of these need mana held open through other players' turns, which the AI does not plan. |
+| C4.5 | Optional payments skipped: Well of Lost Dreams paid on 14 of 77 triggers, Dawn of Hope about 10 of 26; Karn's Bastion and Contagion Clasp almost never activated. | lifegain, poison | **Open, not looked at.** Most of these need mana held open through other players' turns, which the AI does not plan. Moved to `docs/ai-skill-todo.md` (S6). |
 | C4.6 | Sequencing: Soul Warden cast after the turn's other creatures; Archangel of Thune and Elspeth after combat when before would have made the attack lethal. | lifegain g100, g108, g201 | **Fixed.** A permanent that makes creatures or grows the team is cast in the first main phase when what it adds makes this turn's attack kill a player; Elspeth's tokens are made before combat on such a turn. A creature that triggers on other creatures entering is cast before them. On the board Elspeth comes first and the player at 12 is out; before, she came after combat. Not seen in the ten replays (Archangel cast once, Elspeth once, neither on a kill turn). |
-| C4.7 | Phenax attacks instead of milling (costs 7 cards each time); Jace, Memory Adept +1 instead of 0 the turn before he died. | mill g303 | **Phenax fixed**: a creature with its own "{T}: mill" that mills more than it would hit for stays home and mills, unless the attack kills. Replays: 4 attacks and 3 mills before, 2 and 3 now. **Jace open.** |
+| C4.7 | Phenax attacks instead of milling (costs 7 cards each time); Jace, Memory Adept +1 instead of 0 the turn before he died. | mill g303 | **Phenax fixed**: a creature with its own "{T}: mill" that mills more than it would hit for stays home and mills, unless the attack kills. Replays: 4 attacks and 3 mills before, 2 and 3 now. **Jace** moved to `docs/ai-skill-todo.md` (S7). |
 | C4.8 | Counterspells on small spells. | mill g303 | **Fixed.** With more than two players, a counterspell is not cast on a spell of mana value 2 or less that is not aimed at the AI or its permanents; the look-ahead's own list of answers is cut the same way. Replays: too few to count (5 counterspells in eight mill games before and now; Elminster 15 and 11). |
 | C4.9 | Cards never cast across 7–10 games: Rise of the Dark Realms, Syr Konrad, Psychic Corrosion, Drowned Secrets, Mind Funeral, Guild Summit, Constant Mists, Life from the Loam, Splendid Reclamation; Nephalia Drownyard unused. | mill, Maze's End | **Not a misplay, nothing changed.** Each is cast on a board with the mana for it and something to do (old build and new), and the four later runs show them: Rise of the Dark Realms cast 2 and discarded 2 (nine mana), Syr Konrad triggered 47 times, Psychic Corrosion cast 7, Drowned Secrets 1, Mind Funeral 2, Guild Summit 5, Splendid Reclamation 1 (discarded 5: few lands in the graveyard), Nephalia Drownyard activated about 7 times. Life from the Loam is refused for want of three lands in its graveyard (11 times, rightly). Constant Mists was never cast in a game and is cast on the board under a lethal attack; in the games the deck was not holding two mana at that moment. The first runs were simply too few games for seven- to nine-mana cards. |
 
@@ -318,9 +317,8 @@ What the table shows: the control deck is the one that moved, and small X is nea
 what eight or ten games scatter. Ramirez (treasure) still wins nothing and Ixhel one game; neither is a resource
 problem these rules touch.
 
-Still open in C4: equipment (C4.4), optional payments and held-up mana (C4.5), Jace's 0 (C4.7), targeted X spells,
-Aether Refinery on the fixed rules. From C3: Karlov's counters below lethal size, and alternate wins that are not a
-count on the card.
+Still open in C4: equipment (C4.4), targeted X spells, Aether Refinery on the fixed rules. Optional payments and
+held-up mana (C4.5), Jace's 0 (C4.7) and the C3 leftovers moved to `docs/ai-skill-todo.md`.
 
 ## Phase 7: full replay (2026-12-09)
 
@@ -515,7 +513,7 @@ planeswalkers.
 |---|---|---|
 | C1.2b | **Transcendence cast beside Platinum Angel**, the case C1.2 fixed on the board. Gideon of the Trials, Transcendence and Lich's Mastery were cast in one turn at 3 life with four cards in the library; two turns later the trigger looped and the table drew. | Ayli g105, T66 (draw T68) |
 | C1.13 | **Transcendence cast at 16 life with nothing that says "can't lose"**, then life paid to Erebos twice: each payment gains double, 15 → 19 → 21, and the deck lost on the spot. Forge's hint for the card is "not above 5 life". | Ayli g102, T49 (lost T50) |
-| C1.14 | **Lich's Mastery cast, then lost to.** The fix holds (the Mastery goes last), but the deck is exiled down to nothing by ordinary damage: 17 life and 2 damage from Mogis ended g104. Whether to cast the Mastery at all into a table that is dealing damage is not judged. | Ayli g104 T34 (lost T42), g201 T49 (lost T50) |
+| C1.14 | **Lich's Mastery cast, then lost to.** The fix holds (the Mastery goes last), but the deck is exiled down to nothing by ordinary damage: 17 life and 2 damage from Mogis ended g104. Whether to cast the Mastery at all into a table that is dealing damage is not judged. Moved to `docs/ai-skill-todo.md` (S5). | Ayli g104 T34 (lost T42), g201 T49 (lost T50) |
 | C1.3b | **Maze's End tapped for mana with eight Gates out to cast Reshape the Earth**, which put ten more Gates in: 18 names, Maze's End tapped, no activation, dead on the next turn. The rule of C1.3 keeps Maze's End untapped only from nine names on. | Kenrith g307, T33 (lost T34) |
 | C2.5b | **Heroic Intervention cast in combat with nothing to answer**: after its own "no blocks" against four attacking Slivers, at 3 life. Indestructible permanents do not stop the damage. | Ixhel g305, T32 |
 | C3.3b | **Swords to Plowshares on a creature of an opponent at 10 life**, on its own turn at 37 life. The rule of C3.3 should have kept it in hand. | Karlov g106, T31 |
@@ -557,16 +555,17 @@ A12's open part did not show: `play_test.py monarch_vote` passed in both runs, a
 
 **What is still open, by the games it decided here**
 1. **Dying to life with a thin board** (C2, the part phase 4 could not reach): 62 of 96 AI games. No single rule.
+   A strategy item, now in `docs/ai-skill-todo.md` (S1).
 2. **Transcendence** (C1.2b, C1.13): 2 games, a draw and a loss, both Ayli's.
-3. **Lich's Mastery cast into damage** (C1.14): 2 games.
+3. **Lich's Mastery cast into damage** (C1.14): 2 games. Now in `docs/ai-skill-todo.md` (S5).
 4. **Maze's End tapped for Reshape the Earth** (C1.3b): 1 game.
 5. **Swords to Plowshares at a player on 10 life** (C3.3b) and **Heroic Intervention in combat** (C2.5b): seen once
    each; neither decided its game (the first was lost 26 turns later, the second was lost to that attack either way).
 6. **A11**, the log folding under load: 1 of 2 suite runs. A test matter.
 7. **A4** repairs (10 real declarations in 116 games), **A13**, **A14**, the look-ahead's unmapped cards, AI timeouts
    (18): the AI lost single decisions; no game shows a result changed by one.
-8. Not seen this time, still open: A12's lost "end my turn", A6, Kenrith's lifegain in a game (C2.4), Karlov's
-   counters (C1.10), equipment and optional payments (C4.4, C4.5), Jace's 0 (C4.7).
+8. Not seen this time, still open: A12's lost "end my turn", A6, Kenrith's lifegain in a game (C2.4), equipment
+   (C4.4). Karlov's counters, optional payments and Jace's 0 are in `docs/ai-skill-todo.md`.
 
 ## Plan of execution
 
