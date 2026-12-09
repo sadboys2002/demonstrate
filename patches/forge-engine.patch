@@ -1,8 +1,33 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiAttackController.java b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-index 0665d67e..473e31e3 100644
+index 0665d67e..aa8fe5b5 100644
 --- a/forge-ai/src/main/java/forge/ai/AiAttackController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-@@ -583,6 +583,18 @@ public class AiAttackController {
+@@ -240,15 +240,17 @@ public class AiAttackController {
+         }
+ 
+         Map<Player, Integer> threatScores = Maps.newHashMap();
++        // The board was all that counted, with a bonus below 20 life: a player three poison counters, eight library
++        // cards or two Gates from ending the game was attacked no more often than anybody else (docs/open-bugs.md C3.1).
++        // TableRead adds, on the scale of the biggest board, how close each opponent is to winning by their deck's own
++        // way and how close this attack can bring them to losing (life, poison, commander damage).
++        int biggestBoard = 100;
++        for (Player opp : opponents) {
++            biggestBoard = Math.max(biggestBoard, ComputerUtil.evaluateBoardPosition(ai, opp));
++        }
+         for (Player opp : opponents) {
+-            final int life = opp.getLife();
+             int score = ComputerUtil.evaluateBoardPosition(ai, opp);
+-            int lowLifeThreshold = Math.min(20, opp.getStartingLife());
+-            if (life > 0 && life < lowLifeThreshold) {
+-                // TODO commander damage
+-                int lifeDeficit = lowLifeThreshold - life;
+-                score += lifeDeficit * lifeDeficit;
+-            }
++            score += TableRead.attackWeight(ai, opp, biggestBoard, forCombatDmg);
+             if (forCombatDmg) {
+                 if (opp.isMonarch() && ai.canBecomeMonarch()) {
+                     score += 80;
+@@ -583,6 +585,18 @@ public class AiAttackController {
              return potentialAttackers;
          }
  
@@ -21,7 +46,7 @@ index 0665d67e..473e31e3 100644
          final CardCollection notNeededAsBlockers = new CardCollection(potentialAttackers);
  
          final List<Card> vigilantes = new ArrayList<>();
-@@ -987,6 +999,155 @@ public class AiAttackController {
+@@ -987,6 +1001,155 @@ public class AiAttackController {
          return false;
      }
  
@@ -177,7 +202,7 @@ index 0665d67e..473e31e3 100644
      private GameEntity chooseDefender(final Combat c, final boolean bAssault) {
          final FCollectionView<GameEntity> defs = c.getDefenders();
          if (defs.size() == 1) {
-@@ -1051,7 +1212,32 @@ public class AiAttackController {
+@@ -1051,7 +1214,31 @@ public class AiAttackController {
              }
  
              // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
@@ -190,8 +215,7 @@ index 0665d67e..473e31e3 100644
 +                final Player first = defendingOpponent;
 +                final List<Player> others = new ArrayList<>(ai.getOpponents());
 +                others.remove(first);
-+                final int toLose = ai.getGame().getRules().getPoisonCountersToLose();
-+                others.sort(Comparator.comparingInt((Player p) -> Math.min(Math.max(p.getLife(), 0), 4 * (toLose - p.getPoisonCounters()))));
++                others.sort(Comparator.comparingInt((Player p) -> -TableRead.reachByAttack(ai, p)));
 +                for (final Player opp : others) {
 +                    if (opp.cantLose()) {
 +                        continue; // Platinum Angel: no attack takes this player out
@@ -211,7 +235,7 @@ index 0665d67e..473e31e3 100644
  
              // Determine who will be attacked
              GameEntity defender = chooseDefender(combat, bAssault);
-@@ -1071,7 +1257,8 @@ public class AiAttackController {
+@@ -1071,7 +1258,8 @@ public class AiAttackController {
                  }
                  refreshCombatants(defender);
              }
@@ -221,7 +245,7 @@ index 0665d67e..473e31e3 100644
                  return aiAggression;
              }
  
-@@ -1128,16 +1315,30 @@ public class AiAttackController {
+@@ -1128,16 +1316,30 @@ public class AiAttackController {
                  final long deadline = AITimeoutTracker.deadlineNanos(id, timeoutNanos);
                  final AtomicBoolean combatClosed = new AtomicBoolean(false);
  
@@ -256,7 +280,7 @@ index 0665d67e..473e31e3 100644
                              //TODO: if there are other ways to tap this creature (like mana creature), then don't need to attack
                              mustAttackDef = finalDefender;
                          } else {
-@@ -1232,10 +1433,26 @@ public class AiAttackController {
+@@ -1232,10 +1434,26 @@ public class AiAttackController {
                      System.out.println("Assault");
                  List<Card> left = new ArrayList<>(attackersLeft);
                  CardLists.sortByPowerDesc(left);
@@ -283,6 +307,17 @@ index 0665d67e..473e31e3 100644
                      // TODO if lifeInDanger use chance to hold back some (especially in multiplayer)
                      if (canAttackWrapper(attacker, defender) && isEffectiveAttacker(ai, attacker, combat, defender)) {
                          combat.addAttacker(attacker, defender);
+@@ -1560,7 +1778,9 @@ public class AiAttackController {
+ 
+                     // TODO logic for Questing Beast to prefer players
+ 
+-                    if (shouldAttack(attacker, this.blockers, combat, defender) && canAttackWrapper(attacker, defender)) {
++                    // a creature that gives poison is kept for the player: at a planeswalker it gives none (C3.5)
++                    if (!TableRead.keepsToThePlayer(attacker, defender, defendingOpponent)
++                            && shouldAttack(attacker, this.blockers, combat, defender) && canAttackWrapper(attacker, defender)) {
+                         combat.addAttacker(attacker, defender);
+                         attackersAssigned.add(attacker);
+ 
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 index 716b7ec6..86e09fc5 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java

@@ -665,6 +665,10 @@ def t_commander_control(b):
           f"after control went back, opponent 2 still has that damage from it ({p2['commanderDamage']})")
     b.wait(lambda s: s["gameOver"] or (s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"]),
            "my next main phase", 120, idle_ok=True)
+    # opponent 1 may finish opponent 2 with its commander on its own turn (11 more makes 22); the next board needs all four
+    if b.state["gameOver"] or any(p["lost"] for p in b.state["players"]):
+        print("   (opponent 1's commander went on to put opponent 2 out; starting a fresh game)")
+        fresh_game(b)
 
 
 def t_commander_partners(b):

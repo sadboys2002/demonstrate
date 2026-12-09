@@ -45,6 +45,20 @@ def default_answer(m):
     return None
 
 
+def table_line(players):
+    """One player after another, in seat order: name, life, poison counters, cards in library, differently named
+    Gates with a "+" when Maze's End is in play, the most commander damage taken from one commander, "out" if lost."""
+    parts = []
+    for p in players:
+        bf = p["battlefield"]
+        gates = len({c["name"] for c in bf if "Gate" in (c.get("type") or "").split("—")[-1].split()})
+        maze = "+" if any(c["name"] == "Maze's End" for c in bf) else ""
+        cmd = max(list((p.get("commanderDamage") or {}).values()) + [0])
+        parts.append(f"{p['name']} | life {p['life']} poison {(p.get('counters') or {}).get('Poison', 0)} library {p['libraryCount']} "
+                     f"gates {gates}{maze} cmd {cmd}" + (" out" if p["lost"] else ""))
+    return " || ".join(parts)
+
+
 def play(seed, mode, decks, out, timeout):
     err = f"{out}/g{seed}.stderr"
     cp = os.environ.get("BRIDGE_CLASSPATH") or open(f"{ROOT}/bridge/build/run.classpath").read().strip()
@@ -80,7 +94,7 @@ def play(seed, mode, decks, out, timeout):
         send({"t": "start", "human": decks[0], "ai": decks[1:4], "seed": seed, "humanAi": mode == "ai"})
 
         logf = open(f"{out}/g{seed}.log", "w", buffering=1)
-        t0 = time.time(); last_msg = t0; last_act = 0; state = None; lost_turn = {}; last_pools = {}; last_phase = None
+        t0 = time.time(); last_msg = t0; last_act = 0; state = None; lost_turn = {}; last_pools = {}; last_phase = None; last_table = None
         quiet = 60 if mode == "pass" else 240   # an AI may think for a while with nothing to report
         while True:
             if time.time() - t0 > timeout:
@@ -109,6 +123,9 @@ def play(seed, mode, decks, out, timeout):
                         logf.write(f"{int(time.time() - t0)} T{m['turn']} POOL: {m['phase']}: " + ("; ".join(
                             n + " " + "".join(f"{{{c}}}x{k}" for c, k in v.items()) for n, v in pools.items()) or "empty") + "\n")
                     last_pools = pools; last_phase = m["phase"]
+                    table = table_line(m["players"])      # how far each player is from losing, for table_stats.py
+                    if table != last_table: logf.write(f"{int(time.time() - t0)} T{m['turn']} TABLE: {table}\n")
+                    last_table = table
                     res["outcomeLog"] += [e["text"] for e in m["log"] if e["type"] == "GAME_OUTCOME"]
                     for p in m["players"]:
                         if p["lost"]: lost_turn.setdefault(p["id"], m["turn"])

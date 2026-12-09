@@ -160,10 +160,21 @@ index 99cc2609..10fb6b9d 100644
  
          // Consider exceptional cases which break the normal evaluation rules
 diff --git a/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java b/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
-index e70de360..b5209bf1 100644
+index e70de360..18384706 100644
 --- a/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
 +++ b/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
-@@ -1410,7 +1410,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
+@@ -1213,6 +1213,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
+         CardCollection list = CardLists.getTargetableCards(game.getCardsIn(origin), sa);
+ 
+         list = ComputerUtil.filterAITgts(sa, ai, list, true);
++        if (!mandatory) {
++            // Swords to Plowshares gave a player at 14 life the 5 they survived the next attack on (docs/open-bugs.md C3.3)
++            list = forge.ai.TableRead.withoutLifeForTheDying(ai, sa, list);
++        }
+ 
+         if (source.isInZone(ZoneType.Hand)) {
+             list = CardLists.filter(list, CardPredicates.nameNotEquals(source.getName())); // Don't get the same card back.
+@@ -1410,7 +1414,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
              } else if (sa.hasParam("AttachedTo")) {
                  list = CardLists.filter(list, c -> {
                      // only use good auras
@@ -172,7 +183,23 @@ index e70de360..b5209bf1 100644
                  });
              }
          }
-@@ -2263,7 +2263,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
+@@ -2132,6 +2136,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
+         if (goblin != null) {
+             return goblin; // Boggart Harbinger for Conspicuous Snoop: Kiki-Jiki, then Sling-Gang Lieutenant
+         }
++        // A search of its own library for its hand or the battlefield takes what its deck wins by: any-land tutors
++        // found Maze's End in 3 of 19 cases, "basic land or Gate" took a basic 6 times of 6 (docs/open-bugs.md C3.6).
++        if (player.equals(decider) && origin.contains(ZoneType.Library)
++                && (destination.equals(ZoneType.Hand) || destination.equals(ZoneType.Battlefield))) {
++            final Card forWin = forge.ai.TableRead.fetchForWin(decider, CardLists.filter(fetchList, c -> c.getOwner() == decider));
++            if (forWin != null) {
++                return forWin;
++            }
++        }
+         // an opponent choosing between cards revealed from outside the game (Extrapolate the Impossible, Wish-like
+         // effects with a chooser) hands over the worse one
+         if (player.isOpponentOf(decider) && ZoneType.Hand.equals(destination) && origin.contains(ZoneType.Sideboard)) {
+@@ -2263,7 +2276,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
                      }
                  }
  

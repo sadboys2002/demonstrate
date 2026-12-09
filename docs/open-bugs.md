@@ -148,14 +148,80 @@ against opponents who trade and chump earlier than before.
 
 ### C3. It reads the table wrong (whom to attack, whom to target)
 
-| # | Misplay | Seen |
+| # | Misplay | Seen | Now |
+|---|---|---|---|
+| C3.1 | **Opponents ignore alternate-win progress**: attacks on the poison, mill and Gate decks match an even pick among living players, whatever the poison count, library size or Gate count. | poison, mill, Maze's End | **Fixed.** The attack code picked the opponent with the biggest board, with a bonus below 20 life. It now adds, on the scale of the biggest board at the table, how close the opponent is to winning by their deck's own way and how close this attack can bring them to losing (life, its own commander's damage, poison when it has creatures that give it). On the boards: at 7 poison its Angels go at the infect deck, with eight cards left at the mill deck, at the player with eight Gates in any case; with nothing to show yet (no poison given, two Gates) the big board is attacked as before. Its own infect creatures go at the player with six counters. |
+| C3.2 | Drain (Vito, Sanguine Bond) stays on one opponent rather than the one closest to dying. Court of Cunning aimed at one player although it may take any number. | lifegain, mill g302 | **Fixed.** "Target opponent loses life" went at the first opponent in seat order. It goes at the player it puts out, otherwise the one closest to going by life (a player close to winning by a card counts as lower). "Any number of target players" mills every opponent; a mill of one player takes the smallest library. |
+| C3.3 | Swords to Plowshares on a creature whose controller is about to die, giving them the 5 life they survive on. | lifegain g100 | **Fixed.** Removal that gives the creature's controller life is not aimed at a creature of an opponent at 16 life or less (of 40); with no other target it stays in hand. The creature that is attacking the AI while its own life is in danger is taken all the same. |
+| C3.4 | Clones go on whatever is biggest when Biovisionary isn't out yet. | alternate wins | **Fixed.** A copy effect takes the card whose copies win the game when it is among the choices (on the fixed rules a Clone took a Shivan Dragon with Biovisionary in play), and a clone stays in hand while that card is in hand and not in play. With it still in the library the clone is cast as before: holding thirteen clones for one card would leave the deck without a board. |
+| C3.5 | Poison creatures attack planeswalkers. | poison g303, g304, g307 | **Fixed.** A creature that would give the defending player poison is not sent at their planeswalker or battle. Three Plague Stingers alone already went at the player before the fix; beside other attackers the Mites were sent at Jace with them. |
+| C3.6 | Tutors: any-land tutors don't fetch the deck's win land (Maze's End); "basic or Gate" tutors take basics, 6 of 6. | Maze's End | **Fixed.** A search of its own library takes the card that wins by counting permanents when it is neither in play nor in hand, otherwise a permanent that card counts and the AI does not have yet (a Gate with a new name). Before the fix: Expedition Map took Command Tower with the look-ahead on (Maze's End on the fixed rules), and Open the Gates took a Plains whenever Maze's End was in hand, where it is after every use. |
+
+All six ask one class, `TableRead.java` (`patches/forge-ai-table.patch`, with `LifeLoseAi`, `MillAi`, `CloneAi` and
+`CopyPermanentAi`; the lines in files other patches own are in those patches). It gives, from 0 to 100, how close a
+player is to losing (life lost of the starting life, poison of ten, library cards missing below thirty, commander
+damage of 21; the furthest along counts) and how close to winning by a card. The second number is read from the
+card's script, not from a list of cards: a trigger or ability that ends in "you win the game" and the count it waits
+for. A deck that poisons or mills is as close to winning as its victims are to losing, in full for the AI's own
+counters and library and by half for the other players'.
+
+A board for each in `bridge/table_test.py`, three opponents each, 38 checks. Before the fix 20 of them failed (in
+`build/deck_games/c3-before/table_test.before.txt`, from an earlier version of some boards). Two things to know.
+The phase 4 note: a player low on life is now predicted to chump block and trade, so being low does not make them a
+quick kill; "how close this attack brings them" is halved when they have a blocker for every attacker. And
+`play_test.py`'s commander-control board: the AI now finishes the player who already has 11 damage from its
+commander, so the test starts a fresh game after it.
+
+Replays on the seeds of the notes, all four AIs (`build/deck_games/c3-before/` on the build of phase 4,
+`build/deck_games/c3/` now; 34 games each, none stalled or left a question unanswered; the scripted-pass games 400–401
+and 200–201 were not replayed). Two runs of one seed on one build already differ within a few turns (the look-ahead
+is timed), so this is a tendency, not a like-for-like score. `deck_games.py` now writes a `TABLE` line to the game
+log whenever a player's life, poison, library, Gates or commander damage changes, and `bridge/table_stats.py` counts
+the attacks against it. An attack is one player sending creatures at one other player.
+
+| Other players' attacks at the deck, by how far its theme had come | Before | Now | Even pick |
+|---|---|---|---|
+| Kenrith: 0–3 Gates | 5 of 38 (13%) | 5 of 37 (13%) | 33% |
+| Kenrith: 4–6 Gates | 8 of 42 (19%) | 19 of 33 (57%) | 35–37% |
+| Kenrith: 7 or more Gates | 8 of 15 (53%) | 9 of 9 (100%) | 35–47% |
+| Phenax: attacker's library 30 or more | 27 of 73 (36%) | 31 of 71 (43%) | 34–36% |
+| Phenax: attacker's library 15–29 | 3 of 6 | 6 of 7 | 33–42% |
+| Phenax: attacker's library under 15 | 1 of 5 | 0 of 1 | 33–37% |
+| Ixhel: attacker has 0 poison | 14 of 38 (36%) | 13 of 32 (40%) | 36–37% |
+| Ixhel: attacker has 1–3 poison | 12 of 26 (46%) | 13 of 29 (44%) | 34–38% |
+| Ixhel: attacker has 4–6 poison | 3 of 5 | 2 of 5 | 33–40% |
+| Ixhel: attacker has 7 or more | 2 of 2 | 2 of 2 | 33–42% |
+
+| All attacks with a choice: at the opponent closest to losing | Before | Now | Even pick |
+|---|---|---|---|
+| Ixhel games | 64 of 99 (64%) | 56 of 90 (62%) | 38% |
+| Phenax games | 54 of 95 (56%) | 53 of 103 (51%) | 37–40% |
+| Kenrith games | 54 of 95 (56%) | 58 of 100 (58%) | 40% |
+| Karlov games | 72 of 107 (67%) | 91 of 124 (73%) | 38–39% |
+
+| Deck, seeds | Before | Now |
 |---|---|---|
-| C3.1 | **Opponents ignore alternate-win progress**: attacks on the poison, mill and Gate decks match an even pick among living players, whatever the poison count, library size or Gate count. | poison, mill, Maze's End |
-| C3.2 | Drain (Vito, Sanguine Bond) stays on one opponent rather than the one closest to dying. Court of Cunning aimed at one player although it may take any number. | lifegain, mill g302 |
-| C3.3 | Swords to Plowshares on a creature whose controller is about to die, giving them the 5 life they survive on. | lifegain g100 |
-| C3.4 | Clones go on whatever is biggest when Biovisionary isn't out yet. | alternate wins |
-| C3.5 | Poison creatures attack planeswalkers. | poison g303, g304, g307 |
-| C3.6 | Tutors: any-land tutors don't fetch the deck's win land (Maze's End); "basic or Gate" tutors take basics, 6 of 6. | Maze's End |
+| Ixhel g300–g307 | 0 won; 3 players put out by poison | 1 won; 6 by poison; no attack at a planeswalker (1 before) |
+| Phenax g300–g307 | 1 won; 2 players put out by an empty library | 1 won; 5 by an empty library |
+| Kenrith g300–g307 | 4 won, 2 by Maze's End (turns 60, 42); 2 lost to an empty library | 5 won, all by Maze's End (turns 29, 36, 46, 49, 55); 3 lost to life |
+| Karlov g100–g109 | 5 won; 19 of 31 drains with a choice at the lowest life | 8 won; 40 of 40 |
+
+What the tables show. The Gate deck is now attacked for its Gates: from four Gates on it takes more than an even
+share and from seven on every attack, where before it was left alone until seven. It still won five of eight, sooner
+than before, which is the tutors: Maze's End was found and the Gates had new names. The mill deck is attacked more
+once libraries are below thirty, on few attacks. For poison the counts are too small to say anything (seven attacks
+by a player at four or more counters, in both runs). The share of attacks at the opponent closest to losing was high
+before the fix (the old bonus below 20 life) and did not move beyond what eight games scatter. Drains follow the
+lowest life total every time. Not seen in the replays, so shown on the boards only: Swords to Plowshares (cast twice
+in ten games in both runs, neither time at a player near death), Court of Cunning (its trigger did not come up in the
+new run; six times at one player before), the clones (the Ezuri deck was not replayed).
+
+Still open in C3: Karlov's counters below lethal size (C1.10: what an exile is worth); other effects that pick an
+opponent still use Forge's own `getWeakestOpponent`/`getStrongestOpponent` (life only) and were not moved to
+`TableRead`: damage spells at a player, discard, Door to Nothingness (C1.12, most on the table). Alternate wins that
+are not a count on the card are not read (Approach of the Second Sun's second cast, Mechanized Production, Simic
+Ascendancy if its script counts differently); such a deck is a threat by its board only. The human player is read the
+same way as the AIs: three AIs will turn on a human with eight Gates.
 
 ### C4. It spends resources badly
 
@@ -183,7 +249,7 @@ against opponents who trade and chump earlier than before.
   must apply on its own to upstream `71f1d26` and all of them together must equal `vendor/forge`'s diff.
 - **Every fix comes with a fixed-board check** in a bridge test (the way `lifegain_test.py`'s `ai_win_cards` does it),
   so a later chat can't undo it unnoticed. Then the affected decks are replayed on the same seeds as a before/after.
-- **All eight bridge suites pass before each commit**, run while nothing else is playing games.
+- **All twelve bridge suites pass before each commit** (`bridge/*_test.py`), run while nothing else is playing games.
 
 | Patch | Files it owns now |
 |---|---|
@@ -193,6 +259,7 @@ against opponents who trade and chump earlier than before.
 | `forge-ai-lifegain` | AiCostDecision, PermanentAi, SpellAbilityPicker |
 | `forge-ai-wins` | SpecialCardAi, GameLossAi, DigAi, SacrificeWorth |
 | `forge-ai-defence` | AiBlockController, ComputerUtilCombat, AiCardMemory |
+| `forge-ai-table` | TableRead (new), LifeLoseAi, MillAi, CloneAi, CopyPermanentAi |
 | `forge-engine` | AiAttackController, ComputerUtil, ComputerUtilCard, PlayerControllerAi, FlatMonteCarloPicker, GameAction, GameActionUtil, PlayerProperty |
 
 ### Order

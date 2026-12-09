@@ -82,10 +82,10 @@ index 34d90ca1..32f70687 100644
          return PaymentDecision.counters(counterTable);
      }
 diff --git a/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java b/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
-index 59caeac8..91b417e3 100644
+index 59caeac8..dde8490f 100644
 --- a/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
 +++ b/forge-ai/src/main/java/forge/ai/ability/PermanentAi.java
-@@ -67,6 +67,59 @@ public class PermanentAi extends SpellAbilityAi {
+@@ -67,6 +67,64 @@ public class PermanentAi extends SpellAbilityAi {
          return false;
      }
  
@@ -101,6 +101,11 @@ index 59caeac8..91b417e3 100644
 +     * there. A creature is only held while the life is within reach; far below, it is a creature like any other.
 +     */
 +    public static boolean waitsForLifeToWin(final Player ai, final Card source) {
++        // asked here because every place that keeps a spell in hand for its win already asks this method
++        // (AiController, SpellAbilityPicker): a clone waits for the Biovisionary in hand (docs/open-bugs.md C3.4)
++        if (forge.ai.TableRead.cloneWaits(ai, source)) {
++            return true;
++        }
 +        for (final Trigger t : source.getTriggers()) {
 +            if (t.getMode() != TriggerType.Phase || !"You".equals(t.getParam("LifeTotal")) || !t.hasParam("Execute")
 +                    || !source.getSVar(t.getParam("Execute")).contains("WinsGame")) {
@@ -145,7 +150,7 @@ index 59caeac8..91b417e3 100644
      /**
       * The rest of the logic not covered by the canPlayAI template is defined
       * here
-@@ -111,6 +164,10 @@ public class PermanentAi extends SpellAbilityAi {
+@@ -111,6 +169,10 @@ public class PermanentAi extends SpellAbilityAi {
              }
          }
  
