@@ -322,6 +322,252 @@ Still open in C4: equipment (C4.4), optional payments and held-up mana (C4.5), J
 Aether Refinery on the fixed rules. From C3: Karlov's counters below lethal size, and alternate wins that are not a
 count on the card.
 
+## Phase 7: full replay (2026-12-09)
+
+All eleven decks on the build of `fb1991d`, on the seeds of their first runs: 96 all-AI games (deck in seat 1) and 20
+games with the app's scripted human passing (deck in seat 2 as an AI; for energy the script plays the deck itself, as
+in its first run). Atraxa had no first run and played seeds 1–8. Three games at a time, as in phases 3–6. No code was
+changed. Results, logs and the two scripts: `build/deck_games/final/` (`run.sh`, `suites.sh`).
+
+Two runs of one seed differ within a few turns, and the first runs were played on earlier builds against the same
+precons, so every row is a tendency, not a like-for-like score.
+
+**All 116 games ended. No stall, no timeout of the runner, no unanswered question, no engine crash.** The first runs
+had two games that did not end (Ayli g108, the trigger loop; Phenax g305, the Sliver turn).
+
+### Errors, by game
+
+The engine log carries no turn numbers, so a turn is given only where the game log shows the same event.
+
+| What | Where | Count |
+|---|---|---|
+| A4 repair lines ("required attackers added") | Ixhel g301 115, Ayli g201 73, Kenrith g301 57, Phenax g305 46, Kenrith g305 33, Atraxa g8 18, Satya g8 8 | 350 in 7 games; 340 in look-ahead copies, 10 in real declarations |
+| A4, the 10 real declarations | Ixhel g301 ×3 (Giant Adephage T33, Grateful Apparition T34, Riku), Kenrith g305 ×2 (Slivers), Kenrith g301 (Ghired), Phenax g305 (Slivers), Ayli g201 (Eumidian Wastewaker), Atraxa g8 (Angel of Indemnity, T44), Satya g8 (Angel of Indemnity) | all goaded or "attacks each combat" creatures of other decks |
+| AI thinking limit reached (`TimeoutException`) | Atraxa g6 ×9 (95 turns, 12.5 minutes), Ezuri g200 ×5, Atraxa g8, Kruphix g3, Satya g22, Kenrith g303 | 18 in 6 games |
+| Look-ahead: card the game copier could not map | Elminster g201 ×5, Satya g8, Phenax g301 | 7 (known kind) |
+| Look-ahead: `NullPointerException` in a rollout | Ezuri g200 (`paperCard` is null), Ixhel g300 (`Pair.getLeft()`) | 2 |
+| **New, A13.** `StackOverflowError` while the AI lists its plays: `EffectAi.checkApiLogic` → `ComputerUtil.targetPlayableSpellCard` → `AiController.canPlaySa` → `EffectAi.checkApiLogic` … | Satya g22 (pass game) ×3 | the AI lost those decisions; upstream Forge code, in no patch |
+| **New, A14.** `NullPointerException` in `CopySpellAbilityAi.checkApiLogic` → `SpellApiToAi.get` (a null API key), in a real decision | Kenrith g303 ×2 | the AI lost those decisions; upstream Forge code, in no patch |
+| "[bridge] could not remove the playback pauses" at start-up | Ezuri g101, Kenrith g303 | 2 (seen in every phase; harmless) |
+
+### Results per deck
+
+AI games first; the scripted-pass games are in the last column. "After its phase" is the replay of the phase that
+worked on that deck's items. Wins: A = by the deck's win card, L = as the last player left. Minutes are wall time for
+a whole game.
+
+| Deck (AI seeds) | Run | Won | How won | How lost | Turns | Min | Errors | Pass games |
+|---|---|---|---|---|---|---|---|---|
+| Elminster (100–107) | first | 3 of 8 | 3 A (Approach) | 5 life | 54 | 4.1 | 5 repairs | 2 of 2 (Approach) |
+| | phase 6 | 5 of 8 | 5 A | 3 life | 47 | 3.1 | none | not played |
+| | now | 4 of 8 | 3 A, 1 L | 4 life | 46 | 2.9 | none | 1 of 2 (L); 1 life |
+| Ezuri (100–107) | first | 1 of 8 | 1 L | 7 life | 44 | 2.5 | 5 look-ahead | 1 of 2 |
+| | phase 6 | 2 of 8 | 1 A (Simic Ascendancy), 1 L | 6 life | 43 | 2.9 | 5 AI timeouts | not played |
+| | now | 3 of 8 | 3 L | 5 life | 41 | 2.7 | none | 0 of 2; 2 life |
+| Ramirez (100–107) | first | 1 of 8 | 1 L | 7 life | 51 | 3.8 | none | 0 of 2 |
+| | its patch | 1 of 8 | 1 A (Mechanized Production) | 7 life | 47 | 8.1 | 223 AI timeouts | 1 of 2 (A) |
+| | phase 3 | 0 of 8 | – | 8 life | 50 | 3.7 | none | not played |
+| | now | 1 of 8 | 1 A (Revel in Riches, g104 T50) | 7 life | 44 | 3.0 | none | 0 of 2; 2 life |
+| Ayli (100–109) | first | 1 of 10 | 1 L | 4 life, 2 commander, 1 Lich's Mastery, 1 draw, 1 not finished | 51 | 5.2 | g108 loop, 6 AI timeouts | 1 of 2; 1 Lich's Mastery |
+| | phase 4 (100–107) | 0 of 8 | – | 7 life, 1 commander | 47 | 4.0 | none | not played |
+| | now | 0 of 10 | – | 6 life, 1 poison, 1 Lich's Mastery, 1 Transcendence, 1 draw | 49 | 3.6 | none | 1 of 2 (L); 1 Lich's Mastery |
+| Karlov (100–109) | first | 5 of 10 | 1 A (Felidar Sovereign), 4 L | 4 life, 1 to an opponent's Simic Ascendancy | 45 | 3.1 | 1 AI timeout | 2 of 2 |
+| | its patch | 8 of 10 | 8 L | 2 life | 45 | 4.3 | none | 1 of 2 |
+| | phase 5 | 8 of 10 | 1 A, 7 L | 2 life | 41 | 2.7 | none | not played |
+| | now | 6 of 10 | 2 A (g105, g107), 4 L | 4 life | 40 | 2.4 | none | 1 of 2; 1 life |
+| Kruphix (1–10) | first | 1 of 10 | 1 L | 8 life, 1 empty library | 50 | 3.0 | 61 repairs, 1 Guardian Archon error | 1 of 2 |
+| | its patch | 1 of 10 | 1 L | 9 life | 51 | 3.4 | 88 repairs | 0 of 2 |
+| | phase 6 | 1 of 10 | 1 L | 7 life, 1 poison, 1 empty library | 54 | 3.8 | none | not played |
+| | now | 2 of 10 | 1 A (Helix Pinnacle, g3), 1 L | 7 life, 1 poison | 49 | 3.4 | 1 AI timeout | 1 of 2; 1 life |
+| Satya (1–10) | first | 2 of 10 | 2 L | 6 life, 1 commander, 1 poison | 45 | 2.8 | 81 illegal attacks | 0 of 2 |
+| | phase 6 | 2 of 10 | 2 L | 8 life | 45 | 2.9 | 1 look-ahead | not played |
+| | now | 4 of 10 | 4 L | 6 life | 45 | 3.5 | 1 look-ahead, 8 repairs | 0 of 2; 2 life; A13 |
+| Atraxa (1–8) | phase 4 (1–2) | 1 of 2 | 1 L | 1 life | 72 | 4.5 | none | – |
+| | now | 4 of 8 | 4 L | 3 life, 1 empty library (g6, T90, at 102 life) | 68 | 5.9 | 10 AI timeouts, 18 repairs | – |
+| Ixhel (300–307) | first | 2 of 8 | 2 L; 5 players out by poison | 6 life | 45 | 3.4 | 114 repairs | 1 of 2; 2 by poison |
+| | phase 5 | 1 of 8 | 1 L; 6 by poison | 7 life | 41 | 2.8 | 72 repairs | not played |
+| | now | 1 of 8 | 1 L; 4 by poison | 6 life, 1 commander | 44 | 3.2 | 115 repairs, 1 look-ahead | 0 of 2; 2 by poison |
+| Phenax (300–307) | first | 3 of 8 | 3 L; 7 players out by an empty library | 4 life, 1 not finished | 43 | 8.1 | g305 at the 40-minute limit, 79 AI timeouts | 2 of 2 |
+| | phase 6 | 2 of 8 | 2 L; 6 by library | 6 life | 46 | 4.0 | 12 repairs | not played |
+| | now | 1 of 8 | 1 L; 5 by library | 7 life | 45 | 3.2 | 46 repairs, 1 look-ahead | 1 of 2; 1 life |
+| Kenrith (300–307) | first | 5 of 8 | 3 A (Maze's End, turns 65, 49, 39), 2 L | 3 life | 49 | 3.6 | 47 repairs, 7 AI timeouts | 0 of 2 |
+| | phase 5 | 5 of 8 | 5 A (turns 29–55) | 3 life | 45 | 3.3 | 144 repairs | not played |
+| | phase 6 | 4 of 8 | 4 A | 4 life | 42 | 3.0 | 58 repairs | not played |
+| | now | 1 of 8 | 1 A (g302, turn 21) | 7 life | 48 | 4.0 | 90 repairs, A14 | 1 of 2 (A, g400 turn 21); 1 life |
+
+Ten decks with a first run: 24 of 88 AI games won then, 23 of 88 now. By the deck's own win card: 7 then, 8 now.
+
+### Blocks and life lost (`block_stats.py`, AI games)
+
+| Deck | First run | Now |
+|---|---|---|
+| Ixhel | 17 of 96 blocked (17%), 33.8 combat damage, 44.8 life lost a game | 11 of 78 (14%), 34.5, 46.4 |
+| Phenax | 14 of 91 (15%), 26.0, 35.5 | 22 of 102 (21%), 32.2, 43.8 |
+| Kenrith | 5 of 54 (9%), 18.5, 29.1 | 11 of 74 (14%), 39.0, 42.1 |
+| Elminster | 32 of 104 (30%), 35.4, 49.1 | 14 of 59 (23%), 29.8, 40.4 |
+| Ayli (100–107; g108 took 7,567 in one attack and is left out) | 7 of 112 (6%), 49.0, 65.5 | 8 of 104 (7%), 43.6, 62.4 |
+| Ezuri | 15 of 83 (18%), 41.5, 55.0 | 1 of 48 (2%), 30.9, 37.0 |
+| Ramirez | 18 of 71 (25%), 27.9, 46.9 | 14 of 77 (18%), 26.2, 43.9 |
+| Karlov | 24 of 126 (19%), 34.5, 50.0 | 16 of 82 (19%), 23.4, 35.5 |
+| Kruphix | 17 of 129 (13%), 44.1, 48.3 | 4 of 101 (3%), 33.5, 37.5 |
+| Satya | 12 of 109 (11%), 46.5, 48.9 | 23 of 141 (16%), 40.3, 44.3 |
+| Atraxa | no first run | 19 of 179 (10%), 44.0, 52.1 |
+
+The share blocked did not move in any one direction, as phase 4 already found. Seven of ten decks lose less life a
+game than in their first run; the three that lose more are the three whose theme the table now reads (Kenrith: twice
+the combat damage).
+
+### Where the attacks went (`table_stats.py`, AI games)
+
+The first runs have no `TABLE` lines, so "before" is the build of phase 4 (`c3-before`) and "phase 5" is `c3`.
+
+| Other players' attacks at the deck | Before | Phase 5 | Now | Even pick |
+|---|---|---|---|---|
+| Kenrith: 0–3 Gates | 5 of 38 (13%) | 5 of 37 (13%) | 3 of 34 (8%) | 33% |
+| Kenrith: 4–6 Gates | 8 of 42 (19%) | 19 of 33 (57%) | 16 of 34 (47%) | 37% |
+| Kenrith: 7 or more | 8 of 15 (53%) | 9 of 9 | 8 of 8 | 35% |
+| Phenax: attacker's library 30 or more | 27 of 73 (36%) | 31 of 71 (43%) | 37 of 70 (52%) | 34% |
+| Phenax: 15–29 | 3 of 6 | 6 of 7 | 5 of 6 | 42% |
+| Phenax: under 15 | 1 of 5 | 0 of 1 | 4 of 4 | 46% |
+| Ixhel: attacker has 0 poison | 14 of 38 (36%) | 13 of 32 (40%) | 10 of 33 (30%) | 34% |
+| Ixhel: 1–3 poison | 12 of 26 (46%) | 13 of 29 (44%) | 20 of 34 (58%) | 37% |
+| Ixhel: 4–6 | 3 of 5 | 2 of 5 | 2 of 3 | 44% |
+| Ixhel: 7 or more | 2 of 2 | 2 of 2 | 1 of 1 | 50% |
+
+| Attacks with a choice, at the opponent closest to losing | Before | Phase 5 | Now | Even pick |
+|---|---|---|---|---|
+| Ixhel games | 64 of 99 (64%) | 56 of 90 (62%) | 63 of 102 (61%) | 39% |
+| Phenax games | 54 of 95 (56%) | 53 of 103 (51%) | 60 of 93 (64%) | 39% |
+| Kenrith games | 54 of 95 (56%) | 58 of 100 (58%) | 66 of 98 (67%) | 40% |
+| Karlov games | 72 of 107 (67%) | 91 of 124 (73%) | 84 of 108 (77%) | 39% |
+
+Now, all games of the other decks: Elminster 80 of 117 (68%), Ezuri 90 of 132 (68%), Ramirez 81 of 115 (70%), Ayli
+98 of 149 (65%), Kruphix 90 of 148 (60%), Satya 130 of 184 (70%); Atraxa 45 of 97 (46%), with 60 more attacks at its
+planeswalkers.
+
+### Resources (`resource_stats.py`, AI games)
+
+| Deck | First run (from the notes, all its games) | Phase 6 | Now |
+|---|---|---|---|
+| Kruphix: X spells, and for X of 2 or less | 48, 21 (12 games) | 30, 2 | 25, 1 (Pull from Tomorrow for 2) |
+| Elminster: first tutor, table turn | 6 (phase 5 build) | 31 | 31 (six tutors, turns 31–57) |
+| Elminster: board wipes cast | 14 (phase 5 build) | 10 | 16 |
+| Elminster: Approach of the Second Sun cast | 3 (phase 5 build) | 10 | 7 |
+| Elminster: commander cast | 17 (phase 5 build) | 17 | 13 |
+| Ezuri: Biovisionary, Simic Ascendancy cast | in 4 games, never | 6 times, twice | 5 times, never |
+| Ramirez: Revel in Riches, Mechanized Production cast | in 3 games, in 4 | twice, never | twice (one win), never |
+| Karlov: Secure the Wastes | for 1 and 2 | once, not small | once, not small |
+| Phenax: attacks, mills by its own ability | 6, 39 (10 games) | 2, 3 | 3, 5 |
+| Phenax: Maddening Cacophony kicked | 1 kicked, 1 not | 2 of 3 | 2 of 3 |
+| Satya: Aether Refinery used | – | 3 | 0 |
+
+### The fixed items, one by one
+
+"Holds": the situation came up and the fix did its work. "Nothing": it did not come up. "Back": the misplay was seen.
+
+| Item | Verdict | What the games show |
+|---|---|---|
+| A1 trigger loop | Holds | Ayli g108, the seed of the loop, with Bright-Palm at the table, ended on turn 55. No game stalled. |
+| A2 Guardian Archon | Holds | The card is in three games (Atraxa g6, Satya g10, Kruphix g10); no error. |
+| A3 Sewer Nemesis | Holds | In Phenax g302 and g307; no rollout lost. |
+| A4 forced attackers | Open, as before | 350 repair lines, 340 in look-ahead copies, 10 in real declarations (table above). |
+| A5 Sliver turn | Holds for the Slivers | Phenax g305, the same Sliver deck: 45 turns in 165 s, no AI timeout. 18 AI timeouts elsewhere, 9 of them in Atraxa g6. |
+| A6 Mind Grind for 0 | Nothing | Mind Grind was not cast. |
+| A7 mill log lines | Holds | "… milled Angel of the Ruins and Stitcher's Supplier" before each mill resolves, Mirko Vosk included (Phenax g302 T34). |
+| A8 "You gets" | Holds | In no log. |
+| A9 "Always yes" loop | Holds | `lifegain_test.py always_yes_loop` passes in both suite runs. Not a game matter. |
+| A10 test waits | Holds | No missed turn in either suite run. |
+| C1.1 Lich's Mastery | Holds | Exiled four times (Ayli g100, g104, g109, g201), each time as the last thing it had. Two of those are losses "to Lich's Mastery" at 17 and 2 life (g104 T42, g201 T50): see the new entry C1.14. |
+| C1.2 Transcendence | **Back** | Ayli g105 T66: cast with Platinum Angel in play (and Gideon cast the same turn); a draw on turn 68, as in the first run. New entry C1.2b. |
+| C1.3 Maze's End | Holds, with a gap | Activated at once with the tenth name in g302 and g400 (both won on turn 21). g301 T38 it entered tapped with 14 Gates and the deck died on T41: not a misplay. g307 T33: new entry C1.3b. |
+| C1.4 Abyssal Persecutor | Nothing | Cast three times; no opponent was at 0 or less while it was in play. |
+| C1.5 poison lethal | Holds | Twice an opponent stood at 8: g305 T31 attacked and put out; g307 T35 put out with Ichor Rats and Karn's Bastion before combat. |
+| C1.6 decking itself | Holds | Kruphix lost no game to an empty library (1 in the first run, 1 in phase 6); Genesis Wave cast once. |
+| C1.7 Angel's Grace | Nothing | Not cast. |
+| C1.8 Enchanter's Bane | Nothing | Cast once by an opponent, never aimed at the deck. |
+| C1.9 Revel in Riches | Holds | Ramirez g104: cast on T42, no Treasure spent after it, won on T50. The first Revel win in an AI game. |
+| C1.10 Angel of Destiny | Holds | Cast once, at 44 life. Felidar Sovereign at 62, 81, 42 (two wins) and once at 17 as a body. Karlov's counters: still open. |
+| C1.11 Helix Pinnacle | Left on purpose | Kruphix g3 won by Helix Pinnacle on turn 56, the first such win. |
+| C1.12 Door to Nothingness | Nothing | Not activated. |
+| C2.1 blocks | No change to see | Table above. |
+| C2.2 Gideon's emblem, kill attacks | Nothing clear | Ayli g107 T35 at −1 life: Storm Crow (a flyer) at Gideon, not blocked; out by poison two turns later. What it had to block with is not in the log. |
+| C2.3 Platinum Angel blocks | Nothing | One block, at 37 life (g108 T47); the attacker was pumped after blocks and the Angel was sacrificed to Ayli. |
+| C2.4 Kenrith's lifegain | Nothing | 0 of 16 activations. It began one turn at 8 life or less (g306 T36, 3 life), with Kenrith dead and five lands. |
+| C2.5 Heroic Intervention | **Back** | Ixhel g305 T32, the seed of the first report: cast after it had declared no blocks against four Slivers, with nothing on the stack. New entry C2.5b. |
+| C2.6 control deck | Holds, less clearly | 4 of 8, between the first run (3) and phase 6 (5); 16 wipes, commander cast 13 times. |
+| C3.1 attacks at the theme | Holds | Kenrith from four Gates on, Phenax and Ixhel once the counts show (table above). |
+| C3.2 drains | Holds | Karlov: 23 of 23 drains with a choice at the lowest life. Court of Cunning did not come up. |
+| C3.3 Swords to Plowshares | **Back** | Karlov g106 T31: on Meren's Scourge of Nel Toth with Meren at 10 life, on its own turn at 37 life; Meren went to 16 and was out five turns later. New entry C3.3b. The other three casts were at players above 16 or with one opponent left. |
+| C3.4 clones | Holds | With Biovisionary out the copies took it (Cackling Counterpart three times, Quasiduplicate once, two clones entering). No Biovisionary win: it died within three turns each time. |
+| C3.5 poison at planeswalkers | Holds | No attack of Ixhel's at a planeswalker in 10 games. |
+| C3.6 tutors | Holds, indirectly | The log does not name the card fetched. Two Maze's End wins on turn 21; 14 and 18 Gates in two more games. |
+| C4.1 X and kicker | Holds | Small X: 1 of 25. Cacophony kicked twice; the third (g302 T32) was its only spell that turn, unkicked, after nine land drops (lands in play not in the log). |
+| C4.2 tutors | Holds | Earliest on table turn 31. |
+| C4.3 energy | Nothing | Aether Refinery not used; 4 of 10 won. |
+| C4.6 sequencing | Nothing | Archangel of Thune twice, Elspeth once, none on a kill turn. |
+| C4.7 Phenax | Holds | 3 attacks, 5 mills. Jace, Memory Adept was not activated. |
+| C4.8 counterspells | Nothing to count | 9 in the Elminster games, 3 in the Phenax games. |
+| C4.4, C4.5, C4.9 | Not fixed items | Not looked at. |
+
+### New entries (not fixed)
+
+| # | What | Deck, seed, turn |
+|---|---|---|
+| C1.2b | **Transcendence cast beside Platinum Angel**, the case C1.2 fixed on the board. Gideon of the Trials, Transcendence and Lich's Mastery were cast in one turn at 3 life with four cards in the library; two turns later the trigger looped and the table drew. | Ayli g105, T66 (draw T68) |
+| C1.13 | **Transcendence cast at 16 life with nothing that says "can't lose"**, then life paid to Erebos twice: each payment gains double, 15 → 19 → 21, and the deck lost on the spot. Forge's hint for the card is "not above 5 life". | Ayli g102, T49 (lost T50) |
+| C1.14 | **Lich's Mastery cast, then lost to.** The fix holds (the Mastery goes last), but the deck is exiled down to nothing by ordinary damage: 17 life and 2 damage from Mogis ended g104. Whether to cast the Mastery at all into a table that is dealing damage is not judged. | Ayli g104 T34 (lost T42), g201 T49 (lost T50) |
+| C1.3b | **Maze's End tapped for mana with eight Gates out to cast Reshape the Earth**, which put ten more Gates in: 18 names, Maze's End tapped, no activation, dead on the next turn. The rule of C1.3 keeps Maze's End untapped only from nine names on. | Kenrith g307, T33 (lost T34) |
+| C2.5b | **Heroic Intervention cast in combat with nothing to answer**: after its own "no blocks" against four attacking Slivers, at 3 life. Indestructible permanents do not stop the damage. | Ixhel g305, T32 |
+| C3.3b | **Swords to Plowshares on a creature of an opponent at 10 life**, on its own turn at 37 life. The rule of C3.3 should have kept it in hand. | Karlov g106, T31 |
+| A13 | `StackOverflowError` in the AI's list of plays (`EffectAi` ↔ `targetPlayableSpellCard`); the card is not named in the log. | Satya g22, three times |
+| A14 | `NullPointerException` in `CopySpellAbilityAi.checkApiLogic` (`SpellApiToAi.get` with no API). | Kenrith g303, twice |
+
+### The suites
+
+All fourteen at once with nothing else running, twice (`build/deck_games/final/suites/`), 4 minutes 40 seconds and
+4 minutes 30 seconds.
+
+| Run | Result |
+|---|---|
+| 1 | 13 suites with 0 failed; `lifegain_test.py` 1 failed: **A11**, "the log stays short (28 lines for 36 triggers)". The repeats were folded line by line ("15 more times: You triggered Soul Warden", four such lines) instead of as one block. |
+| 2 | all 14 with 0 failed (the same check: passed) |
+
+A12's open part did not show: `play_test.py monarch_vote` passed in both runs, and no suite stalled or timed out.
+`setup_test.py` and `resources_test.py` passed both times (the fixed half of A12).
+
+### Summary
+
+**What got better**
+- Every game ends. The loop (A1) and the Sliver turn (A5) are gone on their own seeds; the Guardian Archon and Sewer
+  Nemesis errors are gone; the ten decks' games take 2.4 to 4 minutes on average where the worst first runs took 8
+  (Atraxa's long games: 5.9).
+- Win cards win: 8 wins by the deck's own card against 7, two of them for the first time in an AI game
+  (Revel in Riches, Helix Pinnacle), and Felidar Sovereign twice. Maze's End wins on turn 21 where it took 39 to 65.
+- The table is read: the Gate deck is attacked from four Gates on, the mill deck as libraries shrink, drains go at
+  the lowest life every time, small X spells and early tutors are gone.
+- Most decks lose less life a game (seven of ten).
+
+**What didn't move**
+- Games won: 24 of 88 in the first runs, 23 of 88 now. The gains (Satya 2 → 4, Ezuri 1 → 3, Elminster 3 → 4, Karlov
+  5 → 6, Kruphix 1 → 2) are the size of the losses (Kenrith 5 → 1, Phenax 3 → 1, Ixhel 2 → 1, Ayli 1 → 0).
+- The three theme decks win less because the fix of C3.1 works against them: the other three players now attack the
+  deck that is closest to winning. Kenrith takes twice the combat damage of its first run.
+- The share of attackers blocked, Ramirez (1 win), Ayli (none), and how the decks lose: 62 of the 96 AI games were
+  lost to life.
+
+**What is still open, by the games it decided here**
+1. **Dying to life with a thin board** (C2, the part phase 4 could not reach): 62 of 96 AI games. No single rule.
+2. **Transcendence** (C1.2b, C1.13): 2 games, a draw and a loss, both Ayli's.
+3. **Lich's Mastery cast into damage** (C1.14): 2 games.
+4. **Maze's End tapped for Reshape the Earth** (C1.3b): 1 game.
+5. **Swords to Plowshares at a player on 10 life** (C3.3b) and **Heroic Intervention in combat** (C2.5b): seen once
+   each; neither decided its game (the first was lost 26 turns later, the second was lost to that attack either way).
+6. **A11**, the log folding under load: 1 of 2 suite runs. A test matter.
+7. **A4** repairs (10 real declarations in 116 games), **A13**, **A14**, the look-ahead's unmapped cards, AI timeouts
+   (18): the AI lost single decisions; no game shows a result changed by one.
+8. Not seen this time, still open: A12's lost "end my turn", A6, Kenrith's lifegain in a game (C2.4), Karlov's
+   counters (C1.10), equipment and optional payments (C4.4, C4.5), Jace's 0 (C4.7).
+
 ## Plan of execution
 
 ### How the work is split
@@ -350,15 +596,17 @@ count on the card.
 
 ### Order
 
-| Phase | What | Why this order | Runs beside |
-|---|---|---|---|
-| 1 | **Engine bugs** A1–A6 | Errors and hangs spoil every other test: a lost look-ahead or a 40-minute game makes the misplay numbers noisy. A1 also blocks the combo/loop deck work. | Phase 2 |
-| 2 | **App bugs** B1–B4, plus A7 and A8 if they can be fixed in the bridge | Small and visible; app and bridge files only. | Phase 1 |
-| 3 | **Don't throw the game away** C1 | Each one decides a game outright; most are one card's AI rule (`SpecialCardAi`, `AILogic`), so they are small and testable on a fixed board. | — |
-| 4 | **Defence** C2 | Blocking is shared code that every deck goes through; it needs its own careful chat and the widest replay. | — |
-| 5 | **Reading the table** C3 | Needs one shared "how close is each player to losing" score (life, poison, library, commander damage, alternate-win progress) used for attacks, drains and removal. The largest change; best done after 3 and 4 so the replays measure it alone. | — |
-| 6 | **Resource use** C4 | Many small card-by-card rules with the least effect per fix; take the ones the replays show matter. | — |
-| 7 | **Full replay** | All eleven decks on their original seeds, compared with the first runs. | — |
+Phases 1–7 are done. A12's board setup was fixed between phases 6 and 7 (`fb1991d`).
+
+| Phase | What | Why this order | Runs beside | Status |
+|---|---|---|---|---|
+| 1 | **Engine bugs** A1–A6 | Errors and hangs spoil every other test: a lost look-ahead or a 40-minute game makes the misplay numbers noisy. A1 also blocks the combo/loop deck work. | Phase 2 | Done (`3f22deb`) |
+| 2 | **App bugs** B1–B4, plus A7 and A8 if they can be fixed in the bridge | Small and visible; app and bridge files only. | Phase 1 | Done (`c4a9b83`) |
+| 3 | **Don't throw the game away** C1 | Each one decides a game outright; most are one card's AI rule (`SpecialCardAi`, `AILogic`), so they are small and testable on a fixed board. | — | Done (`a6232dd`) |
+| 4 | **Defence** C2 | Blocking is shared code that every deck goes through; it needs its own careful chat and the widest replay. | — | Done (`d0d4ff4`) |
+| 5 | **Reading the table** C3 | Needs one shared "how close is each player to losing" score (life, poison, library, commander damage, alternate-win progress) used for attacks, drains and removal. The largest change; best done after 3 and 4 so the replays measure it alone. | — | Done (`2a69845`) |
+| 6 | **Resource use** C4 | Many small card-by-card rules with the least effect per fix; take the ones the replays show matter. | — | Done (`f5825f5`) |
+| 7 | **Full replay** | All eleven decks on their original seeds, compared with the first runs. | — | Done (2026-12-09, see "Phase 7: full replay") |
 
 The combo/loop deck prompt and the custom game options can run after phase 1 (A1 is the combo deck's loop), and the
 game options don't touch Forge's AI, so they can run beside phases 3–6.
