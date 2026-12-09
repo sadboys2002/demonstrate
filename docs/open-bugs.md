@@ -36,6 +36,21 @@ B1–B4 in `c4a9b83` (bridge and app). Still open from sections A and B:
   at "Your Main phase, precombat". The turn never ended. Alone the suite passes (161 of 161). Probably the same family
   as A10 and A11: a wait or an action that races a fast state change. Seen once; check whether it comes back in the
   phase 7 runs.
+  **Came back after phase 6, also with nothing else running.** `resources_test.py`, which sets up some forty boards
+  in one long game, timed out "waiting for the new board" once with thirteen suites at once (`never_cast`) and twice
+  alone (`discard`, `door_gates`). Each of those tests passes when run on its own. In the `discard` stall the setup had
+  partly taken: the libraries and life totals were the new board's (all four libraries 15; 40/39/40/40), but the turn
+  and phase were still the old game's (turn 65, MAIN1, my priority) where the board asked for turn 5, MAIN2. The
+  test waits for turn 5 and never sees it. In `door_gates` the engine thread died during the setup with a
+  `ConcurrentModificationException` (`ArrayList$Itr.next`; the test cuts the stack trace at 200 characters). The
+  bridge's `setup` comment warns about exactly this, something setting the game going in the middle of a setup, and
+  `combat_test.Bridge.send` does wait for "setupDone". So the race is inside the bridge: the board is replaced by
+  `game.getAction().invoke` while the game thread holds the human's priority, and something can still run in
+  between. Forge's `devModeSet` writes the turn and phase directly, so a turn that stays at 65 means the game's own
+  loop overwrote them, or the view was never told. The phase 6 chat's own run passed; whether this is
+  new since phase 5 or 6 or older and only now frequent is not known. A side note: `never_cast`'s Splendid
+  Reclamation check fails when the test runs first (2 of 2), because it relies on lands that earlier boards left in
+  the graveyard.
 - **B1, app check.** The bridge test shows the count only goes down; the app screenshots don't prove it either way.
 
 ## A. Engine and bridge bugs
