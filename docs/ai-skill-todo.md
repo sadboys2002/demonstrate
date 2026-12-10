@@ -18,7 +18,11 @@ is a design choice. They were moved here from `open-bugs.md`, which keeps the bu
   went against each player's distance from losing; reads the `TABLE` lines `deck_games.py` writes), 
   `bridge/resource_stats.py` (X spells, tutors, wipes, commander casts), and `bridge/death_stats.py` (each death to
   life sorted by cause, with the board, mana and hand behind it; `--per-run` prints the measures per game for several
-  runs of the same seeds with their spread; reads the `BOARD` lines `deck_games.py` writes).
+  runs of the same seeds with their spread; reads the `BOARD` lines `deck_games.py` writes). Since S2a `--per-run`
+  also prints what a more careful attack costs: combat damage dealt to players (a game and an own turn), attackers
+  sent and attacks made an own turn, players put out on the player's own turn, and the game's length in turns.
+- An attack on a fixed board is repeatable since S2a: the attack's dice come from the seed, the turn and the player
+  (`AttackDice`), and the board `setup` command takes a `seed`. A board for an attack can fail before a change.
 - Measured in S1 (three runs of 24 games, same seeds): deaths to life per game and the share of mana spent on
   creatures are steady between runs; life lost per round once in danger and wins are not. A change needs about 48
   games a side to show a fifth on deaths to life.
@@ -175,19 +179,87 @@ that the danger line now scales with starting life (8 life at 40 instead of 4). 
 To address in training (from S1, decided 2026-12-09):
 
 - **S2a. Keep creatures home when the opponents' boards can kill.** 31 of 170 deaths to life (18%, 0.43 a game) came
-  after the AI's own attack tapped the blockers that would have saved it; in 4 of 11 looked at, only the opponents'
-  attacks together were lethal, in 2 a single opponent's kill was on the board. What it needs first: the dice in
-  `AiAttackController`'s aggression level taken out or seeded, so a fixed board gives the same attack each time and
-  a board can fail before the change. The round-sum tried in S1 (attacks of the opponents likely to come before the
-  AI untaps, added up in `ComputerUtil.predictNextCombatsRemainingLife`) is the starting point. Measure: own-attack
-  deaths per game (0.43; halving shows at about 48 games a side), against the AI's own damage dealt and kills, since
-  the cost is a weaker attack.
+  after the AI's own attack tapped the blockers that would have saved it. Worked on: see "S2a" below.
 - **S2b. The aggro profile.** `PlayerControllerAi.setupAutoProfile` calls a deck non-aggro only when it is named
   "Control" or its average mana value, cut to a whole number, is above 3, so only from 4.0. All eleven test decks
   (2.59–3.64) and 26 of the 32 precons play as aggro: blockers stay home only against a single lethal attack and the
   life trade is not checked. To try: compare the uncut average, or set the profile from the deck's creature count and
   plan instead of its mana values. It turns the whole table to defence, so measure both sides: deaths to life and
   turn of death (S1's baseline) and game length.
+
+#### S2a. Creatures kept home when the opponents' boards can kill
+
+**State (2026-12-10): the attack's dice are repeatable and the boards are in `bridge/skill_test.py`, failing on the
+attack rules as they were. The change and its measurement follow.**
+
+##### The dice (step 1)
+
+S1 could not make a board fail first, and put that down to dice in the aggression level. Reading where the attack
+draws from the game's random stream gave a different picture. All games here play Forge's `Default` profile:
+
+- The three rolls in the aggression level (`AiAttackController`, "attack into a trade") never come up: the profile's
+  `CHANCE_TO_ATTACK_INTO_TRADE` is 0, and the roll for an opponent with open mana is only reached after it.
+- The "in danger" line (`ComputerUtilCombat.lifeInDanger`) draws, but between a lowest and a highest value that are
+  both 4, so the draw changes nothing.
+- What does roll: **whom to attack** when several opponents are within 10 + the turn number of the top score
+  (`choosePreferredDefenderPlayer`, and the second pick when nothing can attack the first); **whether a predicted
+  blocker trades** (30–70%, `AiBlockController.wouldLikeToRandomlyTrade`), which feeds the counter-attacks the attack
+  is judged against; and **the seeds of the look-ahead's rollouts**.
+
+All of these came from the game's one stream (`MyRandom`). How many draws came before depends on timing (the look-ahead
+is timed), so the game seed did not fix them: a board attacked one player in one run and another in the next.
+
+Chosen: **the attack's dice come from their own stream** (`AttackDice.java`, new, in `forge-ai-skill.patch`). While
+the AI declares its attack in the real game, the thread's stream is replaced by one seeded from the game's seed, the
+turn, the combat of that turn and the player, and put back afterwards (`AiController.declareAttackers`). Games keep
+their variety, because another seed, turn or player rolls differently; one board on one seed always rolls the same.
+
+- Why not a switch that only the tests set: the tests would then run a path the games don't. This way a position from
+  a game's log rolls in a test as it did in the game.
+- Why the whole stream and not a `Random` handed to each draw: the draws are in five files of three patches and in the
+  block prediction the attack calls. One swap covers them all, and any not found.
+- Look-ahead copies of the game are left alone; a rollout already runs on a stream seeded for it.
+- The bridge passes the seed: the `start` command's `seed`, and a new `seed` on the board `setup` command. A game
+  without a seed (the app) gets one per process and game, so it varies as before.
+- After the declaration one draw is taken from the game's stream if the attack drew at all, so undo still sees that
+  chance was involved.
+
+What it does not fix: with the look-ahead the rollouts' seeds are now the same, but how many rollouts fit into the time
+is not. The look-ahead boards below gave the same attack in every run so far (three to five each); a board where the
+rollouts are close could still differ. Main-phase choices (what is cast before the attack) still draw from the game's
+stream.
+
+The suites: all fifteen pass on the dice alone (two runs of all at once), with one check failing in one of the runs:
+`defence_test.py kenrith_life_think`, "at 30 life nothing is held back for the lifegain" (the look-ahead spent the
+mana on Kenrith's ability instead of the hand). It passed in the other run and alone 3 of 3. It is a main-phase choice
+of the timed look-ahead, not an attack, and it failed with sixteen suites at once; noted here, not changed.
+
+##### The boards (step 2)
+
+`bridge/skill_test.py`: opponent 1 gets the board at the end of my turn and plays its turn, then the other two play
+theirs; I pass. Every board is set with seed 1. "Before" is the attack rules as they were at `831d9e2` with the dice
+of step 1 (`build/deck_games/s2a/skill_before.txt`).
+
+| Board | From | Before |
+|---|---|---|
+| `same_dice`: two opponents equally worth attacking, the same seed three times, then seeds 2–9 | | the same attack three times; both defenders appear over the eight seeds |
+| `single`, `single_think`: at 8 life with four creatures, the next player has 27 power in ten attackers: lethal past three blockers, not past four | Ramirez g102, Eshki (base1) | Scourge of the Throne attacks in both combats of its turn and is tapped; -2 life, out (both modes) |
+| `together`, `together_think`: at 10 life with three Hill Giants, two opponents with two Hill Giants each (6 and 6), a third with nothing untapped | the shape of Ramirez g100 and Anowon g101 | all three attack; -2 life, out (both modes) |
+| `together_narrow`: the same with five Giants; one at home is enough | | all five attack; out |
+| `together_anowon_think`: at 8 life with seven creatures; 16 power in five attackers, then 14 in five | Ramirez g101, Anowon (base1) | three evasive creatures attack, the four at home stop too little; -1 life, out |
+| control `wins`, `wins_think`: six Hill Giants, every opponent at 3 life | | two Giants at each; the game is won |
+| control `kill`: the attack takes out the player whose Wurms would kill it together with another's Giants | | all three attack, that player is out, it lives |
+| control `not_needed`: two Walls of Stone at home are enough against 6 and 6 | | all three Giants attack; no life lost |
+| control `cant_kill`: three Giants at 30 life against 6 and 6 | | all three attack |
+| control `dead_anyway`: at 4 life against 12, 12 and 9: nothing kept home saves it | | it attacks as the single-opponent rule lets it (one Giant) |
+
+Two things the boards showed that S1's list did not have:
+
+- **The single opponent's kill went past the blocker check by a side door.** Eshki's Scourge of the Throne is sent by
+  the rule for creatures whose first attack adds a combat phase (`ExtraCombatPlan`), which asks whether a blocker
+  kills it and not whether the AI needs it at home.
+- **"Together" also counts the player whose turn comes last.** With my own three Giants merely tapped, the board was
+  lost whatever stayed home (6, 6 and my 9); the boards give me Walls instead.
 
 ### S3. How hard the table gangs up on the player closest to winning
 

@@ -182,6 +182,8 @@ public final class Main {
             if (cmd.has("seed")) {
                 MyRandom.setRandom(new Random(cmd.get("seed").getAsLong()));
             }
+            // the AI's attack dice are drawn from this seed, the turn and the player (docs/ai-skill-todo.md S2a)
+            forge.ai.AttackDice.setSeed(cmd.has("seed") ? cmd.get("seed").getAsLong() : null);
             List<RegisteredPlayer> players = new ArrayList<>();
 
             boolean humanAi = cmd.has("humanAi") && cmd.get("humanAi").getAsBoolean();
@@ -238,6 +240,10 @@ public final class Main {
             }
             forge.game.GameState state = new forge.game.GameState();
             state.parse(lines);
+            // "seed": the attack dice of the board's turns (a board on one seed attacks the same way every time)
+            if (cmd.has("seed")) {
+                forge.ai.AttackDice.setSeed(cmd.get("seed").getAsLong());
+            }
             forge.game.Game game = hm.getGame();
             BridgeGui g = gui;
             // The board is replaced on another engine thread while the game's own thread waits for the player. Nothing

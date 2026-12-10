@@ -697,7 +697,8 @@ That is the fifth pair. The four before it each showed something, all of it sinc
   must apply on its own to upstream `71f1d26` and all of them together must equal `vendor/forge`'s diff.
 - **Every fix comes with a fixed-board check** in a bridge test (the way `lifegain_test.py`'s `ai_win_cards` does it),
   so a later chat can't undo it unnoticed. Then the affected decks are replayed on the same seeds as a before/after.
-- **All fifteen bridge suites pass before each commit** (`bridge/*_test.py`), run while nothing else is playing games.
+- **All bridge suites pass before each commit** (`bridge/*_test.py`; fifteen through phase 8, sixteen with
+  `skill_test.py` of `docs/ai-skill-todo.md`), run while nothing else is playing games.
 
 | Patch | Files it owns now |
 |---|---|
@@ -711,6 +712,7 @@ That is the fifth pair. The four before it each showed something, all of it sinc
 | `forge-ai-resources` | Resources (new), ComputerUtilAbility, DestroyAllAi, ImmediateTriggerAi, TokenAi, DiscardAi, DamageAiBase, DamageDealAi |
 | `forge-engine` | AiAttackController, ComputerUtil, ComputerUtilCard, PlayerControllerAi, FlatMonteCarloPicker, GameAction, GameActionUtil, PlayerProperty |
 | `forge-ai-cards` (phase 8) | LastWord (new), PumpAllAi, CopySpellAbilityAi, GameSimulator, CardView, GameEntity, Game |
+| `forge-ai-skill` (`docs/ai-skill-todo.md`) | AttackDice (new) |
 
 ### Order
 

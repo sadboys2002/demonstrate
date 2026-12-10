@@ -1,0 +1,105 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AttackDice.java b/forge-ai/src/main/java/forge/ai/AttackDice.java
+new file mode 100644
+index 00000000..efc14cc6
+--- /dev/null
++++ b/forge-ai/src/main/java/forge/ai/AttackDice.java
+@@ -0,0 +1,99 @@
++package forge.ai;
++
++import java.security.SecureRandom;
++import java.util.Random;
++
++import forge.game.Game;
++import forge.game.player.Player;
++import forge.util.MyRandom;
++
++/**
++ * The dice of an attack declaration, drawn from a stream of their own (docs/ai-skill-todo.md, S2a).
++ *
++ * Whom the AI attacks when several opponents are about equally dangerous, whether a predicted blocker trades, where
++ * the "in danger" line lies and which seeds the look-ahead's rollouts get were all drawn from the game's one random
++ * stream. How many draws came before depends on timing (the look-ahead is timed), so the same board on the same game
++ * seed attacked one player in one run and another in the next, and no board could be made to show a wrong attack.
++ *
++ * While the AI declares its attack in the real game, the thread's stream is replaced by one seeded from the game's
++ * seed, the turn, the combat of that turn and the player. Games keep their variety (another seed, turn or player rolls
++ * differently), but one board on one seed always rolls the same. Look-ahead copies of the game are left alone: a
++ * rollout already runs on a stream seeded for it.
++ */
++public final class AttackDice {
++    private AttackDice() {
++    }
++
++    /** For games nobody gave a seed: differs from run to run, as before. */
++    private static final long UNSEEDED = new SecureRandom().nextLong();
++    private static volatile Long seed;
++
++    /** The seed of the game about to be played or the board about to be set up; null for a game without one. */
++    public static void setSeed(final Long gameSeed) {
++        seed = gameSeed;
++    }
++
++    private static long mix(long z) {
++        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
++        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
++        return z ^ (z >>> 31);
++    }
++
++    static long seedFor(final Player ai) {
++        final Game game = ai.getGame();
++        final Long given = seed;
++        long s = given != null ? given : UNSEEDED ^ mix(game.getId());
++        s = mix(s + 0x9E3779B97F4A7C15L * game.getPhaseHandler().getTurn());
++        s = mix(s + 0x9E3779B97F4A7C15L * game.getPhaseHandler().getNumCombat());
++        return mix(s + 0x9E3779B97F4A7C15L * ai.getId());
++    }
++
++    private static final class Counted extends Random {
++        private static final long serialVersionUID = 1L;
++        private boolean used;
++
++        Counted(final long s) {
++            super(s);
++        }
++
++        @Override
++        protected int next(final int bits) {
++            used = true;
++            return super.next(bits);
++        }
++    }
++
++    /** Puts the game's stream back when the declaration is over. */
++    public static final class Scope implements AutoCloseable {
++        private final Random saved;
++        private final Counted own;
++
++        private Scope(final Random saved, final Counted own) {
++            this.saved = saved;
++            this.own = own;
++        }
++
++        @Override
++        public void close() {
++            if (own == null) {
++                return;
++            }
++            MyRandom.setRandom(saved);
++            if (own.used) {
++                // undo looks at the game stream's draw count to see that chance was involved
++                saved.nextInt();
++            }
++        }
++    }
++
++    /** Opens the attack's own stream for this player's declaration; does nothing in a look-ahead copy of the game. */
++    public static Scope open(final Player ai) {
++        if (ai == null || ai.getGame() == null || ai.getGame().isSimulationCopy()) {
++            return new Scope(null, null);
++        }
++        final Random saved = MyRandom.getRandom();
++        final Counted own = new Counted(seedFor(ai));
++        MyRandom.setRandom(own);
++        return new Scope(saved, own);
++    }
++}

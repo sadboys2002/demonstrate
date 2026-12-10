@@ -131,7 +131,7 @@ def game(path, db):
     active = None; turn = 0; mana_buf = 0; pending = {}; cur = None; deaths = []
     stats = {"exact": exact, "turns": res["turn"], "players": {n: {"danger_rounds": 0, "danger_lost": 0, "attacked": 0, "home_when_attacked": 0,
              "crea_when_attacked": 0, "board_mana": 0, "mana": 0, "unspent": 0, "own_turns": 0, "lost_turn": None, "reason": None,
-             "life_lost": 0} for n in names}}
+             "life_lost": 0, "attacks": 0, "attackers": 0, "combat_dealt": 0, "kills": 0} for n in names}}
 
     def find(p, card): return next((c for c in p.crea if c["name"] == card), None)
 
@@ -229,6 +229,7 @@ def game(path, db):
                 m = re.match(r"(.*) assigned (.*) to attack (.*)\.$", l)
                 if m and m[1] in pl:
                     a = pl[m[1]]; cards = split_names(m[2], known)
+                    stats["players"][a.name]["attacks"] += 1; stats["players"][a.name]["attackers"] += len(cards)
                     for c in cards: seen(a, c, attacked=True)
                     if m[3] in pl:
                         v = pl[m[3]]
@@ -246,6 +247,7 @@ def game(path, db):
             m = re.match(r"(.*) deals (\d+) (combat|non-combat) damage to (.*)\.$", text)
             if m and m[4] in pl:
                 pl[m[4]].events.append(("damage", m[1], int(m[2]), m[3], active.name if active else "?"))
+                if m[3] == "combat" and active and active.name != m[4]: stats["players"][active.name]["combat_dealt"] += int(m[2])
                 if m[3] == "combat" and active: seen(active, m[1], int(m[2]))
         elif kind == "LIFE":
             for p in pl.values():
@@ -273,6 +275,7 @@ def game(path, db):
                         p = pl[f[0]]; p.out = turn
                         rp = res["players"][names.index(p.name)]
                         s = stats["players"][p.name]; s["lost_turn"] = turn; s["reason"] = rp.get("lossReason")
+                        if active is not None and active is not p: stats["players"][active.name]["kills"] += 1
                         if rp.get("lossReason") == "life":
                             deaths.append(death(res, names.index(p.name) + 1, p, turn, pl, db, exact))
     for n, p in pl.items():
@@ -437,7 +440,8 @@ def summary(rows, title):
 MEASURES = ["deaths to life", "turn of death", "life lost", "life lost a round in danger", "rounds lived in danger", "creatures when attacked",
             "untapped when attacked", "share of mana into creatures", "unused mana a turn",
             "deaths: own attack tapped the blockers", "deaths: untapped creatures idle", "deaths: held a payable answer",
-            "deaths: held a payable creature", "wins"]
+            "deaths: held a payable creature", "wins", "combat damage dealt to players", "combat damage dealt an own turn",
+            "attackers sent an own turn", "own turns with an attack", "players put out on its own turn", "game length in turns"]
 
 
 def game_measures(g, rows, who):
@@ -462,6 +466,13 @@ def game_measures(g, rows, who):
         "deaths: held a payable answer": sum(1 for r in rs if any(r[k].get(x) for k in ("could", "instead") for x in ("answer", "wipe", "fog"))),
         "deaths: held a payable creature": sum(1 for r in rs if any(r[k].get("creature") for k in ("could", "instead"))),
         "wins": sum(1 for s in ps if s.get("won")),
+        # what an attack held back costs (S2a): what the players deal and send, how many go out, how long it takes
+        "combat damage dealt to players": sum(s["combat_dealt"] for s in ps) / len(ps),
+        "combat damage dealt an own turn": div(sum(s["combat_dealt"] for s in ps), sum(s["own_turns"] for s in ps)),
+        "attackers sent an own turn": div(sum(s["attackers"] for s in ps), sum(s["own_turns"] for s in ps)),
+        "own turns with an attack": div(sum(s["attacks"] for s in ps), sum(s["own_turns"] for s in ps)),
+        "players put out on its own turn": sum(s["kills"] for s in ps) / len(ps),
+        "game length in turns": g["turns"] if who == "all" else None,
     }
 
 
@@ -479,6 +490,7 @@ def spread(per, rows_by_game):
             for d in vals:
                 v = [x[k] for x in vals[d] if x[k] is not None]; allv += v
                 means.append(statistics.mean(v) if v else float("nan"))
+            if not allv: continue
             sd_runs = statistics.stdev(means) if len(means) > 1 else 0
             sd_game = statistics.stdev(allv) if len(allv) > 1 else 0
             need = lambda n: 2 * sd_game * (2 / n) ** 0.5
