@@ -685,6 +685,13 @@ That is the fifth pair. The four before it each showed something, all of it sinc
 - The judgement items of this phase are in `docs/ai-skill-todo.md`: Grafted Exoskeleton's best wearer, Skullclamp
   on creature cards that live, Mind Grind with no land in its own library.
 
+- **Unexplained (2026-12-10, from S2a's precon runs): one attack for thousands of damage.** Seed 544, four random
+  precons, all AI, on the build with S2a's change (`build/deck_games/s2a/pchange/precon/g544.log`; the same seed on
+  the build without it, `pbase`, shows nothing like it). On turn 61 the board has Soul of Eternity at 86/86; in one
+  combat it deals 3333 damage to Forgotten Ancient, Elemental tokens deal about 600 each, a Dinosaur token 1666,
+  and a player goes from 60 life to -62376. The same game has 21 AI thinking limits (TimeoutException). Whether
+  the sizes are legal (counters doubled each turn) or an engine fault is not known. Not looked into.
+
 ## Plan of execution
 
 ### How the work is split
@@ -712,7 +719,7 @@ That is the fifth pair. The four before it each showed something, all of it sinc
 | `forge-ai-resources` | Resources (new), ComputerUtilAbility, DestroyAllAi, ImmediateTriggerAi, TokenAi, DiscardAi, DamageAiBase, DamageDealAi |
 | `forge-engine` | AiAttackController, ComputerUtil, ComputerUtilCard, PlayerControllerAi, FlatMonteCarloPicker, GameAction, GameActionUtil, PlayerProperty |
 | `forge-ai-cards` (phase 8) | LastWord (new), PumpAllAi, CopySpellAbilityAi, GameSimulator, CardView, GameEntity, Game |
-| `forge-ai-skill` (`docs/ai-skill-todo.md`) | AttackDice (new) |
+| `forge-ai-skill` (`docs/ai-skill-todo.md`) | AttackDice, RoundDanger (both new) |
 
 ### Order
 

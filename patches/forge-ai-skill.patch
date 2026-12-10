@@ -103,3 +103,126 @@ index 00000000..efc14cc6
 +        return new Scope(saved, own);
 +    }
 +}
+diff --git a/forge-ai/src/main/java/forge/ai/RoundDanger.java b/forge-ai/src/main/java/forge/ai/RoundDanger.java
+new file mode 100644
+index 00000000..334388bf
+--- /dev/null
++++ b/forge-ai/src/main/java/forge/ai/RoundDanger.java
+@@ -0,0 +1,117 @@
++package forge.ai;
++
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.List;
++
++import forge.game.card.Card;
++import forge.game.card.CardLists;
++import forge.game.combat.CombatUtil;
++import forge.game.keyword.Keyword;
++import forge.game.player.Player;
++import forge.util.AITimeoutTracker;
++
++/**
++ * What the opponents' attacks add up to before the AI untaps again (docs/ai-skill-todo.md, S2a).
++ *
++ * The attack asked of each opponent alone whether its creatures could kill the AI past the blockers kept at home. With
++ * three opponents the AI lives through up to three attacks with those same blockers: at 10 life three Hill Giants went
++ * at a player with no blockers, and two opponents with two Hill Giants each (6 and 6) found nobody at home.
++ *
++ * The sum is an estimate on purpose, not a block prediction: every opponent who has a turn before the AI's next one
++ * attacks the AI with everything, in turn order. The AI blocks the strongest attackers first, with a blocker that
++ * lives through it where it has one and its cheapest creature where it has none; a blocker that dies is gone for the
++ * opponents after. What is not blocked and what tramples over is added up.
++ */
++public final class RoundDanger {
++    private RoundDanger() {
++    }
++
++    /** The opponents whose turns come before the AI's next one, in turn order. */
++    static List<Player> beforeUntap(final Player ai) {
++        final List<Player> result = new ArrayList<>();
++        Player p = ai.getGame().getNextPlayerAfter(ai);
++        for (int i = 0; p != null && p != ai && i < 8; i++) {
++            if (p.isOpponentOf(ai) && !result.contains(p)) {
++                result.add(p);
++            }
++            p = ai.getGame().getNextPlayerAfter(p);
++        }
++        return result;
++    }
++
++    private static boolean diesBlocking(final Card attacker, final Card blocker) {
++        if (blocker.hasKeyword(Keyword.INDESTRUCTIBLE)) {
++            return false;
++        }
++        final int power = ComputerUtilCombat.getAttack(attacker);
++        return power > 0 && (attacker.hasKeyword(Keyword.DEATHTOUCH) || power >= ComputerUtilCombat.getDamageToKill(blocker, false));
++    }
++
++    /**
++     * The life the AI loses to the attacks of {@code opps} before it untaps, with the creatures in {@code away} tapped
++     * or gone and every other untapped creature of its own at home to block.
++     */
++    static int damage(final Player ai, final Collection<Card> away, final Collection<Player> opps) {
++        final List<Card> home = new ArrayList<>();
++        for (final Card c : ai.getCreaturesInPlay()) {
++            if (!c.isTapped() && !away.contains(c) && CombatUtil.canBlock(c, true)) {
++                home.add(c);
++            }
++        }
++        int total = 0;
++        for (final Player opp : beforeUntap(ai)) {
++            if (!opps.contains(opp)) {
++                continue;
++            }
++            AITimeoutTracker.check();
++            final List<Card> coming = CardLists.filter(opp.getCreaturesInPlay(), c -> c.getNetCombatDamage() > 0
++                    && !c.hasSVar("EndOfTurnLeavePlay") && ComputerUtilCombat.canAttackNextTurn(c, ai));
++            CardLists.sortByPowerDesc(coming);
++            final List<Card> free = new ArrayList<>(home);
++            for (final Card attacker : coming) {
++                final int needed = Math.max(1, CombatUtil.getMinNumBlockersForAttacker(attacker, ai));
++                final List<Card> chosen = new ArrayList<>();
++                // one that lives through the block first, then the cheapest
++                for (int pass = 0; pass < 2 && chosen.size() < needed; pass++) {
++                    final List<Card> can = new ArrayList<>();
++                    for (final Card b : free) {
++                        if (!chosen.contains(b) && CombatUtil.canBlock(attacker, b, true) && (pass == 1 || !diesBlocking(attacker, b))) {
++                            can.add(b);
++                        }
++                    }
++                    can.sort((x, y) -> Integer.compare(ComputerUtilCard.evaluateCreature(x), ComputerUtilCard.evaluateCreature(y)));
++                    for (final Card b : can) {
++                        if (chosen.size() < needed) {
++                            chosen.add(b);
++                        }
++                    }
++                }
++                if (chosen.size() < needed) {
++                    total += ComputerUtilCombat.damageIfUnblocked(attacker, ai, null, true);
++                    continue;
++                }
++                int shield = 0;
++                for (final Card b : chosen) {
++                    free.remove(b);
++                    shield += ComputerUtilCombat.shieldDamage(attacker, b);
++                    if (diesBlocking(attacker, b)) {
++                        home.remove(b);
++                    }
++                }
++                if (attacker.hasKeyword(Keyword.TRAMPLE)) {
++                    total += Math.max(0, ComputerUtilCombat.getAttack(attacker) - shield);
++                }
++            }
++        }
++        return total;
++    }
++
++    /** Whether the AI is still alive after those attacks. */
++    static boolean survives(final Player ai, final Collection<Card> away, final Collection<Player> opps) {
++        if (ai.cantLose() || ai.cantLoseForZeroOrLessLife() || !ai.canLoseLife()) {
++            return true;
++        }
++        return ai.getLife() - damage(ai, away, opps) >= 1;
++    }
++}

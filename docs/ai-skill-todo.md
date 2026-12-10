@@ -189,8 +189,7 @@ To address in training (from S1, decided 2026-12-09):
 
 #### S2a. Creatures kept home when the opponents' boards can kill
 
-**State (2026-12-10): the attack's dice are repeatable and the boards are in `bridge/skill_test.py`, failing on the
-attack rules as they were. The change and its measurement follow.**
+**State (2026-12-10): the attack's dice are repeatable, `bridge/skill_test.py` has the boards, and the round-sum change is in. It passed on the two sets pooled, 96 games a side (own-attack deaths 0.42 to 0.24 a game, a difference of 0.18 against noise of 0.16), not on either set of 48 alone. Deaths to life and turn of death did not get worse in either set.**
 
 ##### The dice (step 1)
 
@@ -260,6 +259,113 @@ Two things the boards showed that S1's list did not have:
   kills it and not whether the AI needs it at home.
 - **"Together" also counts the player whose turn comes last.** With my own three Giants merely tapped, the board was
   lost whatever stayed home (6, 6 and my 9); the boards give me Walls instead.
+
+##### The change (step 3)
+
+`RoundDanger.java` (new, `forge-ai-skill.patch`) adds up what the opponents' attacks can do before the AI untaps: S1's
+round-sum. It is an estimate on purpose, not a block prediction:
+
+- Every opponent who has a turn before the AI's next one attacks the AI with every creature that can attack, in turn
+  order.
+- The AI blocks the strongest attackers first, with a creature that lives through the block where it has one and its
+  cheapest creature where it has none. A blocker that dies is gone for the opponents after it. What is not blocked,
+  and what tramples over, is added up.
+- The AI lives through the round when the sum leaves it at 1 life or more.
+
+Where it is asked, all in `AiAttackController` (`forge-engine.patch`) unless said:
+
+1. **The creatures kept home** (`notNeededAsBlockers`). Forge releases possible blockers for the attack one by one,
+   strongest first, and stops at the first whose absence lets a single opponent kill. A creature is now also kept
+   when the round kills without it; the ones after it are still tried, so a smaller creature can go where a bigger
+   one has to stay. **The round only counts when keeping everything at home does save the AI.** When it dies over the
+   round whatever stays, the attack is decided as before (control `dead_anyway`).
+2. **An attack that kills a player** (`heldBackFromAssault`, phase 4). What the kill does not need stayed home when
+   one other opponent could kill past it; now also when the others together can. The kill itself always goes
+   (controls `wins`, `kill`), and the players the attack takes out are not counted.
+3. **Creatures whose first attack adds a combat phase** (`ExtraCombatPlan`, Scourge of the Throne, Aurelia). They
+   were sent whenever no blocker kills them; not any more when they are among the creatures kept home.
+4. **The look-ahead** (`AiController.declareAttackers`, `forge-ai-lookahead.patch`). The rollouts may add attackers
+   to the fixed rules' attack, and they end before the other players' turns do. A creature the fixed rules kept
+   home as a blocker is taken out of the rollouts' attack again. With `ATTACK_TRACE` set the engine log says so
+   ("S2A look-ahead attacker kept at home as a blocker").
+
+Not changed: **the aggression level.** It is worked out against the one opponent chosen for the attack, as S1 said,
+but it only chooses among the creatures the blocker check has already released, and its dice never roll on this
+profile (see "The dice"). Putting the round into the level would make every attack at a table of four more careful,
+which is S2b's question; here only the creatures the AI dies without are held.
+
+The boards, before and after (`build/deck_games/s2a/skill_before.txt`, `skill_after.txt`):
+
+| Board | Before | After |
+|---|---|---|
+| `single`, `single_think` (Eshki) | Scourge of the Throne attacks twice; -2 life, out | nothing attacks; the counter-attack leaves it at 1 life, in |
+| `together`, `together_think` (three Giants, 6 and 6) | all three attack; -2, out | two attack, one stays; 1 life, in |
+| `together_narrow` (five Giants) | all five attack; -2, out | four attack, one stays; in |
+| `together_anowon_think` (Anowon) | three attack; -1, out | Marang River Prowler (can't block) attacks alone; 8 life, in |
+| controls `wins`, `wins_think`, `kill`, `not_needed`, `cant_kill`, `dead_anyway` | pass | the same attacks, pass |
+
+Before: 11 checks failed on six boards. After: none. All sixteen suites at once: 0 failed.
+
+##### The measurement (step 4)
+
+Two sets, both on frozen builds so the sides differ only in the change: "before" has the dice of step 1 alone,
+"after" has the change as well. Per game, all four seats; the noise is the spread between games at that many games
+a side (`death_stats.py --per-run`, column "needs").
+
+**The user's decks** (S1's 24 games, twice a side, 48 a side; `build/deck_games/s2a/base1`, `base2`, `change1`, `change2`):
+
+| measure | before | after | difference | noise at 48 |
+|---|---|---|---|---|
+| deaths: own attack tapped the blockers | 0.38 (0.42, 0.33) | 0.21 (0.17, 0.25) | -0.17 | 0.23 |
+| deaths to life | 2.52 | 2.27 | -0.25 | 0.44 |
+| turn of death | 43.9 | 43.3 | -0.6 | 3.9 |
+| combat damage dealt to players | 35.6 | 34.6 | -1.0 | 8.0 |
+| attackers sent an own turn | 0.91 | 0.84 | -0.07 | 0.19 |
+| players put out on its own turn | 0.74 | 0.71 | -0.03 | 0.04 |
+| game length in turns | 47.1 | 47.0 | -0.1 | 4.4 |
+
+The deck in seat 1 alone dies after its own attack 0.04 times a game on both sides: the effect is at the precons
+around it. Its wins: 0.17 before, 0.23 after (noise 0.16).
+
+**Precons only** (four random precons, seeds 500 to 547, 48 a side, 116 different precons; `pbase`, `pchange`),
+asked for by the coordinating chat because no game without one of the user's decks had been measured:
+
+| measure | before | after | difference | noise at 48 |
+|---|---|---|---|---|
+| deaths: own attack tapped the blockers | 0.46 | 0.27 | -0.19 | 0.22 |
+| deaths to life | 2.75 | 2.77 | +0.02 | 0.26 |
+| turn of death | 38.1 | 39.8 | +1.7 | 3.8 |
+| combat damage dealt to players (without g544) | 40.5 | 38.2 | -2.3 | 10.4 |
+| attackers sent an own turn | 1.12 | 1.06 | -0.06 | 0.20 |
+| players put out on its own turn | 0.73 | 0.72 | -0.01 | 0.04 |
+| game length in turns | 43.0 | 44.1 | +1.1 | 4.1 |
+
+Game 544 is left out of the damage row on both sides: with the change one attack in it dealt 3333 and 1666 damage,
+which moves the mean of 48 games from 38 to 364.
+
+**Both sets together** (96 a side): own-attack deaths 40 before, 23 after, 0.42 against 0.24 a game; the difference
+of 0.18 is just above the noise at 96 (0.16). In neither set alone is it above the noise at 48.
+
+Health: every game ended on both sides. The look-ahead's attacker was kept home 52 times in the 48 games with the
+user's decks and 39 times in the 48 precon games, never before. AI thinking limits (TimeoutException): user's decks
+4 before, 6 after; precons 9 in 6 games before, 28 in 5 games after, 21 of them in game 544. Seconds a precon game:
+median 172 before, 166 after.
+
+##### What is left
+
+- **The cost to the attack, to watch in S2b.** Players put out on the AI's own turn were 0.03 lower with the user's
+  decks (0.74 to 0.71, noise 0.04) and 0.01 lower in precon games; damage dealt and attackers sent were a little
+  lower too, all inside the noise. S2b's runs include this change: read these measures there.
+- **Whom the round's attackers aim at.** The sum sends every opponent's whole board at the AI. A narrower sum
+  (only opponents for whom the AI is the likely target, S3's TableRead) would keep fewer creatures home. Not tried:
+  no cost showed above the noise.
+- **The aggression level** is unchanged (see "The change"). With the aggro profile on nearly every deck it is S2b.
+- **The look-ahead** can still choose an attack that the round-sum then trims; the trimmed attack is not searched
+  again. 91 trims in 96 games.
+- **Precon game 544** with the change: one attack for 3333 and 1666 damage, and 21 of the set's 28 AI thinking
+  limits. Filed in `docs/open-bugs.md` as unexplained, not looked into.
+- **Dice outside the attack** (main-phase choices under a time limit, `defence_test.py kenrith_life_think`) are
+  not repeatable yet.
 
 ### S3. How hard the table gangs up on the player closest to winning
 
@@ -347,6 +453,9 @@ table in `open-bugs.md`.
 | X spell aimed at players only (cards, not damage) | the same limits as an X spell with no target | 8, `forge-ai-resources` |
 | "You may draw" declined | when it would leave no card for the next draw step | 8, `forge-ai-manapool` |
 | "Each opponent must attack": the creature sent | one nothing can kill in a block, else the one worth least, at the player with the fewest blockers that kill it | 8, `forge-engine` |
+| The round's attackers (S2a) | every opponent with a turn before the AI's next one, each with every creature that can attack, all at the AI | S2a, `forge-ai-skill`; by reasoning (the worst case), not tuned |
+| The round's blocks (S2a) | strongest attacker first; a blocker that survives before the cheapest one; a dead blocker is gone for the later opponents | S2a, `forge-ai-skill`; by reasoning, not tuned |
+| A creature is kept home for the round | when the sum would leave the AI below 1 life, and only if keeping every blocker home leaves it at 1 or more | S2a, `forge-engine`; set on the boards of `skill_test.py` (dead_anyway keeps attacking), measured at 96 games a side |
 | Angel of Destiny held until | within 15 of the life it needs | 3, `forge-ai-wins` |
 | Enchanter's Bane: permanent sacrificed when | the damage would kill or leave 3 life or less | 3, `forge-ai-wins` |
 | Forced draws stopped at | 12 cards or fewer in library; Genesis Wave's X stops 4 short | 3, `forge-ai-wins` |

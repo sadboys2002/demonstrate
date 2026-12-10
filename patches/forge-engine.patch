@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiAttackController.java b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-index 0665d67e..18038c10 100644
+index 0665d67e..5bdcd92e 100644
 --- a/forge-ai/src/main/java/forge/ai/AiAttackController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiAttackController.java
 @@ -240,15 +240,17 @@ public class AiAttackController {
@@ -46,7 +46,32 @@ index 0665d67e..18038c10 100644
          final CardCollection notNeededAsBlockers = new CardCollection(potentialAttackers);
  
          final List<Card> vigilantes = new ArrayList<>();
-@@ -987,6 +1001,155 @@ public class AiAttackController {
+@@ -614,6 +628,12 @@ public class AiAttackController {
+         if (!blockers.isEmpty()) {
+             notNeededAsBlockers.removeAll(blockers);
+ 
++            // Each opponent was asked alone whether its attack kills past the blockers kept at home; the AI has to
++            // live through all their turns with those blockers (docs/ai-skill-todo.md S2a). The round only counts
++            // when keeping everything at home does save it: otherwise the attack is decided as before.
++            final boolean roundCounts = ai.getOpponents().size() > 1
++                    && RoundDanger.survives(ai, notNeededAsBlockers, ai.getOpponents());
++
+             boolean playAggro = false;
+             boolean pilotsNonAggroDeck = false;
+             if (ai.getController().isAI()) {
+@@ -650,6 +670,11 @@ public class AiAttackController {
+                     notNeededAsBlockers.remove(c);
+                     break;
+                 }
++                // not this one, but a smaller one after it may still go
++                if (roundCounts && !RoundDanger.survives(ai, notNeededAsBlockers, ai.getOpponents())) {
++                    notNeededAsBlockers.remove(c);
++                    continue;
++                }
+ 
+                 // in Aggro Decks AI wants to deal as much damage as it can
+                 if (pilotsNonAggroDeck) {
+@@ -987,6 +1012,171 @@ public class AiAttackController {
          return false;
      }
  
@@ -158,7 +183,7 @@ index 0665d67e..18038c10 100644
 +        final Predicate<Card> tapsToAttack = c -> !c.hasKeyword(Keyword.VIGILANCE) && !ComputerUtilCard.willUntap(ai, c);
 +        final CardCollection away = new CardCollection(CardLists.filter(going, tapsToAttack));
 +        away.addAll(CardLists.filter(elsewhere.keySet(), tapsToAttack));
-+        if (ComputerUtil.predictNextCombatsRemainingLife(ai, true, false, 0, away, others) != Integer.MIN_VALUE) {
++        if (livesThrough(away, others)) {
 +            return held; // it lives through the counter-attack as it is
 +        }
 +        int lo = 1;
@@ -180,12 +205,28 @@ index 0665d67e..18038c10 100644
 +            }
 +            held.add(c);
 +            away.remove(c);
-+            if (ComputerUtil.predictNextCombatsRemainingLife(ai, true, false, 0, away, others) != Integer.MIN_VALUE) {
++            if (livesThrough(away, others)) {
 +                return held;
 +            }
 +        }
 +        held.clear(); // dead either way: take the kill with everything
 +        return held;
++    }
++
++    /** No one of these opponents kills the AI with those creatures away, and their attacks do not add up to it (S2a). */
++    private boolean livesThrough(final CardCollection away, final List<Player> others) {
++        return ComputerUtil.predictNextCombatsRemainingLife(ai, true, false, 0, away, others) != Integer.MIN_VALUE
++                && RoundDanger.survives(ai, away, others);
++    }
++
++    private List<Card> keptHome = Collections.emptyList();
++
++    /**
++     * The creatures that could have attacked and were kept at home as blockers the AI needs to live through the
++     * opponents' turns. The look-ahead and the extra-combat rule do not send them after all (S2a).
++     */
++    public List<Card> keptHomeAsBlockers() {
++        return keptHome;
 +    }
 +
 +    private boolean killDeclared;
@@ -202,7 +243,7 @@ index 0665d67e..18038c10 100644
      private GameEntity chooseDefender(final Combat c, final boolean bAssault) {
          final FCollectionView<GameEntity> defs = c.getDefenders();
          if (defs.size() == 1) {
-@@ -1051,7 +1214,31 @@ public class AiAttackController {
+@@ -1051,7 +1241,31 @@ public class AiAttackController {
              }
  
              // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
@@ -235,7 +276,7 @@ index 0665d67e..18038c10 100644
  
              // Determine who will be attacked
              GameEntity defender = chooseDefender(combat, bAssault);
-@@ -1071,7 +1258,8 @@ public class AiAttackController {
+@@ -1071,7 +1285,8 @@ public class AiAttackController {
                  }
                  refreshCombatants(defender);
              }
@@ -245,7 +286,7 @@ index 0665d67e..18038c10 100644
                  return aiAggression;
              }
  
-@@ -1128,16 +1316,36 @@ public class AiAttackController {
+@@ -1128,16 +1343,36 @@ public class AiAttackController {
                  final long deadline = AITimeoutTracker.deadlineNanos(id, timeoutNanos);
                  final AtomicBoolean combatClosed = new AtomicBoolean(false);
  
@@ -286,7 +327,7 @@ index 0665d67e..18038c10 100644
                              //TODO: if there are other ways to tap this creature (like mana creature), then don't need to attack
                              mustAttackDef = finalDefender;
                          } else {
-@@ -1232,10 +1440,26 @@ public class AiAttackController {
+@@ -1232,10 +1467,26 @@ public class AiAttackController {
                      System.out.println("Assault");
                  List<Card> left = new ArrayList<>(attackersLeft);
                  CardLists.sortByPowerDesc(left);
@@ -313,7 +354,17 @@ index 0665d67e..18038c10 100644
                      // TODO if lifeInDanger use chance to hold back some (especially in multiplayer)
                      if (canAttackWrapper(attacker, defender) && isEffectiveAttacker(ai, attacker, combat, defender)) {
                          combat.addAttacker(attacker, defender);
-@@ -1560,7 +1784,9 @@ public class AiAttackController {
+@@ -1534,6 +1785,9 @@ public class AiAttackController {
+ 
+             List<Card> left = new ArrayList<>(attackersLeft);
+             left = notNeededAsBlockers(combat.getAttackers(), left);
++            final List<Card> home = new ArrayList<>(attackersLeft);
++            home.removeAll(left);
++            keptHome = home;
+             left = sortAttackers(left);
+ 
+             if ( LOG_AI_ATTACKS )
+@@ -1560,7 +1814,9 @@ public class AiAttackController {
  
                      // TODO logic for Questing Beast to prefer players
  
@@ -324,7 +375,15 @@ index 0665d67e..18038c10 100644
                          combat.addAttacker(attacker, defender);
                          attackersAssigned.add(attacker);
  
-@@ -2107,6 +2333,10 @@ public class AiAttackController {
+@@ -1605,6 +1861,7 @@ public class AiAttackController {
+             // a creature whose first attack adds a combat phase (Aurelia, Godo) goes when nothing kills it
+             for (final Card engine : forge.ai.simulation.ExtraCombatPlan.engines(ai, this.attackers)) {
+                 if (!combat.isAttacking(engine) && defendingOpponent != null && canAttackWrapper(engine, defendingOpponent)
++                        && !keptHome.contains(engine) // not the blocker it needs to live (S2a)
+                         && forge.ai.simulation.ExtraCombatPlan.safeToAttack(engine, this.blockers)) {
+                     combat.addAttacker(engine, defendingOpponent);
+                 }
+@@ -2107,6 +2364,10 @@ public class AiAttackController {
       * one the AI can pay for.
       */
      private boolean holdsBackForTapAbility(final Card attacker) {
@@ -335,7 +394,7 @@ index 0665d67e..18038c10 100644
          if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
              // the lower the priority, the less willing the AI is to use the creature for attacking.
              // TODO Somehow subtract expected damage of other attacking creatures from enemy life total
-@@ -2657,6 +2887,96 @@ public class AiAttackController {
+@@ -2657,6 +2918,96 @@ public class AiAttackController {
          attackersLeft.removeAll(attUnsafe);
      }
  
