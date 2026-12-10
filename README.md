@@ -234,7 +234,10 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   the games `deck_games.py` left in a folder, how many attacks went at the opponent closest to losing and how many of
   the other players' attacks went at the deck in seat 1 by how far its theme had come; it reads the `TABLE` lines
   `deck_games.py` now writes to each game log (every player's life, poison, library, Gates and commander damage,
-  whenever one of them changes).
+  whenever one of them changes). `python3 bridge/gangup_stats.py BEFORE_DIR NOW_DIR` compares two such folders on
+  the seeds both have, game by game: attacks at the player closest to losing, how many players attack one player
+  between its turns, when players go out, wipes, counterspells, tutors and commander casts, errors and time, each
+  with the noise of the difference (the precon check in `docs/ai-skill-todo.md`).
 - `python3 -I -u bridge/resources_test.py` has a fixed board for each AI misplay of group C4 in `docs/open-bugs.md`
   and for C2.6 (`forge-ai-resources.patch`), with an AI opponent taking its turn against three opponents while I pass:
   Wrath of God with the creatures on the second and third opponent's side, and with two on each; Elminster in the

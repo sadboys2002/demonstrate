@@ -5,6 +5,104 @@ engine errors, but places where the AI plays legally and weakly, or where how st
 is a design choice. They were moved here from `open-bugs.md`, which keeps the bugs. The evidence is the replays in
 `build/deck_games/` (phase 7's are in `final/`) and the deck notes in `decks/*-notes.md`.
 
+## Ordinary games: the precon check (2026-12-10)
+
+Every whole game before this had one of the user's eleven unusual decks at the table. This is the first measurement
+of what the app's lobby gives by default: four random precons. Question: did the AI work of the bug phases and S2a
+make ordinary games worse? Measured and reported only; no AI change.
+
+**Builds.** "Before": upstream Forge `71f1d26` with no patch at all (`build/precon_check/jars-before`). The bridge
+needed nothing from `forge-engine.patch` to run; the one thing it lacked was the class `AttackDice` (S2a's step 1),
+replaced by an empty stand-in compiled beside the bridge, so the attack keeps upstream's dice. "Now": main at
+`2f1f61a` (`jars-now`, the same bytes as the live jars). Side builds only; `vendor/forge`, `tools/m2` and the
+patches were not touched.
+
+**Games.** 96 all-AI games a side, seeds 600 to 695, the same seeds and so the same four decks on both sides, 162
+different commanders. Every game ended with a winner on both sides. The noise is twice the standard error: of the
+difference game by game for `gangup_stats.py` (new), between games for `death_stats.py --per-run`.
+
+| measure, a game | before | now | difference | noise |
+|---|---|---|---|---|
+| deaths to life | 2.81 | 2.81 | 0.00 | 0.14 |
+| turn of death | 43.2 | 42.2 | -1.0 | 3.1 |
+| game length in turns | 48.1 | 48.5 | +0.4 | 2.7 |
+| first player out, turn | 36.5 | 35.1 | -1.4 | 1.8 |
+| turns from first to second out | 7.8 | 8.0 | +0.2 | 2.1 |
+| **attacks at the player closest to losing** (of those with a choice) | 53% | 67% | +14 | 5 |
+| **life of the other three when the first goes out** | 30.7 | 34.9 | +4.2 | 1.5 |
+| one player attacked by two or more between its turns (share of spans) | 0.04 | 0.05 | 0.00 | 0.01 |
+| by all three | 0.00 | 0.01 | | |
+| first out: turns from 20 life to out | 6.2 | 5.4 | -0.7 | 1.2 |
+| **rounds lived in danger** (8 life or less) | 0.60 | 0.40 | -0.20 | 0.17 |
+| life lost a round in danger | 12.3 | 11.2 | -1.1 | 3.9 |
+| deaths: own attack tapped the blockers | 0.39 | 0.39 | 0.00 | 0.17 |
+| deaths: untapped creatures idle | 0.45 | 0.44 | -0.01 | 0.19 |
+| creatures when attacked | 3.88 | 3.44 | -0.44 | 0.49 |
+| unused mana a turn | 1.33 | 1.25 | -0.08 | 0.18 |
+| share of mana into creatures | 0.57 | 0.59 | +0.02 | 0.02 |
+| attackers sent an own turn | 1.01 | 0.94 | -0.07 | 0.12 |
+| wipes cast | 1.15 | 1.26 | +0.11 | 0.23 |
+| counterspells cast | 0.24 | 0.30 | +0.06 | 0.11 |
+| tutors cast (to hand, not lands) | 0.06 | 0.05 | -0.01 | 0.05 |
+| commander casts | 8.3 | 8.7 | +0.4 | 0.8 |
+| seconds a game | 195 | 222 | +28 | 28 |
+
+X spells (`resource_stats.py`, all four seats): 101 cast before, 56 of them for X of 2 or less (55%); 89 now, 27 for
+2 or less (30%). Life lost and combat damage are not compared: games with one attack for thousands of damage (seed
+621 on both sides, 688 before, 636 now) decide the mean.
+
+**Health.**
+
+| a side, 96 games | before | now |
+|---|---|---|
+| look-ahead errors | 11,772 (123 a game) | 27 |
+| the AI declared an attack the rules do not allow | 292 | 3 |
+| AI thinking limits (TimeoutException) | 39 in 10 games | 21 in 9 games |
+| other engine errors | 4 (two StackOverflowError, one index, one null) | 48, all in game 662: a null in `PlayAi.getPlayableCards`, a file no patch touches (`docs/open-bugs.md`) |
+| games stalled or not finished | 0 | 0 |
+
+**What moved, and which rule.**
+
+1. *The table gangs up more: 53% to 67% of attacks at the player closest to losing.* The rule is the second term of
+   `TableRead.attackWeight` (phase 5, `forge-ai-table`): what an attack can bring a player to (`reachByAttack`,
+   squared, a player at 65 counting like the biggest board again). With no alternate win at the table the first
+   term (the threat) is 0 and this is all `TableRead` adds. Turning `forge-ai-table` off does not build (eight
+   patches call `TableRead`), so a side build of "now" with only that term set to 0 played seeds 600 to 647
+   (48 games, `build/precon_check/jars-noreach`): 52% at the closest, against 50% before and 66% now on those seeds;
+   the others' life when the first goes out 31.9, against 32.1 and 35.5. So the term is the cause, alone.
+   What it does to the games: the first player out is the weakest sooner and the others are 4 life healthier, but
+   nobody dies earlier beyond the noise (first out 1.4 turns sooner, noise 1.8; with the term off 2.5 turns later
+   than now on 48 seeds, noise 2.3), deaths to life and game length are level, and three attackers on one player
+   between its turns stays rare (1% of spans).
+2. *Rounds lived in danger: 0.60 to 0.40.* Just above the noise. Not the reach term: 0.39 with it off. The rule was
+   not found; the candidates are phase 4's defence rules (the danger line at a fifth of starting life, blocks
+   counting the opponents still to attack). Deaths to life and turn of death did not move with it.
+3. *X spells for 2 or less: 55% to 30%.* The X threshold of phase 6 (`forge-ai-resources`) doing what it was set for.
+4. *Errors.* The look-ahead works (123 errors a game to 0.3) and illegal attacks are gone.
+
+Own-attack deaths are level with upstream at 0.39. S2a's own precon set (seeds 500 to 547) had 0.46 on the dice-only
+build and 0.27 with the change; here upstream has what "now" has. The sets are different seeds and the noise at this
+size is 0.17 to 0.22, so this neither confirms nor contradicts S2a; it says the bug phases plus S2a together left
+this measure where upstream had it.
+
+**Verdict per rule.**
+
+| rule | in ordinary games |
+|---|---|
+| blocks counting the opponents still to attack; danger line at a fifth; trades below half (`forge-ai-defence`) | fine: deaths to life, turn of death and idle-blocker deaths level. Fewer rounds lived in danger, cause not isolated |
+| TableRead: the threat term (closest to winning) | no effect: nothing to read in these decks |
+| TableRead: the reach term (closest to losing by this attack) | **new item, S3a below**: 14 points more attacks at the weakest player. No earlier deaths beyond the noise |
+| wipe, tutor, counterspell, kicker thresholds (`forge-ai-resources`) | fine: counts level |
+| X threshold | fine: small X halved, as meant |
+| "each opponent must attack", "you may draw" declined (phase 8) | fine: no measure moved |
+| S2a's round-sum | fine: nothing worse than upstream; its own effect is in S2a |
+
+Whether to change the reach term is the user's decision; it is filed as S3a with these numbers.
+
+Suites at this state (no patch touched, so the patch check of `2f1f61a` stands): the sixteen at once, 0 failed in
+fifteen; `remaining_test.py` failed one timed look-ahead check (C1.3b, "Maze's End won on the second") and passed
+alone, 0 failed. Another chat's new `import_test.py` ran beside them, which the earlier runs did not have.
+
 ## How to measure (what the bug phases learned)
 
 - Two runs of one seed differ within a few turns, because the look-ahead is timed. Eight games of one deck scatter by
@@ -16,7 +114,9 @@ is a design choice. They were moved here from `open-bugs.md`, which keeps the bu
   game and per round says more.
 - Counting tools: `bridge/block_stats.py` (blocks, combat damage, life lost), `bridge/table_stats.py` (where attacks
   went against each player's distance from losing; reads the `TABLE` lines `deck_games.py` writes), 
-  `bridge/resource_stats.py` (X spells, tutors, wipes, commander casts), and `bridge/death_stats.py` (each death to
+  `bridge/resource_stats.py` (X spells, tutors, wipes, commander casts), `bridge/gangup_stats.py` (two sets on the
+  same seeds, game by game: attacks at the weakest, how many attack one player between its turns, when players go
+  out, spells by kind, errors and time), and `bridge/death_stats.py` (each death to
   life sorted by cause, with the board, mana and hand behind it; `--per-run` prints the measures per game for several
   runs of the same seeds with their spread; reads the `BOARD` lines `deck_games.py` writes). Since S2a `--per-run`
   also prints what a more careful attack costs: combat damage dealt to players (a game and an own turn), attackers
@@ -380,6 +480,16 @@ draws every attack from seven Gates on. But it costs those decks. In the phase 7
 - A side effect of phase 4: the AI now predicts that opponents low on life will trade and chump block earlier, so its
   attacks are planned against that.
 
+#### S3a. The weakest player draws the attacks in ordinary games
+
+From the precon check (top of this file): with four ordinary precons `TableRead` comes down to its reach term, and
+attacks at the player closest to losing rise from 53% to 67% (noise 5), all of it from that term (52% with it off).
+The first player out is not out earlier beyond the noise, and games are no shorter; the others are 4 life healthier
+when it goes. Whether this is wanted (it is how many players play) or unkind to the player who falls behind, the
+human included, is a design choice. To try: a larger constant than 65, the term only when the attack can finish the
+player this turn, or by difficulty. Measure with `bridge/gangup_stats.py` on `build/precon_check`'s seeds: share of
+attacks at the closest, first player out, the others' life then.
+
 ### S4. Threats the table doesn't see
 
 `TableRead` reads a win only when the card counts something toward it ("you win the game" at N of a thing). Alternate
@@ -441,6 +551,7 @@ table in `open-bugs.md`.
 | Distance to losing (0–100) | life lost of starting life, poison of 10, library below 30, commander damage of 21; the furthest along counts | 5, `forge-ai-table` |
 | Poison and mill decks' progress to a win | in full for the AI's own counters and library, half for other players' | 5, `forge-ai-table` |
 | How close an attack brings a player | halved when they have a blocker for every attacker | 5, `forge-ai-table` |
+| Weight of that in whom to attack | squared; a player at 65 of 100 counts like the biggest board again | 5, `forge-ai-table`; set on phase 5's boards. Measured in the precon check: +14 points of attacks at the weakest player (S3a) |
 | Removal that gives life (Swords) not aimed at | an opponent at 16 life or less (of 40) | 5, `forge-ai-table` |
 | Board wipe due | opposing power of 6 or more that would take half its life in a round, its own creatures worth less than half of theirs | 6, `forge-ai-resources` |
 | Kicker kept in hand for | a kicker costing 3 or more, at most 2 land drops away | 6, `forge-ai-resources` |

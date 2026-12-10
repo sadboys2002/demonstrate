@@ -692,6 +692,13 @@ That is the fifth pair. The four before it each showed something, all of it sinc
   and a player goes from 60 life to -62376. The same game has 21 AI thinking limits (TimeoutException). Whether
   the sizes are legal (counters doubled each turn) or an engine fault is not known. Not looked into.
 
+- **Open (2026-12-10, from the precon check): a null in `PlayAi.getPlayableCards`.** Seed 662, four random precons
+  (Rose Tyler, Ghave, Inalla, Kadena), all AI, main at `2f1f61a` (`build/precon_check/now/s648/g662.stderr`): 48
+  times `NullPointerException: Cannot invoke "java.util.List.remove(Object)" because "cards" is null` at
+  `PlayAi.java:289`, from `checkApiLogic` while the AI looks for a spell to play; the engine log around it names The
+  Tenth Doctor. The game went on and ended. `PlayAi` is upstream code no patch touches; the upstream side of the
+  same seed took another course and did not meet it. Not looked into.
+
 ## Plan of execution
 
 ### How the work is split
