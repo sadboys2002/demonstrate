@@ -37,10 +37,12 @@ import forge.util.MyRandom;
  *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"]}
  *                  ("humanAi":true gives the first seat to an AI as well: nobody is asked anything, the game is only watched)
  *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
+ *                  {"t":"importCheck"|"importSave"|"myDecks"|"deckView"|"deckRename", ...}   deck import, see DeckImport
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"endTurn"|"resolveStack"|"alwaysYes"|"askAgain"}   (see BridgeGui.act)
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
- *   engine -> app: {"t":"ready","decks":[...],"ours":[{"path","name","commanders","cards","tags","combos"},...]}
+ *   engine -> app: {"t":"ready","decks":[...],"ours":[{"path","name","commanders","cards","tags","combos"},...],"mine":[...]}
+ *                  ("ours": the test decks in decks/; "mine": decks the user imported, see DeckImport)
  *                   {"t":"state",...}  {"t":"ask","id":N,...}
  *                  {"t":"notice",...}  {"t":"gameOver","winner":"..."}  {"t":"error","message":"..."}
  */
@@ -48,7 +50,7 @@ public final class Main {
     private static Wire wire;
     private static volatile BridgeGui gui;
     private static volatile HostedMatch match;
-    /** The project folder: our own decks are in decks/, the combo list in bridge/data/. */
+    /** The project folder: the test decks are in decks/, the combo list in bridge/data/. */
     private static File root;
 
     public static void main(String[] args) throws Exception {
@@ -114,6 +116,8 @@ public final class Main {
         ready.add("decks", decks);
         Classifier.loadCombos(new File(root, "bridge/data/combos.txt"));
         ready.add("ours", ourDecks());
+        ready.add("mine", DeckImport.myDecks());
+        ready.addProperty("myDecksDir", DeckImport.dir().getAbsolutePath());
         wire.send(ready);
 
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
@@ -163,6 +167,7 @@ public final class Main {
                 o.add("decks", list);
                 wire.send(o);
             }
+            case "importCheck", "deckView", "importSave", "deckRename", "myDecks" -> deckCommand(type, cmd);
             // test hook: an uncaught exception on a game thread, to see that it reaches the app
             case "crashTest" -> forge.util.ThreadUtil.invokeInGameThread(() -> {
                 throw new IllegalStateException("crash test");
@@ -174,6 +179,34 @@ public final class Main {
                     HeadlessGui.later(() -> g.act(cmd));
                 }
             }
+        }
+    }
+
+    /** Deck import (DeckImport); a failure is answered in the reply the app waits for, not as a game error. */
+    private static void deckCommand(String type, JsonObject cmd) {
+        try {
+            switch (type) {
+                case "importCheck" -> wire.send(DeckImport.importCheck(cmd));
+                case "deckView" -> wire.send(DeckImport.view(cmd));
+                case "myDecks" -> wire.send(DeckImport.myDecksMessage());
+                default -> {
+                    JsonObject result = type.equals("importSave") ? DeckImport.importSave(cmd) : DeckImport.rename(cmd);
+                    wire.send(result);
+                    if (result.get("ok").getAsBoolean()) {
+                        wire.send(DeckImport.myDecksMessage());
+                    }
+                }
+            }
+        } catch (RuntimeException ex) {
+            ex.printStackTrace();
+            JsonObject o = new JsonObject();
+            boolean check = type.equals("importCheck") || type.equals("deckView");
+            o.addProperty("t", check ? "deckCheck" : type.equals("myDecks") ? "error" : "deckSaved");
+            o.addProperty("message", "The engine could not read this: " + ex);
+            if (cmd.has("id")) o.add("id", cmd.get("id"));
+            if (type.equals("deckView") && cmd.has("path")) o.add("path", cmd.get("path"));
+            if (!check) o.addProperty("ok", false);
+            wire.send(o);
         }
     }
 
@@ -360,7 +393,7 @@ public final class Main {
         }
     }
 
-    /** Our own decks: every .dck in the project's decks/ folder, each with its tags. */
+    /** The test decks: every .dck in the project's decks/ folder, each with its tags. */
     private static JsonArray ourDecks() {
         JsonArray list = new JsonArray();
         File[] files = new File(root, "decks").listFiles((dir, name) -> name.endsWith(".dck"));

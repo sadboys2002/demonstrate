@@ -497,9 +497,68 @@ struct Envelope: Decodable {
 struct ReadyMessage: Decodable {
     var decks: [String]
     var ours: [OurDeck]?
+    var mine: [OurDeck]?
+    var myDecksDir: String?
 }
 
-/// A deck from the project's decks/ folder. The engine reads it by its path and tags its cards (see Classifier in the bridge).
+struct MyDecksMessage: Decodable {
+    var decks: [OurDeck]
+}
+
+/// One line of a deck check: an error (blocks saving), a warning or information, with the cards it is about.
+struct DeckCheckItem: Decodable, Hashable {
+    var kind: String
+    var text: String
+    var cards: [String]
+    /// For names Forge does not know: name as written -> close names Forge does know.
+    var suggestions: [String: [String]]?
+}
+
+/// The engine's reading of a decklist or a saved deck (DeckImport.report in the bridge).
+struct DeckCheck: Decodable {
+    struct Sections: Decodable {
+        var commanders: [String]
+        var main: [String]
+        var companion: [String]
+    }
+    struct Changes: Decodable {
+        var added: [String]
+        var removed: [String]
+        var commander: String?
+    }
+    var id: Int?
+    /// Set for a saved deck's view.
+    var path: String?
+    var message: String?
+    var name: String?
+    var suggestedName: String?
+    var commanders: [String]?
+    var commanderFromList: Bool?
+    /// Cards that could lead the deck -> those each can pair with (Partner, Background, Friends forever, Doctor's companion).
+    var candidates: [String: [String]]?
+    var cards: Int?
+    var errors: [DeckCheckItem]?
+    var warnings: [DeckCheckItem]?
+    var info: [DeckCheckItem]?
+    var list: Sections?
+    var tags: [String: [String]]?
+    /// The path of a saved deck by the same name, which saving replaces; what that changes.
+    var exists: String?
+    var changes: Changes?
+}
+
+struct DeckSaved: Decodable, Equatable {
+    var ok: Bool
+    var message: String?
+    var path: String?
+    var name: String?
+    var replaced: Bool?
+    var changes: DeckCheck.Changes?
+
+    static func == (a: DeckSaved, b: DeckSaved) -> Bool { a.ok == b.ok && a.path == b.path && a.message == b.message }
+}
+
+/// A deck from the project's decks/ folder or from My decks. The engine reads it by its path and tags its cards (see Classifier in the bridge).
 struct OurDeck: Decodable, Identifiable, Hashable {
     var path: String
     var name: String

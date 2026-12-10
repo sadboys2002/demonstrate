@@ -231,14 +231,29 @@ struct LobbyView: View {
     @AppStorage("lobby.ai3") private var ai3 = ""
     @AppStorage("showCardImages") private var showImages = true
     @ObservedObject private var tiles = TileSettings.shared
+    @State private var sheet: LobbySheet?
+    /// What the last import did, shown under the seats until the next one.
+    @State private var lastSaved: String?
 
     private static let random = "Random precon"
+
+    enum LobbySheet: Identifiable {
+        case importDeck(replacing: String?, text: String)
+        case myDecks
+        var id: String {
+            switch self {
+            case .importDeck(let r, _): return "import:" + (r ?? "")
+            case .myDecks: return "myDecks"
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Demonstrate").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.ink)
-                Text("Commander, you against three AI opponents. \(engine.decks.count) preconstructed decks are bundled.")
+                Text("Commander, you against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
+                     + (engine.myDecks.isEmpty ? "; import your own with Import Deck." : ", and \(engine.myDecks.count) of yours."))
                     .font(.system(size: 13)).foregroundStyle(Theme.dim)
             }
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
@@ -248,10 +263,13 @@ struct LobbyView: View {
                 deckRow("Opponent 2", $ai2)
                 deckRow("Opponent 3", $ai3)
             }
-            if let deck = engine.ourDecks.first(where: { $0.path == human }), !deck.tags.isEmpty {
+            if let deck = (engine.myDecks + engine.ourDecks).first(where: { $0.path == human }), !deck.tags.isEmpty {
                 // what is unusual about the deck you picked: the same tags the test runner prints
                 Text(deck.tags.keys.sorted().map { "\($0): \(deck.tags[$0]!.joined(separator: ", "))" }.joined(separator: "\n"))
                     .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            if let lastSaved {
+                Text(lastSaved).font(.system(size: 12)).foregroundStyle(Theme.actionable).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 14) {
                 Picker("Card style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
@@ -262,6 +280,8 @@ struct LobbyView: View {
             }
                 .font(.system(size: 12)).foregroundStyle(Theme.dim)
             HStack {
+                Button("Import Deck…") { sheet = .importDeck(replacing: nil, text: "") }
+                Button("My Decks…") { sheet = .myDecks }.disabled(engine.myDecks.isEmpty)
                 Spacer()
                 Button("Start game") {
                     engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve))
@@ -275,6 +295,43 @@ struct LobbyView: View {
         .frame(width: 640)
         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.panelEdge))
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .importDeck(let replacing, let text):
+                ImportSheet(replacing: replacing, initialText: text) { saved in
+                    human = saved.path ?? human
+                    lastSaved = savedSentence(saved)
+                    engine.pilotSaved(saved)
+                }
+                .environmentObject(engine)
+            case .myDecks:
+                MyDecksSheet { name in
+                    sheet = nil
+                    // the import sheet opens once this one has gone
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .importDeck(replacing: name, text: "") }
+                }
+                .environmentObject(engine)
+            }
+        }
+        .onAppear {
+            if let text = engine.pilotImportText {
+                engine.pilotImportText = nil
+                sheet = .importDeck(replacing: nil, text: text)
+            } else if engine.pilotOpenMyDecks {
+                engine.pilotOpenMyDecks = false
+                sheet = .myDecks
+            }
+        }
+    }
+
+    private func savedSentence(_ s: DeckSaved) -> String {
+        let name = s.name ?? "the deck"
+        guard s.replaced == true, let ch = s.changes else { return "Saved “\(name)” to My decks; it is in your seat." }
+        var parts: [String] = []
+        if let c = ch.commander { parts.append("commander \(c)") }
+        if !ch.added.isEmpty { parts.append("added " + ch.added.joined(separator: ", ")) }
+        if !ch.removed.isEmpty { parts.append("removed " + ch.removed.joined(separator: ", ")) }
+        return "Replaced “\(name)”: " + (parts.isEmpty ? "no cards changed." : parts.joined(separator: "; ") + ".")
     }
 
     private func deckRow(_ label: String, _ selection: Binding<String>) -> some View {
@@ -282,13 +339,10 @@ struct LobbyView: View {
             Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
             Picker(label, selection: selection) {
                 Text(Self.random).tag("")
-                if !engine.ourDecks.isEmpty {
-                    Section("Our decks") {
-                        ForEach(engine.ourDecks) { Text($0.label).tag($0.path) }
+                ForEach(DeckGroups.all(engine), id: \.title) { group in
+                    Section(group.title) {
+                        ForEach(group.decks, id: \.tag) { Text($0.label).tag($0.tag) }
                     }
-                }
-                Section("Precons") {
-                    ForEach(engine.decks, id: \.self) { Text($0).tag($0) }
                 }
             }
             .labelsHidden()
@@ -297,13 +351,18 @@ struct LobbyView: View {
     }
 
     private func resolve(_ choice: String) -> String {
-        engine.decks.contains(choice) || engine.ourDecks.contains { $0.path == choice } ? choice : (engine.decks.randomElement() ?? "")
+        engine.decks.contains(choice) || (engine.ourDecks + engine.myDecks).contains { $0.path == choice }
+            ? choice : (engine.decks.randomElement() ?? "")
     }
 }
 
 /// Test scaffolding, driven by environment variables so it never runs in normal use:
 ///   DEMONSTRATE_AUTOSTART=1         start a game with the first four precons as soon as the engine is ready (2: the next four...)
-///   DEMONSTRATE_DECK=<name>         with AUTOSTART: my deck is that one from decks/ ("Atraxa Superfriends [B2]")
+///   DEMONSTRATE_DECK=<name>         with AUTOSTART: my deck is that one from decks/ or My decks ("Atraxa Superfriends [B2]")
+///   DEMONSTRATE_IMPORT=<file>       open the import sheet with that file's text in the lobby
+///   DEMONSTRATE_IMPORT_SAVE=1       with IMPORT: save it once the check has no errors (2: and start a game with it in my seat)
+///   DEMONSTRATE_MY_DECKS_SHEET=1    open the My decks sheet in the lobby
+///   DEMONSTRATE_LOBBY_DUMP=<json>   write the lobby's deck groups, the latest import check and save there whenever they change
 ///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
 ///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25) and quit
 ///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
@@ -322,7 +381,7 @@ final class DebugPilot {
                 let from = (max(1, Int(env["DEMONSTRATE_AUTOSTART"] ?? "") ?? 1) - 1) * 4 % max(1, decks.count - 3)
                 // DEMONSTRATE_DECK=<name of a deck in decks/> puts that deck in my seat
                 DispatchQueue.main.async {
-                    let mine = env["DEMONSTRATE_DECK"].flatMap { name in engine.ourDecks.first { $0.name == name }?.path }
+                    let mine = env["DEMONSTRATE_DECK"].flatMap { name in (engine.ourDecks + engine.myDecks).first { $0.name == name }?.path }
                     engine.startGame(human: mine ?? decks[from], ai: Array(decks[(from + 1)...(from + 3)]))
                 }
             }.store(in: &bag)
@@ -359,10 +418,24 @@ final class DebugPilot {
                 }
             }.store(in: &bag)
         }
+        if let path = env["DEMONSTRATE_IMPORT"] {
+            engine.pilotImportText = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+            engine.pilotSave = env["DEMONSTRATE_IMPORT_SAVE"] != nil
+            engine.pilotPlay = env["DEMONSTRATE_IMPORT_SAVE"] == "2"
+        }
+        engine.pilotOpenMyDecks = env["DEMONSTRATE_MY_DECKS_SHEET"] != nil
+        if let path = env["DEMONSTRATE_LOBBY_DUMP"] {
+            engine.$myDecks.map { _ in () }.merge(with: engine.$deckCheck.map { _ in () }, engine.$deckSaved.map { _ in () }, engine.$decks.map { _ in () },
+                                                     engine.$state.map { _ in () }, engine.$deckView.map { _ in () })
+                .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+                .sink { Self.dumpLobby(engine, to: path) }.store(in: &bag)
+        }
         if let path = env["DEMONSTRATE_SNAPSHOT"] {
             let after = env["DEMONSTRATE_SNAPSHOT_AFTER"].flatMap(Double.init) ?? 25
             DispatchQueue.main.asyncAfter(deadline: .now() + after) {
                 Self.snapshot(to: path)
+                // an open sheet (the deck import) would hold up quitting
+                for w in NSApp.windows { if let sheet = w.attachedSheet { w.endSheet(sheet) } }
                 NSApp.terminate(nil)
             }
         }
@@ -374,11 +447,41 @@ final class DebugPilot {
         }
     }
 
+    /// The lobby's deck menus as the picker shows them, and the import sheet's latest check and save, as JSON.
+    private static func dumpLobby(_ engine: Engine, to path: String) {
+        var out: [String: Any] = [:]
+        out["status"] = "\(engine.status)"
+        out["groups"] = DeckGroups.all(engine).map { ["title": $0.title, "decks": $0.decks.map(\.label), "paths": $0.decks.map(\.tag)] }
+        if let c = engine.deckCheck {
+            func items(_ i: [DeckCheckItem]?) -> [[String: Any]] { (i ?? []).map { ["kind": $0.kind, "text": $0.text, "cards": $0.cards] } }
+            out["check"] = ["name": c.name ?? "", "commanders": c.commanders ?? [], "cards": c.cards ?? 0, "fromList": c.commanderFromList ?? false,
+                            "errors": items(c.errors), "warnings": items(c.warnings), "info": items(c.info), "exists": c.exists ?? ""] as [String: Any]
+        }
+        if let v = engine.deckView {
+            out["view"] = ["path": v.path ?? "", "name": v.name ?? "", "cards": v.cards ?? 0, "warnings": (v.warnings ?? []).map(\.kind)] as [String: Any]
+        }
+        if let s = engine.deckSaved {
+            out["saved"] = ["ok": s.ok, "path": s.path ?? "", "name": s.name ?? "", "message": s.message ?? ""] as [String: Any]
+        }
+        out["game"] = engine.state.map { s in
+            ["turn": s.turn, "me": s.mePlayer?.name ?? "", "myCommanders": s.mePlayer?.commanders.map(\.name) ?? []] as [String: Any]
+        } ?? [:]
+        if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
     static func snapshot(to path: String) {
-        if let view = NSApp.windows.first(where: { $0.contentView != nil })?.contentView,
-           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+        let window = NSApp.windows.first(where: { $0.contentView != nil && $0.sheetParent == nil })
+        func write(_ view: NSView?, _ path: String) {
+            guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+        write(window?.contentView, path)
+        // a sheet (the deck import) is a window of its own: "x.png" -> "x.sheet.png"
+        if let sheet = window?.attachedSheet {
+            write(sheet.contentView, (path as NSString).deletingPathExtension + ".sheet.png")
         }
     }
 

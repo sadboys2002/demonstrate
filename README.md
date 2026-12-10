@@ -10,8 +10,44 @@ which runs as a hidden child process; everything you see is SwiftUI.
 ./run.sh
 ```
 
-The first screen picks a deck for you and for each opponent from Forge's bundled
-Commander precons. The engine takes 10–15 seconds to load the card pool.
+The engine takes 10–15 seconds to load the card pool. Then the lobby picks a deck for you and for each opponent.
+Each menu has three groups: **My decks** (decks you imported), **Test decks** (the edge-case decks in `decks/`)
+and **Precons** (Forge's bundled Commander precons). Any deck can go in any seat, an AI's included.
+
+### Importing a deck
+
+**Import Deck…** in the lobby takes a decklist pasted in, opened from a file or dropped on the text box. It reads plain
+text (`1 Sol Ring`, `1x Sol Ring`), Moxfield and Archidekt exports, MTGO and Arena lists and Forge `.dck` files. Set
+codes, collector numbers, foil and etched markers (`*F*`, `*E*`, `(F)`) and Archidekt's categories and tags are
+allowed. Split cards and double-faced cards can be written with `//` or a single `/`, or by either face's name. Each card line goes
+through Forge's own parser (`DeckRecognizer`); a printing Forge does not have (a new set code) falls back to the card
+by its name.
+
+The commander comes from the list when the list says: a `Commander` heading (Arena, Moxfield),
+`[Commander{top}]` (Archidekt), `*CMDR*`, `CM:`, MTGO's sideboard, or a block of one or two commanders after a blank
+line. Otherwise you pick it from the cards in the deck that can lead it, plus a second one when the pair is allowed:
+Partner, "Partner with", Friends forever, a Background, or Doctor's companion. A companion goes under a `Companion`
+heading or in the sideboard. Other sideboard and maybeboard cards are left out.
+
+The checks update as you type:
+
+- **Errors** (no saving): names Forge does not know, with close names to click (new cards Forge does not have yet are
+  the usual reason), and no commander.
+- **Warnings** (the deck saves; unfinished decks are fine to test):
+  - a count other than 100 with the commander;
+  - more than one copy of a card, except basic lands and "any number" cards;
+  - cards outside the commander's color identity;
+  - cards banned in Commander (`res/formats/Casual/Commander.txt`);
+  - the Game Changers (`res/lists/gamechangers.txt`). Both lists are as of Forge's build of Dec 6 2026.
+- **Information:** the card tags the lobby shows (see "Card tags"), the cards Forge marks as ones its AI can't play
+  well (`AI:RemoveDeck`, which only matters when an AI plays the deck), the companion, and anything left out or skipped.
+
+Saved decks are `.dck` files in `engine/user/decks/commander/`, Forge's own folder for Commander decks. It is
+git-ignored and no rebuild touches it, so the decks outlive both. They are listed in the lobby at once; no restart
+is needed. Saving under a name that is taken replaces that deck, and the sheet first shows the cards added and removed.
+
+**My Decks…** shows each imported deck's list and checks. From there you can rename a deck, re-import it (paste the
+new version; the name is kept), show it in Finder, or delete it. Deleting moves the file to the Trash.
 
 ## Layout
 
@@ -21,7 +57,8 @@ Commander precons. The engine takes 10–15 seconds to load the card pool.
 | `bridge/` | ~1,400 lines of Java that run Forge headless and speak JSON lines on stdin/stdout. `bridge/build.sh` compiles it. |
 | `bridge/full_game.py` | Plays one whole game with random precons and a human who only passes; used to look for AI look-ahead failures in the engine log. |
 | `bridge/deck_games.py` | Plays N whole games with chosen decks, all AI or with a human who only passes, and reports how each one ended. See "Testing decks". |
-| `decks/` | Our own decks, as Forge `.dck` files. The lobby lists them under "Our decks". |
+| `decks/` | The edge-case test decks, as Forge `.dck` files. The lobby lists them under "Test decks". |
+| `engine/user/decks/commander/` | Decks imported in the lobby ("My decks"); not in git. |
 | `bridge/smoke.py` | Plays a whole game through the bridge with a scripted player. `SMOKE_PLAY=1` makes it cast spells. |
 | `engine/` | Forge's working folder: `res` links to Forge's card data; preferences, cache and `bridge.log` live here. |
 | `vendor/forge/` | Forge source checkout (GPL-3). |
@@ -94,7 +131,13 @@ drawn. A new style is a case in `TileStyle` and a face in `CardTile` (`app/Sourc
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
 start a game, play itself to a turn and save a picture of its window (see `DebugPilot`).
-`DEMONSTRATE_DECK="Atraxa Superfriends [B2]"` puts a deck from `decks/` in your seat of that game.
+`DEMONSTRATE_DECK="Atraxa Superfriends [B2]"` puts a deck from `decks/` or My decks in your seat of that game.
+`DEMONSTRATE_IMPORT=<file>` opens the import sheet with that list in the lobby; `DEMONSTRATE_IMPORT_SAVE=1` saves it
+once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_DECKS_SHEET=1` opens My decks.
+`DEMONSTRATE_LOBBY_DUMP=<json>` writes the lobby's deck groups, the import check, the save and the game's first state
+there. `DEMONSTRATE_MY_DECKS=<folder>` keeps imported decks in another folder (the bridge reads it; the tests use
+their own). `DEMONSTRATE_CLASSPATH=<file>` runs a bridge built elsewhere. With a sheet open, `DEMONSTRATE_SNAPSHOT`
+also writes the sheet next to the window picture (`x.sheet.png`).
 
 ## Combat and prompts
 
@@ -270,6 +313,21 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
   the attacks that must go on: one that wins the game, one that takes the dangerous player out, one whose
   creatures are not needed at home, one against boards that cannot kill, and one where nothing kept home would
   save it. Several boards run twice, on Forge's fixed rules and with the look-ahead. About ten minutes.
+- `python3 -I -u bridge/import_test.py` checks deck import through the bridge. It reads sample lists in each format:
+  - a Moxfield export (a partner pair after a blank line, foil and etched markers, a set code Forge lacks);
+  - Arena with a companion and an "any number" card;
+  - Archidekt with a Background, categories and a maybeboard card;
+  - plain text with Friends forever;
+  - MTGO with the Doctor and Doctor's companion in the sideboard;
+  - an MDFC by its full name and by its back face, and a split card with one slash, where you pick the commander;
+  - a list with every error and warning;
+  - 99 and 101 cards.
+
+  For each it checks what was recognized and the errors and warnings, saves it unless it has errors, and starts a
+  game with it in your seat (one also in an AI seat). Then it replaces, views, renames and deletes a deck. Last it
+  drives the built app (`app` alone runs only this part): the import sheet's check of a list with errors, a
+  Moxfield list saved, listed under My decks and played, and the My decks sheet after a restart. Decks go to
+  `build/import_test/`, never to your own folder.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
@@ -280,15 +338,18 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
 
 ## Testing decks
 
-Put a `.dck` file in `decks/` (`[metadata]` with `Name=`, `[Commander]`, `[Main]`, one `1 Card Name` per line; a set code is
-optional). It shows up in the lobby under "Our decks" the next time the app starts, with its tags below the deck rows.
+To test a deck of your own, import it in the lobby (see "Importing a deck"); it is ready to play at once, in your
+seat or an AI's. The edge-case test decks live in `decks/` instead (`[metadata]` with `Name=`, `[Commander]`, `[Main]`,
+one `1 Card Name` per line; a set code is optional). A file put there shows up under "Test decks" the next time the
+app starts. Either kind shows its tags below the deck rows when it is in your seat.
 
 ```bash
 python3 -I -u bridge/deck_games.py -n 4 --jobs 2 "Atraxa Superfriends [B2]"
 ```
 
 plays four games with that deck in the first seat and random precons in the others. Up to four decks can be named (a file
-in `decks/`, a path, a precon's name, or `random`). `--mode ai` (the default) seats four AIs; `--mode pass` puts the app's
+in `decks/`, a path, a precon's name, or `random`). An imported deck is played by its path,
+e.g. `"engine/user/decks/commander/Thrasios & Tymna.dck"`. `--mode ai` (the default) seats four AIs; `--mode pass` puts the app's
 human in the first seat, played by a script that only passes, which is the path the app itself uses. `--seed` picks the
 random precons and the shuffles' starting point. For each game it prints:
 
@@ -314,6 +375,6 @@ It ends with the tags of every deck at the table. Each game's result (`gN.json`)
 `opponents-cant-win`, `cant-win`, `opponents-cant-lose`, `poison`, `energy`, `mana-doesnt-empty`, `infinite-combo`.
 `poison` is infect, toxic, poisonous or "poison counter" in the text; in a deck that has such a card, its proliferate
 cards carry the tag too (Contagion Clasp in a poison deck, not in a planeswalker deck).
-The engine sends the tags of our own decks with `ready` (`ours`), and answers `{"t":"classify","decks":[...]}` for any deck.
+The engine sends the tags of the test decks with `ready` (`ours`), and of imported decks (`mine`, and again with every `myDecks`), and answers `{"t":"classify","decks":[...]}` for any deck.
 `infinite-combo` marks cards whose whole two-card combo is in the deck; the list is `bridge/data/combos.txt`, taken from
 Commander Spellbook by `python3 -I bridge/fetch_combos.py` (run it again to refresh).

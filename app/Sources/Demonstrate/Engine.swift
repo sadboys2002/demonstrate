@@ -13,8 +13,24 @@ final class Engine: ObservableObject {
 
     @Published var status: Status = .booting
     @Published var decks: [String] = []
-    /// Decks of our own, from the project's decks/ folder; started by path.
+    /// The test decks, from the project's decks/ folder; started by path.
     @Published var ourDecks: [OurDeck] = []
+    /// Decks the user imported (engine/user/decks/commander); started by path.
+    @Published var myDecks: [OurDeck] = []
+    @Published var myDecksDir = ""
+    /// The engine's latest answer to an import check (see DeckImport in the bridge), and to a saved deck's view.
+    @Published var deckCheck: DeckCheck?
+    @Published var deckView: DeckCheck?
+    /// The engine's answer to the latest save or rename.
+    @Published var deckSaved: DeckSaved?
+    /// Test hooks (DebugPilot): a list to open the import sheet with, save it when it checks clean, then play it.
+    var pilotImportText: String?
+    var pilotSave = false
+    var pilotPlay = false
+    var pilotOpenMyDecks = false
+
+    /// Numbers the import checks; an answer to an older one (the text has changed since) is dropped.
+    private(set) var checkSerial = 0
     @Published var state: GameState?
     @Published var log: [LogEntry] = []
     @Published var asks: [Ask] = []
@@ -110,7 +126,10 @@ final class Engine: ObservableObject {
             return
         }
         let java = root.appendingPathComponent("tools/jdk/Contents/Home/bin/java")
-        guard let classpath = try? String(contentsOf: root.appendingPathComponent("bridge/build/run.classpath"), encoding: .utf8) else {
+        // DEMONSTRATE_CLASSPATH=<a run.classpath file>: run a bridge built somewhere else (a test build of one's own)
+        let classpathFile = ProcessInfo.processInfo.environment["DEMONSTRATE_CLASSPATH"].map { URL(fileURLWithPath: $0) }
+            ?? root.appendingPathComponent("bridge/build/run.classpath")
+        guard let classpath = try? String(contentsOf: classpathFile, encoding: .utf8) else {
             status = .failed("Bridge is not built. Run bridge/build.sh.")
             return
         }
@@ -169,6 +188,8 @@ final class Engine: ObservableObject {
                 DispatchQueue.main.async {
                     self.decks = m.decks
                     self.ourDecks = m.ours ?? []
+                    self.myDecks = m.mine ?? []
+                    self.myDecksDir = m.myDecksDir ?? ""
                     self.status = .lobby
                     self.sendStops()
                 }
@@ -207,6 +228,21 @@ final class Engine: ObservableObject {
                         }
                     }
                 }
+            case "myDecks":
+                let m = try decoder.decode(MyDecksMessage.self, from: line)
+                DispatchQueue.main.async { self.myDecks = m.decks }
+            case "deckCheck":
+                let m = try decoder.decode(DeckCheck.self, from: line)
+                DispatchQueue.main.async {
+                    if m.path != nil {
+                        self.deckView = m
+                    } else if m.id == self.checkSerial {
+                        self.deckCheck = m
+                    }
+                }
+            case "deckSaved":
+                let m = try decoder.decode(DeckSaved.self, from: line)
+                DispatchQueue.main.async { self.deckSaved = m }
             case "setupDone":
                 DispatchQueue.main.async { self.setupsDone += 1 }
             case "crash":
@@ -265,6 +301,50 @@ final class Engine: ObservableObject {
     func click(stack: Int) { send(["t": "stack", "id": stack]) }
     func pay(mana: String) { send(["t": "mana", "color": mana]) }
     func undo() { send(["t": "undo"]) }
+    // MARK: my decks
+
+    /// Asks the engine to read a decklist and check it. commanders: the user's pick when the list names none.
+    func checkImport(text: String, name: String, commanders: [String]) {
+        checkSerial += 1
+        send(["t": "importCheck", "id": checkSerial, "text": text, "name": name, "commanders": commanders])
+    }
+
+    func saveImport(text: String, name: String, commanders: [String], replace: Bool) {
+        deckSaved = nil
+        send(["t": "importSave", "text": text, "name": name, "commanders": commanders, "replace": replace])
+    }
+
+    func viewDeck(path: String) {
+        deckView = nil
+        send(["t": "deckView", "path": path])
+    }
+
+    func renameDeck(path: String, to name: String) {
+        deckSaved = nil
+        send(["t": "deckRename", "path": path, "name": name])
+    }
+
+    /// Moves the deck's file to the Trash (it can be put back from there) and has the engine read the folder again.
+    func deleteDeck(path: String) -> String? {
+        do {
+            try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+        } catch {
+            return error.localizedDescription
+        }
+        if deckView?.path == path { deckView = nil }
+        reloadMyDecks()
+        return nil
+    }
+
+    func reloadMyDecks() { send(["t": "myDecks"]) }
+
+    /// DEMONSTRATE_IMPORT_SAVE=2: once the pilot's import is saved, play it against the first three precons.
+    func pilotSaved(_ saved: DeckSaved) {
+        guard pilotPlay, saved.ok, let path = saved.path else { return }
+        pilotPlay = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.startGame(human: path, ai: Array(self.decks.prefix(3))) }
+    }
+
     /// Leaving the game also closes whatever the engine was asking; it takes the default answers from here on.
     func concede() {
         send(["t": "concede"])
