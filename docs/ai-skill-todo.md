@@ -15,8 +15,13 @@ is a design choice. They were moved here from `open-bugs.md`, which keeps the bu
   met an empty board, 4 flew over a board without flyers, 3 were small attackers at 30 life or more. Life lost per
   game and per round says more.
 - Counting tools: `bridge/block_stats.py` (blocks, combat damage, life lost), `bridge/table_stats.py` (where attacks
-  went against each player's distance from losing; reads the `TABLE` lines `deck_games.py` writes), and
-  `bridge/resource_stats.py` (X spells, tutors, wipes, commander casts).
+  went against each player's distance from losing; reads the `TABLE` lines `deck_games.py` writes), 
+  `bridge/resource_stats.py` (X spells, tutors, wipes, commander casts), and `bridge/death_stats.py` (each death to
+  life sorted by cause, with the board, mana and hand behind it; `--per-run` prints the measures per game for several
+  runs of the same seeds with their spread; reads the `BOARD` lines `deck_games.py` writes).
+- Measured in S1 (three runs of 24 games, same seeds): deaths to life per game and the share of mana spent on
+  creatures are steady between runs; life lost per round once in danger and wins are not. A change needs about 48
+  games a side to show a fifth on deaths to life.
 
 ## Items, most games decided first
 
@@ -24,10 +29,142 @@ is a design choice. They were moved here from `open-bugs.md`, which keeps the bu
 
 62 of 96 AI games in the phase 7 replay were lost to life. The decks go from 18–25 life to out inside one round of
 three attacks, with few or no creatures in play. Phase 4 made blocks count the opponents still to attack, but that only
-helps when there is something to block with. No single rule causes it. Things to look at: how much of its mana the AI
-puts into its board against card draw, rocks and its own plan, whether it reads that three opponents' attacks add up
-before its next turn, and flyers against a board with no reach.
-(From C2.1 and the phase 7 summary in `open-bugs.md`.)
+helps when there is something to block with. (From C2.1 and the phase 7 summary in `open-bugs.md`.)
+
+**State (2026-12-09): the deaths are sorted and a baseline is measured; no change to the AI was kept.** The two large
+causes a decision could change are both S2 questions (how many creatures stay home) and wait for a design choice;
+see "What is left".
+
+#### The deaths, sorted (step 1)
+
+Counted with `bridge/death_stats.py`. It takes every death to life in finished all-AI games and prints the board at
+the killing attack, life and danger at the start of the last round, who attacked, the mana of the last three own
+turns by kind, and the hand at the end of the last own turn. Exact boards and hands need the `BOARD` lines
+`deck_games.py` now writes; for older logs the board is rebuilt from the log and is approximate.
+
+Each death gets the first cause that fits, in this order: not combat; untapped creatures that did not block could
+have absorbed enough; creatures tapped by its own attack could have; no creature; flyers it could not block; one or
+two creatures; three or more and still overrun.
+
+| Cause | Old logs, test seat (final + phase8, rebuilt boards) | Old logs, all seats | Baseline, all seats (72 games, exact boards) | Baseline, test seat |
+|---|---|---|---|---|
+| Deaths to life | 78 | 311 | 170 | 58 |
+| Its own attack had tapped the blockers that would have saved it | 9 | 41 | 31 (18%) | 9 |
+| One or two creatures, overrun | 18 | 63 | 30 | 12 |
+| Three or more creatures, overrun | 6 | 39 | 30 | 7 |
+| No creature | 13 | 38 | 23 | 11 |
+| Untapped creatures did not block and could have saved it (upper bound) | 24 | 71 | 22 (12%) | 7 |
+| Not combat | 5 | 37 | 19 | 6 |
+| Flyers, nothing with flying or reach | 3 | 22 | 15 | 6 |
+
+The "did not block" row is an upper bound: the tool reads flying, reach, trample and menace from the card, but not
+evasion a spell or another permanent grants. The rebuilt boards of the old logs overstate it (24 against 7); the
+baseline columns are the ones to trust.
+
+What the baseline's 170 deaths show:
+
+- **Board.** The dying player had 3.1 creatures (2.3 untapped) with power 12.9, against 6.3 attackers with power
+  34.5. The test seat had 1.9 creatures (1.4 untapped) against 5.6 attackers with power 24.9.
+- **Much of the thin board is the decks.** The eleven test decks hold 7 to 32 creatures (Elminster 8, Atraxa 7,
+  Ayli and Kenrith 17, Ramirez 18, Phenax 21, Kruphix 24, Ezuri 32); the 32 precons they play against average 29.9
+  (15 to 45). The test seat put 36% of its last three turns' mana into creatures, the table as a whole 46%.
+- **Three attacks adding up is the small part.** One opponent attacked in the last round in 117 deaths, two in 34,
+  three in 7 (none in 12). The player was already in danger by the phase 4 rule (8 life or less) at the start of the
+  round in 47 (27%); median life then was 13. Of the 123 not in danger, one opponent's board alone was enough to kill
+  in 97, only all the boards together in 18, and in 8 the damage was not on the board yet. One player's turn did all
+  of it in 98.
+- **Flyers.** Flyers dealt damage in 65 deaths and were needed for the kill in 37; in 30 the dying player had nothing
+  with flying or reach.
+- **Mana, last three own turns.** 26.8 used and 8.1 left unused (23%). Of all of it: creatures 46%, other permanents
+  and spells 14%, abilities 7%, answers 2%.
+- **Hand at the end of the last own turn.** 3.5 cards. A creature was held in 95 deaths, a removal spell or
+  counterspell in 42, a board wipe in 19. Payable with the mana left unused: a creature 16, an answer 20, a wipe 2.
+  Payable instead of what it did cast: creature 32, answer 22, wipe 14. One or the other in 89 of 169, but most of
+  those are overruns where one more card would not have changed the round. The ten wipes held and payable in two runs:
+  Aetherize three times (needs the mana open on another player's turn, S6), Toxic Deluge twice at 1–2 life, Let the
+  Galaxy Burn three times, Damnation, Eyeblight Massacre.
+- **Deaths no play could prevent**: the 19 not from combat are mostly drain and combo; the 60 overruns (one or two, or
+  three and more creatures) and most of the 23 with no creature were decided turns earlier, by the deck and the draws.
+
+Own-attack deaths, looked at one by one (run 1, 11 that could be followed): in 4 no single opponent could kill past
+the blockers kept home, but the three together could (The Mimeoplasm, Terra, Ramirez in g100, Anowon in g101); in 2 a
+single opponent's kill was on the board and the AI attacked anyway (Clavileño on a kill attempt at 1 life, Eshki); in
+the rest the board changed after the attack.
+
+#### Baseline and noise (step 2)
+
+Six decks, four seeds each (Ramirez 100–103, Ayli "can't lose" 100–103, Kruphix 1–4, Phenax 300–303, Kenrith
+300–303, Ezuri 100–103), 24 games a run, three runs of the same seeds on main at `831d9e2`
+(`build/deck_games/s1/run.sh`, results in `base1`–`base3`; about 40 minutes a run at three games at once). Print with
+`python3 bridge/death_stats.py --per-run build/deck_games/s1/base1 base2 base3`.
+
+Per game, all four players counted. "Needed" is the difference between two sets of games that is twice the standard
+error, from the spread between games.
+
+| Measure | Run 1 / 2 / 3 | SD between runs | SD between games | Needed at 24 / 48 / 96 games |
+|---|---|---|---|---|
+| Deaths to life | 2.38 / 2.29 / 2.42 | 0.06 | 1.08 | 0.62 / 0.44 / 0.31 |
+| Turn of death | 42.7 / 44.4 / 43.1 | 0.88 | 8.74 | 5.0 / 3.6 / 2.5 |
+| Life lost | 39.3 / 39.0 / 41.8 | 1.50 | 15.3 | 8.8 / 6.3 / 4.4 |
+| Creatures in play when attacked | 3.50 / 2.90 / 2.96 | 0.33 | 2.04 | 1.18 / 0.83 / 0.59 |
+| Untapped creatures when attacked | 2.49 / 1.96 / 1.91 | | | |
+| Share of mana spent on creatures | 0.58 / 0.58 / 0.57 | 0.01 | 0.08 | 0.05 / 0.03 / 0.02 |
+| Unused mana a turn | 1.37 / 1.27 / 1.25 | | | |
+| Deaths after its own attack tapped the blockers | 0.54 / 0.25 / 0.50 | | 0.62 | 0.25 at 48 |
+| Deaths with idle untapped blockers | 0.21 / 0.38 / 0.33 | | | |
+| Deaths holding a payable answer | 0.75 / 0.71 / 0.79 | | | |
+| Deaths holding a payable creature | 0.54 / 0.62 / 0.75 | | | |
+| Life lost a round once in danger | 10.3 / 14.9 / 25.6 | | | too noisy to use |
+
+Test seat alone: creatures when attacked 1.35 / 1.80 / 1.99, share of mana on creatures 0.44 / 0.47 / 0.42, wins 2 /
+5 / 3 of 24.
+
+How many games a change needs: the steadiest measures are the share of mana spent on creatures (a change of 0.03
+shows in 48 games) and deaths to life per game (0.44 in 48, about a fifth). Creatures when attacked needs a change of
+0.8 at 48 games. A change aimed at one cause has to be read on that cause's own count: own-attack deaths are 0.43 a
+game, so halving them shows only at about 48 games against 48 (two runs each side, 80 minutes a side). Wins (2 to 5
+of 24 on the same seeds) decide nothing below several hundred games.
+
+#### Changes (step 3)
+
+None kept.
+
+Tried and taken out again before any build went into a commit: a "round sum" for the attack, so that
+`ComputerUtil.predictNextCombatsRemainingLife` (which tells the attack how many creatures are not needed as blockers,
+and judges each opponent alone) also adds up the attacks of the opponents likely to come before the AI untaps. No
+board could be made that fails before it: with three Hill Giants at 24 life against two players with two Craw Wurms
+each the unchanged AI already keeps all three home, and so it does on the real Ramirez g100 board. The attacks that
+cost the games come from further up in `AiAttackController`:
+
+- The aggression level is worked out against the one opponent it chose to attack, and part of it is dice
+  (`chanceToAttackToTrade` and the like), so the same board attacks in one run and not in the next.
+- Forge sets each AI's profile from its deck: "non-aggro" only for a deck named "Control" or with an average mana
+  value above 3, and the average is cut to a whole number, so it takes 4.0. All eleven test decks (2.59–3.64) and 26
+  of the 32 precons are played as aggro, which keeps blockers home only against a single lethal attack and skips the
+  check on the life trade.
+
+Without a board that fails first the change was not kept, and it would have covered 4 of 11 own-attack deaths at best.
+No new constants.
+
+#### What is left
+
+Design choices (S2 territory, not taken here):
+
+1. **Keeping creatures home when the opponents' boards can kill.** 31 of 170 deaths (18%, 0.43 a game) came after the
+   AI's own attack tapped the blockers that would have saved it. Fixing it means more creatures stay home, which
+   weakens the AI's attack; to be testable on a fixed board the dice in the aggression level would have to go or be
+   seeded.
+2. **The aggro profile for nearly every deck.** Reading the average mana value without cutting it would make every deck
+   averaging above 3.0 non-aggro (the test decks run from 2.59 to 3.64); that is a general turn to defence for the
+   whole table.
+3. **Mana held for instants on other players' turns** (Aetherize held three times with the mana to cast it): S6.
+
+Not a decision of the dying AI: the creature count of the test decks (deck building; see `decks/*-notes.md`), and
+overruns with a full board.
+
+Smaller, open: the 22 deaths with untapped creatures that did not block need the granted evasion read before they
+can be called block errors (phase 4's ground); flyers with no reach in play (15 deaths) are also the deck's doing
+unless the AI held a flyer or reach creature it could pay for, which the tool can count but has not yet split out.
 
 ### S2. Holding creatures back on an ordinary attack
 

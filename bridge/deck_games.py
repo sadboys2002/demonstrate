@@ -59,6 +59,33 @@ def table_line(players):
     return " || ".join(parts)
 
 
+def has_kw(c, kw):
+    return bool(re.search(r"(^|\n|, )" + kw + r"(,|\n|$| \(| [A-Z{0-9])", c.get("text") or "", re.I))
+
+
+def board_line(m):
+    """The phase, then one player after another: creatures (power/toughness, then f flying, r reach, v vigilance,
+    d defender, x trample, n menace, t tapped, a attacking), the hand where the bridge may see it ("?" where not, then the count), and
+    lands, untapped lands and untapped permanents that make mana. For death_stats.py."""
+    parts = [str(m["phase"])]
+    for p in m["players"]:
+        if p["lost"]: continue
+        bf = p["battlefield"]; cr = []
+        for c in bf:
+            if not c.get("creature"): continue
+            fl = "".join(" " + k for k, on in (("f", has_kw(c, "Flying")), ("r", has_kw(c, "Reach")), ("v", has_kw(c, "Vigilance")),
+                                               ("d", has_kw(c, "Defender")), ("x", has_kw(c, "Trample")), ("n", has_kw(c, "Menace")),
+                                               ("t", c["tapped"]), ("a", c.get("attacking"))) if on)
+            cr.append(f"{c['name']} {c.get('power', 0)}/{c.get('toughness', 0)}{fl}")
+        hand = "; ".join(c["name"] for c in p["hand"]) if len(p["hand"]) == p["handCount"] else "?"
+        lands = [c for c in bf if c.get("land")]
+        mana = sum(1 for c in bf if not c["tapped"] and (c.get("land") or re.search(r"\{T\}[^\n]*: Add ", c.get("text") or ""))
+                   and not (c.get("creature") and c.get("sick")))
+        parts.append(f"{p['name']} | creatures {'; '.join(cr)} | hand {hand} ({p['handCount']}) | lands {len(lands)} untapped "
+                     f"{sum(1 for c in lands if not c['tapped'])} mana {mana}")
+    return " || ".join(parts)
+
+
 def play(seed, mode, decks, out, timeout):
     err = f"{out}/g{seed}.stderr"
     cp = os.environ.get("BRIDGE_CLASSPATH") or open(f"{ROOT}/bridge/build/run.classpath").read().strip()
@@ -94,7 +121,7 @@ def play(seed, mode, decks, out, timeout):
         send({"t": "start", "human": decks[0], "ai": decks[1:4], "seed": seed, "humanAi": mode == "ai"})
 
         logf = open(f"{out}/g{seed}.log", "w", buffering=1)
-        t0 = time.time(); last_msg = t0; last_act = 0; state = None; lost_turn = {}; last_pools = {}; last_phase = None; last_table = None
+        t0 = time.time(); last_msg = t0; last_act = 0; state = None; lost_turn = {}; last_pools = {}; last_phase = None; last_table = None; last_board = None
         quiet = 60 if mode == "pass" else 240   # an AI may think for a while with nothing to report
         while True:
             if time.time() - t0 > timeout:
@@ -126,6 +153,9 @@ def play(seed, mode, decks, out, timeout):
                     table = table_line(m["players"])      # how far each player is from losing, for table_stats.py
                     if table != last_table: logf.write(f"{int(time.time() - t0)} T{m['turn']} TABLE: {table}\n")
                     last_table = table
+                    board = board_line(m)                 # who had what in play and in hand, for death_stats.py
+                    if board != last_board: logf.write(f"{int(time.time() - t0)} T{m['turn']} BOARD: {board}\n")
+                    last_board = board
                     res["outcomeLog"] += [e["text"] for e in m["log"] if e["type"] == "GAME_OUTCOME"]
                     for p in m["players"]:
                         if p["lost"]: lost_turn.setdefault(p["id"], m["turn"])
