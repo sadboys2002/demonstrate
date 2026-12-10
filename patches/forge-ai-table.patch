@@ -1,9 +1,9 @@
 diff --git a/forge-ai/src/main/java/forge/ai/TableRead.java b/forge-ai/src/main/java/forge/ai/TableRead.java
 new file mode 100644
-index 00000000..5dcfa057
+index 00000000..f623b1fc
 --- /dev/null
 +++ b/forge-ai/src/main/java/forge/ai/TableRead.java
-@@ -0,0 +1,586 @@
+@@ -0,0 +1,624 @@
 +package forge.ai;
 +
 +import java.util.ArrayList;
@@ -483,6 +483,19 @@ index 00000000..5dcfa057
 +        });
 +    }
 +
++    /**
++     * The same question for a play whose targets are chosen: asked once more before it goes on the stack, because the
++     * look-ahead aims some of its candidates itself (docs/open-bugs.md C3.3b: Swords to Plowshares at the 6/6 of a
++     * player at 10 life, on the AI's own turn at 37).
++     */
++    public static boolean feedsTheDying(final Player ai, final SpellAbility sa) {
++        if (!sa.usesTargeting() || !givesLifeToController(sa) || sa.getTargets() == null) {
++            return false;
++        }
++        final CardCollection targets = new CardCollection(sa.getTargets().getTargetCards());
++        return !targets.isEmpty() && withoutLifeForTheDying(ai, sa, targets).size() < targets.size();
++    }
++
 +    // ------------------------------------------------------------------------------------------ the AI's own win
 +
 +    /** The win conditions of the AI's own cards in the given zones, one per card name. */
@@ -535,6 +548,31 @@ index 00000000..5dcfa057
 +            }
 +            for (final Card c : options) {
 +                if (plan.wouldCount(c, ai) && (!plan.differentNames || !have.contains(c.getName()))) {
++                    return c;
++                }
++            }
++        }
++        return null;
++    }
++
++    /**
++     * The land to play for its win, or null: one that a card of the AI's counts and that is not in play under that
++     * name yet (a Gate with a new name while Maze's End is the plan). A Gate fetched by Open the Gates stayed in hand
++     * while an Island drawn afterwards was played.
++     */
++    public static Card landDropForWin(final Player ai, final Iterable<Card> lands) {
++        for (final WinPlan plan : ownPlans(ai, ZoneType.Battlefield, ZoneType.Hand, ZoneType.Library)) {
++            if (plan.valid == null) {
++                continue;
++            }
++            final Set<String> inPlay = new HashSet<>();
++            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                if (plan.wouldCount(c, ai)) {
++                    inPlay.add(c.getName());
++                }
++            }
++            for (final Card c : lands) {
++                if (plan.wouldCount(c, ai) && (!plan.differentNames || !inPlay.contains(c.getName()))) {
 +                    return c;
 +                }
 +            }

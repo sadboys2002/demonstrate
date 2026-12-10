@@ -77,6 +77,16 @@ nothing toward 100, but the mana could have paid for spells. (From C4.5 and C1.1
   choice doesn't weigh whether he survives the next round.
 - **Abyssal Persecutor** (C1.4). It is now sacrificed when an outlet is in play, but nothing makes the AI look for or
   keep an outlet.
+- **Grafted Exoskeleton on a creature that already poisons** (C4.4, phase 8). Listed as a misplay, but on Tyrranax
+  Rex (8/8 trample, haste, toxic 4) it makes a 10/10 with infect that puts a player out in one hit, and on the fixed
+  board both the fixed rules and the look-ahead choose it. Which creature the Exoskeleton is best on is a judgement;
+  what phase 8 fixed is moving it once it is on (the move sacrifices the wearer).
+- **Skullclamp on a creature card that lives** (C4.4, phase 8). With no token left it goes on Ajani's Pridemate (a 3/1
+  with it) or the commander. It no longer goes on a creature card it kills; whether a card worth less than two cards
+  should be cashed in the same way as a token is not judged.
+- **Mind Grind into a library with no land** (phase 8, seen on a board). Forge's rule for "reveal until" spells looks
+  for the card type in the AI's own library even when the spell goes at the opponents; with no land left in its own
+  library the AI never casts Mind Grind. Not seen in a game.
 
 ## Constants the bug fixes added (candidates for tuning)
 
@@ -97,7 +107,12 @@ table in `open-bugs.md`.
 | X spell with no target not cast | for X under 3, or under half the turn's mana (unless in danger or about to discard) | 6, `forge-ai-resources` |
 | Tutor waits until | the card it would fetch costs at most its lands + 2 (+1 when it goes on top of the library) | 6, `forge-ai-resources` |
 | No counterspell on | a spell of mana value 2 or less not aimed at the AI, with more than two players | 6, `forge-ai-resources` |
-| Maze's End kept untapped | from nine Gate names on (a gap: see C1.3b in `open-bugs.md`) | 3, `forge-ai-wins` |
+| Maze's End kept untapped | from nine Gate names on; from fewer when a spell in hand brings the missing names and the other lands pay for it and for the activation (spell + 3) | 3 and 8, `forge-ai-wins` |
+| Skullclamp-style equipment cashed in on a token | the cheapest own token it kills, while the library has 6 cards or more | 8, `forge-ai-altwin` |
+| Heroic Intervention-style spell not cast for a blocker | when this combat leaves the AI below 1 life anyway | 8, `forge-ai-cards` |
+| X spell aimed at players only (cards, not damage) | the same limits as an X spell with no target | 8, `forge-ai-resources` |
+| "You may draw" declined | when it would leave no card for the next draw step | 8, `forge-ai-manapool` |
+| "Each opponent must attack": the creature sent | one nothing can kill in a block, else the one worth least, at the player with the fewest blockers that kill it | 8, `forge-engine` |
 | Angel of Destiny held until | within 15 of the life it needs | 3, `forge-ai-wins` |
 | Enchanter's Bane: permanent sacrificed when | the damage would kill or leave 3 life or less | 3, `forge-ai-wins` |
 | Forced draws stopped at | 12 cards or fewer in library; Genesis Wave's X stops 4 short | 3, `forge-ai-wins` |

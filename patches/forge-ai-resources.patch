@@ -14,10 +14,10 @@ index 4ad55084..d28bad6f 100644
              // if both are creature spells sort them after
 diff --git a/forge-ai/src/main/java/forge/ai/Resources.java b/forge-ai/src/main/java/forge/ai/Resources.java
 new file mode 100644
-index 00000000..5bf03ed5
+index 00000000..96e96b4f
 --- /dev/null
 +++ b/forge-ai/src/main/java/forge/ai/Resources.java
-@@ -0,0 +1,586 @@
+@@ -0,0 +1,597 @@
 +package forge.ai;
 +
 +import java.util.List;
@@ -108,8 +108,19 @@ index 00000000..5bf03ed5
 +            return true; // a Hydra, Walking Ballista: X is its size
 +        }
 +        for (SpellAbility ab = sa; ab != null; ab = ab.getSubAbility()) {
-+            if (ab.usesTargeting() || ab.getApi() == ApiType.Counter) {
-+                return false; // removal and counterspells take the X their target asks for
++            if (ab.getApi() == ApiType.Counter) {
++                return false; // a counterspell takes the X its target asks for
++            }
++            if (!ab.usesTargeting()) {
++                continue;
++            }
++            // Removal takes the X its target asks for, and so does damage or life loss that puts a player out. A
++            // spell aimed at players only, whose X is cards (Stroke of Genius, a mill for X), is sized like the rest:
++            // that is known once the targets are chosen, so before that it still counts as removal.
++            if (ab.getApi() == ApiType.DealDamage || ab.getApi() == ApiType.LoseLife
++                    || ab.getTargets().isEmpty() || !ab.getTargets().getTargetCards().isEmpty()
++                    || ab.getTargets().getTargetSpells().iterator().hasNext()) {
++                return false;
 +            }
 +        }
 +        return true;

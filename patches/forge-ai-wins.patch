@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/SpecialCardAi.java b/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
-index 1f7f23c2..a295cbc0 100644
+index 1f7f23c2..51e9f8cb 100644
 --- a/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
 +++ b/forge-ai/src/main/java/forge/ai/SpecialCardAi.java
 @@ -40,11 +40,15 @@ import forge.game.phase.PhaseType;
@@ -18,7 +18,7 @@ index 1f7f23c2..a295cbc0 100644
  import forge.game.zone.ZoneType;
  import forge.util.Aggregates;
  import forge.util.IterableUtil;
-@@ -1197,10 +1201,48 @@ public class SpecialCardAi {
+@@ -1197,11 +1201,138 @@ public class SpecialCardAi {
  
      // Maze's End
      public static class MazesEnd {
@@ -38,7 +38,7 @@ index 1f7f23c2..a295cbc0 100644
 +                }
 +            }
 +            if (names.size() >= 10) {
-+                return ai.getCardsIn(ZoneType.Library).anyMatch(CardPredicates.isType("Gate"));
++                return true; // the count is taken whether or not the search finds a Gate (Reshape the Earth took them all)
 +            }
 +            if (names.size() < 9) {
 +                return false;
@@ -51,9 +51,92 @@ index 1f7f23c2..a295cbc0 100644
 +            return false;
 +        }
 +
-+        /** Maze's End itself is not tapped for mana while its other ability would win the game. */
++        private static Set<String> gateNames(final Player ai) {
++            final Set<String> names = new HashSet<>();
++            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                if (c.getType().hasSubtype("Gate") && !c.hasNoName()) {
++                    names.add(c.getName());
++                }
++            }
++            return names;
++        }
++
++        /**
++         * A spell in hand that brings in the Gate names still missing: it puts lands from the library onto the
++         * battlefield, and with as many as it takes the AI has ten names, or nine and a tenth left to search for
++         * (Reshape the Earth with eight Gates out: docs/open-bugs.md C1.3b). Null when there is none, when Maze's End
++         * is not in play, or when the activation wins already.
++         */
++        public static SpellAbility bringsTheGates(final Player ai) {
++            if (!ai.isAI() || ai.cantWin() || !ai.getCardsIn(ZoneType.Battlefield).anyMatch(CardPredicates.nameEquals("Maze's End"))) {
++                return null;
++            }
++            final Set<String> names = gateNames(ai);
++            if (names.size() >= 9) {
++                return null; // winsNow decides
++            }
++            final Set<String> fresh = new HashSet<>();
++            for (final Card c : ai.getCardsIn(ZoneType.Library)) {
++                if (c.getType().hasSubtype("Gate") && !names.contains(c.getName())) {
++                    fresh.add(c.getName());
++                }
++            }
++            for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
++                if (c.isLand()) {
++                    continue;
++                }
++                for (final SpellAbility sa : c.getSpellAbilities()) {
++                    if (!sa.isSpell() || sa.getApi() != ApiType.ChangeZone || sa.usesTargeting()
++                            || !"Library".equals(sa.getParam("Origin")) || !"Battlefield".equals(sa.getParam("Destination"))) {
++                        continue;
++                    }
++                    final String type = sa.getParamOrDefault("ChangeType", "");
++                    if (!type.contains("Land") && !type.contains("Gate")) {
++                        continue;
++                    }
++                    int num;
++                    try {
++                        num = AbilityUtils.calculateAmount(c, sa.getParamOrDefault("ChangeNum", "1"), sa);
++                    } catch (final RuntimeException ex) {
++                        continue; // an X that is not known yet
++                    }
++                    final int reach = names.size() + Math.min(num, fresh.size());
++                    if (reach >= 10 || (reach == 9 && fresh.size() > num)) {
++                        return sa;
++                    }
++                }
++            }
++            return null;
++        }
++
++        /** Untapped mana sources other than Maze's End, counted one mana each. */
++        private static int otherSources(final Player ai, final boolean untappedOnly) {
++            int n = 0;
++            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                if (!"Maze's End".equals(c.getName()) && (!untappedOnly || c.isUntapped()) && !c.getManaAbilities().isEmpty()
++                        && (c.isLand() || !c.isCreature() || !c.isSick())) {
++                    n++;
++                }
++            }
++            return n;
++        }
++
++        /**
++         * Whether the Gates come and Maze's End wins in the same turn: the spell that brings them is in hand and the
++         * other sources pay for it and for the three mana of the activation.
++         */
++        public static boolean winsThisTurnWith(final Player ai, final SpellAbility gates) {
++            return gates != null && gates.getPayCosts() != null && gates.getPayCosts().getTotalMana() != null
++                    && otherSources(ai, true) >= gates.getPayCosts().getTotalMana().getCMC() + 3;
++        }
++
++        /**
++         * Maze's End itself is not tapped for mana while its other ability would win the game, or will once the spell
++         * in hand has brought the Gates and the other lands pay for both.
++         */
 +        public static boolean heldForTheWin(final Player ai, final Card c) {
-+            return "Maze's End".equals(c.getName()) && c.isInPlay() && c.getController() == ai && winsNow(ai);
++            return "Maze's End".equals(c.getName()) && c.isInPlay() && c.getController() == ai
++                    && (winsNow(ai) || winsThisTurnWith(ai, bringsTheGates(ai)));
 +        }
 +
          public static AiAbilityDecision consider(final Player ai, final SpellAbility sa) {
@@ -65,9 +148,16 @@ index 1f7f23c2..a295cbc0 100644
 +            }
 +
              if (ph.is(PhaseType.END_OF_TURN) && ph.isPlayerNextTurn(ai) && !availableGates.isEmpty()) {
++                final SpellAbility gates = bringsTheGates(ai);
++                if (gates != null && gates.getPayCosts() != null && gates.getPayCosts().getTotalMana() != null
++                        && otherSources(ai, false) >= gates.getPayCosts().getTotalMana().getCMC() + 3) {
++                    // it would come back to hand and be played tapped on the turn Reshape the Earth makes it win
++                    return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
++                }
                  return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
              }
-@@ -2200,4 +2242,426 @@ public class SpecialCardAi {
+ 
+@@ -2200,4 +2331,514 @@ public class SpecialCardAi {
          }
      }
  
@@ -254,6 +344,18 @@ index 1f7f23c2..a295cbc0 100644
 +                    }
 +                }
 +            }
++            // the spell that brings the missing Gates, when the lands pay for it and for Maze's End after it
++            final SpellAbility gates = MazesEnd.bringsTheGates(ai);
++            if (MazesEnd.winsThisTurnWith(ai, gates)) {
++                for (final SpellAbility sa : saList) {
++                    if (sa.isSpell() && sa.getHostCard() == gates.getHostCard() && sa.getApi() == ApiType.ChangeZone) {
++                        sa.setActivatingPlayer(ai);
++                        if (sa.canPlay() && ComputerUtilCost.canPayCost(sa, ai, false)) {
++                            return sa;
++                        }
++                    }
++                }
++            }
 +            // Revel in Riches in hand with ten Treasures out: it is cast before the lands go to anything else
 +            if (!ai.cantWin()) {
 +                for (final SpellAbility sa : saList) {
@@ -375,12 +477,84 @@ index 1f7f23c2..a295cbc0 100644
 +         */
 +        public static boolean loopsBesideCantLose(final Player ai, final SpellAbility sa) {
 +            final Card host = sa.getHostCard();
-+            if (!sa.isSpell() || host == null || !host.isPermanent()) {
++            if (host == null) {
 +                return false;
 +            }
-+            for (final Trigger t : host.getTriggers()) {
-+                if (t.getMode() == TriggerType.Always && "You".equals(t.getParam("LifeTotal")) && executes(host, t, "LosesGame")) {
++            if (sa.isSpell() && host.isPermanent()) {
++                if (losesAtALifeTotal(host)) {
 +                    return ai.cantLose();
++                }
++                // the other order: the card that says "you can't lose" comes second (Platinum Angel, Lich's Mastery)
++                for (final ReplacementEffect re : host.getReplacementEffects()) {
++                    if (isBlanketCantLose(re.getMapParams())) {
++                        return controlsLossAtALifeTotal(ai);
++                    }
++                }
++                return false;
++            }
++            if (sa.isActivatedAbility() && sa.getApi() == ApiType.Effect && sa.hasParam("ReplacementEffects")) {
++                // an emblem or effect that says it (Gideon of the Trials)
++                for (final String name : sa.getParam("ReplacementEffects").split(",")) {
++                    final String script = host.getSVar(name.trim());
++                    if (!script.isEmpty() && isBlanketCantLose(
++                            forge.util.FileSection.parseToMap(script, forge.util.FileSection.DOLLAR_SIGN_KV_SEPARATOR))) {
++                        return controlsLossAtALifeTotal(ai);
++                    }
++                }
++            }
++            return false;
++        }
++
++        private static boolean losesAtALifeTotal(final Card c) {
++            for (final Trigger t : c.getTriggers()) {
++                if (t.getMode() == TriggerType.Always && "You".equals(t.getParam("LifeTotal")) && executes(c, t, "LosesGame")) {
++                    return true;
++                }
++            }
++            return false;
++        }
++
++        private static boolean controlsLossAtALifeTotal(final Player ai) {
++            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                if (losesAtALifeTotal(c)) {
++                    return true;
++                }
++            }
++            return false;
++        }
++
++        /** "You can't lose the game", whatever the reason. */
++        private static boolean isBlanketCantLose(final Map<String, String> re) {
++            return "GameLoss".equals(re.get("Event")) && "CantHappen".equals(re.get("Layer")) && "You".equals(re.get("ValidPlayer"))
++                    && !re.containsKey("ValidLoseReason");
++        }
++
++        /**
++         * The life total the card's own script gives for casting it ("AICastPreference:NeverCastIfLifeAbove$ 5" on
++         * Transcendence). The fixed rules read it when they weigh the spell; the look-ahead and the plays that are
++         * made without weighing did not, and Transcendence was cast at 16 life: two payments to Erebos later the AI
++         * was at 21 and had lost (docs/open-bugs.md C1.13).
++         */
++        public static boolean outsideItsLifeTotal(final Player ai, final SpellAbility sa) {
++            final Card host = sa.getHostCard();
++            if (!sa.isSpell() || host == null || !host.hasSVar("AICastPreference")) {
++                return false;
++            }
++            for (final String pref : host.getSVar("AICastPreference").split("\\|")) {
++                final String[] kv = pref.trim().split("\\$");
++                if (kv.length != 2) {
++                    continue;
++                }
++                try {
++                    final int n = Integer.parseInt(kv[1].trim());
++                    if ("NeverCastIfLifeAbove".equals(kv[0].trim()) && ai.getLife() > n) {
++                        return true;
++                    }
++                    if ("NeverCastIfLifeBelow".equals(kv[0].trim()) && ai.getLife() < n) {
++                        return true;
++                    }
++                } catch (final NumberFormatException ex) {
++                    // not a number: the fixed rules handle it
 +                }
 +            }
 +            return false;
@@ -402,11 +576,15 @@ index 1f7f23c2..a295cbc0 100644
 +        private static int forcedDraws(final Player ai, SpellAbility ab) {
 +            int draws = 0;
 +            for (; ab != null; ab = ab.getSubAbility()) {
-+                if (ab.getApi() != ApiType.Draw || ab.hasParam("OptionalDecider") || ab.usesTargeting()
-+                        || ab.hasParam("UnlessCost")) {
++                if (ab.getApi() != ApiType.Draw || ab.hasParam("OptionalDecider") || ab.hasParam("UnlessCost")) {
 +                    continue;
 +                }
-+                final String defined = ab.getParamOrDefault("Defined", "You");
++                // "target player draws X" counts once it is aimed at the AI itself (asked again with the targets
++                // chosen, see LastWord); without a target yet it is left to DrawAi
++                if (ab.usesTargeting() && !com.google.common.collect.Iterables.contains(ab.getTargets().getTargetPlayers(), ai)) {
++                    continue;
++                }
++                final String defined = ab.usesTargeting() ? "You" : ab.getParamOrDefault("Defined", "You");
 +                if (!"You".equals(defined) && !"Player".equals(defined) && !"TriggeredActivator".equals(defined)
 +                        && !"TriggeredCardController".equals(defined)) {
 +                    continue;
@@ -489,7 +667,7 @@ index 1f7f23c2..a295cbc0 100644
 +            }
 +            // and the plays that waste a card or a turn's mana (docs/open-bugs.md C4): asked here because every place
 +            // that approves a play, with or without the look-ahead, already asks this method
-+            return loopsBesideCantLose(ai, sa) || drawsOutLibrary(ai, sa) || Resources.holdsBack(ai, sa);
++            return loopsBesideCantLose(ai, sa) || outsideItsLifeTotal(ai, sa) || drawsOutLibrary(ai, sa) || Resources.holdsBack(ai, sa);
 +        }
 +    }
 +

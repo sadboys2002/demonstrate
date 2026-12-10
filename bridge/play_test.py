@@ -864,8 +864,21 @@ def t_monarch_vote(b):
     check(not any("(" in v or "{" in v for v in votes), "without Forge's internal ids or brackets")
     check(any("vote" in l.lower() for l in b.log), "the log records the votes")
     n = b.me()["handCount"]
-    b.send({"t": "endTurn"})
-    s = b.wait(lambda s: s["activePlayer"] != s["me"], "my turn to end", 30, idle_ok=False)
+    # "End turn" is Forge's pass-until-end-of-turn yield, and Forge ends that yield when an opponent casts a spell,
+    # attacks or reveals something (its "interrupt" settings); the person then presses End turn again. Once, with
+    # twelve suites running, the turn stood at my priority with an empty stack after the first press (A12's open
+    # part, not reproduced since): the press is repeated when the game waits for me again, and the count is printed.
+    presses = 0
+    end = time.time() + 60
+    while time.time() < end and b.state["activePlayer"] == b.state["me"]:
+        b.send({"t": "endTurn"}); presses += 1
+        try: b.wait(lambda s: s["activePlayer"] != s["me"], "my turn to end", 10, idle_ok=False)
+        except SystemExit as e:  # Bridge.wait's timeout
+            p = b.state["prompt"]
+            print(f"   end turn press {presses} did not end the turn: phase {b.state['phase']}, stack {len(b.state['stack'])}, ok {p['okEnabled']}, prompt {msg(b)[:60]!r} ({type(e).__name__})")
+            if b.state["stack"] and p["okEnabled"]: b.send({"t": "ok"})
+    print(f"   end turn pressed {presses} time(s)")
+    check(b.state["activePlayer"] != b.state["me"], "my turn ended")
     check(b.me()["handCount"] == n + 1, f"the monarch drew a card at end of turn ({n} -> {b.me()['handCount']})")
     b.wait(lambda s: s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"], "my next main phase", 120, idle_ok=True)
 

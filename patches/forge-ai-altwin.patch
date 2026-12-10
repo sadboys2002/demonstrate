@@ -107,7 +107,7 @@ index 54500237..ccce28f2 100644
                  return false; // a Treasure that gives the AI poison counters when it is sacrificed (Bloodroot Apothecary)
              }
 diff --git a/forge-ai/src/main/java/forge/ai/ability/AttachAi.java b/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
-index 99cc2609..10fb6b9d 100644
+index 99cc2609..85ca2f8d 100644
 --- a/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
 +++ b/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
 @@ -820,7 +820,7 @@ public class AttachAi extends SpellAbilityAi {
@@ -150,7 +150,89 @@ index 99cc2609..10fb6b9d 100644
      private static Card attachAIHighestEvaluationPreference(final List<Card> list) {
          return ComputerUtilCard.getBestAI(list);
      }
-@@ -1602,6 +1626,8 @@ public class AttachAi extends SpellAbilityAi {
+@@ -1186,10 +1210,71 @@ public class AttachAi extends SpellAbilityAi {
+         return best;
+     }
+ 
++    /** What the equipment takes off its creature's toughness (Skullclamp: 1), or 0. */
++    private static int toughnessMalus(final Card equipment) {
++        int malus = 0;
++        for (final StaticAbility st : equipment.getStaticAbilities()) {
++            if (st.checkMode(StaticAbilityMode.Continuous) && affectsAttached(st, "EquippedBy") && st.hasParam("AddToughness")) {
++                try {
++                    malus -= AbilityUtils.calculateAmount(equipment, st.getParam("AddToughness"), st);
++                } catch (final RuntimeException ex) {
++                    return 0;
++                }
++            }
++        }
++        return Math.max(0, malus);
++    }
++
++    /** Whether the creature dies of the toughness the equipment takes off it. */
++    public static boolean killsByToughness(final Card equipment, final Card creature) {
++        final int malus = equipment.isEquipment() ? toughnessMalus(equipment) : 0;
++        return malus > 0 && creature.isCreature() && creature.getNetToughness() - creature.getDamage() <= malus;
++    }
++
++    private static boolean drawsWhenItsCreatureDies(final Card equipment) {
++        for (final Trigger t : equipment.getTriggers()) {
++            if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))
++                    && "Graveyard".equals(t.getParam("Destination")) && t.getParamOrDefault("ValidCard", "").contains("EquippedBy")) {
++                final SpellAbility ab = t.ensureAbility();
++                if (ab != null && ab.getApi() == ApiType.Draw && "You".equals(ab.getParamOrDefault("Defined", "You"))) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    /**
++     * Skullclamp ("equipped creature gets +1/-1; whenever it dies, draw two cards") and a creature token of the AI's
++     * that dies of it: two cards for one mana and a token. Forge's rule below takes every creature the equipment
++     * would kill out of the choice, so in the games it never went on a token (0 of 17 equips, docs/open-bugs.md
++     * C4.4) and sat on the deck's best creature instead. The cheapest such token, or null; none while the library
++     * is nearly empty.
++     */
++    public static Card tokenToCashIn(final Player ai, final Card equipment, final Iterable<Card> list) {
++        if (!equipment.isEquipment() || toughnessMalus(equipment) == 0 || !drawsWhenItsCreatureDies(equipment)
++                || ai.getCardsIn(ZoneType.Library).size() < 6) {
++            return null;
++        }
++        Card best = null;
++        for (final Card c : list) {
++            if (c.isToken() && c.isCreature() && c.getController() == ai && killsByToughness(equipment, c)
++                    && !c.equals(equipment.getEquipping())
++                    && (best == null || ComputerUtilCard.evaluateCreature(c) < ComputerUtilCard.evaluateCreature(best))) {
++                best = c;
++            }
++        }
++        return best;
++    }
++
+     private static Card attachAIPumpPreference(final Player ai, final SpellAbility sa, final List<Card> list, final boolean mandatory, final Card attachSource) {
+         if ("SplinterTwin".equals(attachSource.getSVar("AttachAIPick"))) {
+             return attachAICopyEnabler(ai, list);
+         }
++        final Card cashIn = tokenToCashIn(ai, attachSource, list);
++        if (cashIn != null) {
++            return cashIn;
++        }
+         // AI For choosing a Card to Pump
+         Card card = null;
+         List<Card> magnetList = null;
+@@ -1484,6 +1569,9 @@ public class AttachAi extends SpellAbilityAi {
+         Card c = attachGeneralAI(aiPlayer, sa, prefList, mandatory, attachSource, sa.getParam("AILogic"));
+ 
+         AiController aic = ((PlayerControllerAi)aiPlayer.getController()).getAi();
++        if (c != null && c.equals(tokenToCashIn(aiPlayer, attachSource, prefList))) {
++            return c; // Skullclamp moves to the token that dies of it whatever it sits on now: that is its use
++        }
+         if (c != null && attachSource.isEquipment()
+                 && attachSource.isEquipping()
+                 && attachSource.getEquipping().getController() == aiPlayer) {
+@@ -1602,6 +1690,8 @@ public class AttachAi extends SpellAbilityAi {
              c = attachAISpecificCardPreference(sa, prefList, mandatory, attachSource);
          } else if ("HighestEvaluation".equals(logic)) {
              c = attachAIHighestEvaluationPreference(prefList);

@@ -29,12 +29,15 @@ B1–B4 in `c4a9b83` (bridge and app). Still open from sections A and B:
   for every such trigger until the stack is empty. Then "Always yes" holds again. `lifegain_test.py always_yes_loop`.
 - **A10. Fixed.** Tests that waited for a player to be active could miss a fast AI turn. `lifegain_test.py` had been
   changed to wait for the turn number; the three waits in `altwin_test.py` and `cantlose_test.py` now do the same.
-- **A11 (new). Log folding depends on timing.** With ten suites running at once, `lifegain_test.py`'s 36-trigger turn
-  logged 28 lines instead of 23: the repeated groups were folded line by line ("15 more times: You triggered Soul
-  Warden", one per line) instead of as one block ("the same 4 lines 15 more times"), and the last trigger pair was not
-  folded at all. Alone it passes. The bridge folds what arrives together, so a busy machine gets a longer log; the
-  check's limit is 24.
-- **A12. The board setup: fixed in the bridge. The lost "end my turn" is a different thing and still open.**
+- **A11. Log folding depended on timing: fixed in the bridge in phase 8, not reproduced.** With ten suites running
+  at once, `lifegain_test.py`'s 36-trigger turn logged 28 lines instead of 23: the repeated groups were folded line by
+  line instead of as one block, and the last trigger pair was not folded at all. A run of repeated lines was closed
+  whenever a snapshot found the stack empty, and a snapshot is built on its own thread 20 ms after the last change:
+  on a busy machine one fell between a trigger resolving and the next going on the stack. A run is now closed on an
+  empty stack only when the game stands still (it waits for the player, or is over). Under CPU load (24 busy
+  processes on 10 cores) the check passed 10 of 10 times on the old bridge and 10 of 10 on the new, so the cause is
+  read from the code, not shown; see the suites in phase 8.
+- **A12. The board setup: fixed in the bridge. The lost "end my turn" was not reproduced in phase 8; the test's wait is robust now.**
   `resources_test.py`, which sets up some forty boards in one long game, timed out "waiting for the new board" once
   with thirteen suites at once (`never_cast`) and twice alone (`discard`, `door_gates`), and in `door_gates` the engine
   thread died with a `ConcurrentModificationException`. Reproduced: 3 stalls in 3 runs of the suite, and a loop of
@@ -74,6 +77,10 @@ B1–B4 in `c4a9b83` (bridge and app). Still open from sections A and B:
   not the race above. "End turn" sets Forge's pass-until-end-of-turn yield (`YieldController.endTurn`), and the test
   sends it straight after a loop that presses OK on a 0.4 s old snapshot; a yield that an opponent's vote or a late
   press cancels would look like this. Not reproduced.
+  **Phase 8:** `monarch_vote` alone under CPU load, 10 of 10 passed with one press each. Forge ends this yield when
+  an opponent casts a spell, attacks or reveals something, and the person then presses End turn again; the test now
+  does the same (it repeats the press when the game waits for it again, and prints how many presses it took), so a
+  second press would show in the output instead of failing the suite.
 - **B1, app check.** The bridge test shows the count only goes down; the app screenshots don't prove it either way.
 
 ## A. Engine and bridge bugs
@@ -507,7 +514,7 @@ planeswalkers.
 | C4.8 counterspells | Nothing to count | 9 in the Elminster games, 3 in the Phenax games. |
 | C4.4, C4.5, C4.9 | Not fixed items | Not looked at. |
 
-### New entries (not fixed)
+### New entries (fixed in phase 8, see below)
 
 | # | What | Deck, seed, turn |
 |---|---|---|
@@ -567,6 +574,117 @@ A12's open part did not show: `play_test.py monarch_vote` passed in both runs, a
 8. Not seen this time, still open: A12's lost "end my turn", A6, Kenrith's lifegain in a game (C2.4), equipment
    (C4.4). Karlov's counters, optional payments and Jace's 0 are in `docs/ai-skill-todo.md`.
 
+## Phase 8: what the full replay left (2026-12-09)
+
+Every entry of "New entries" above, the engine errors of the replay's error table and the two test flakes. Each has
+a fixed board in the new `bridge/remaining_test.py` (39 boards, most on the fixed rules and with the look-ahead):
+**28 checks failed on the engine as phase 7 left it, none fail now.** The games the items came from were replayed on
+their seeds, and the lifegain and poison decks whole (32 games, `build/deck_games/phase8/`; "before" is
+`build/deck_games/final/`). The replays ran before the last four changes of the phase (the copied spell on the stack,
+the second land-drop rule, the clone rule in `LastWord`, the loop guard); the two games those came from were replayed
+again (`phase8/again/`), the rest is covered by the boards and suites.
+
+### Why the misplays came back: more ways to the stack than the two that were guarded
+
+The rules of phases 3 to 6 are asked where the fixed rules weigh a play and where the look-ahead builds its list. A
+play reaches the stack by other ways too: a shortcut that takes a play before anything is weighed, a candidate the
+look-ahead aims itself, a card's own cast preference that only the fixed rules read. The new `LastWord.java` is asked
+once more in `PlayerControllerAi.playWithRollback`, the one place every play of the AI's passes just before it goes
+on the stack in the real game, with its targets chosen. A play it refuses is not tried again that turn, and the
+engine log says "[last word] … does not play …" with the reason (`LAST_WORD_TRACE=1` adds the stack trace of who
+asked).
+
+| # | Cause | Fix | Board, before → after | In the replay |
+|---|---|---|---|---|
+| C1.2b | **The look-ahead.** On the board (Platinum Angel out at 3 life; Gideon, Transcendence, Lich's Mastery in hand) the fixed rules kept Transcendence in hand and the look-ahead cast it: C1.2's rule was asked for its list, but the play that reached the stack was not the one that had been checked. Gideon in the same turn was not needed for it. | `LastWord` refuses a loss-at-a-life-total card beside "you can't lose the game". | cast with the look-ahead → not cast, either mode | Ayli g105: Transcendence not cast; before, a draw for the table on turn 68. The deck lost to life on turn 64. |
+| C1.2, the other order | Not covered at all: with Transcendence out, Platinum Angel was cast in both modes, and Gideon's emblem made with the look-ahead. | The same rule in both directions: a "can't lose" permanent, or an emblem that says so, is refused while a permanent of the AI's loses the game at a life total. Gideon is still cast and used for his other abilities. | Angel cast in both modes, emblem with the look-ahead → neither | – |
+| C1.13 | Forge's hint for Transcendence is `AICastPreference: NeverCastIfLifeAbove$ 5`. Only the fixed rules read it; the look-ahead cast the card at 16 life. | `WinGuard.outsideItsLifeTotal` reads the hint for every path (`NeverCastIfLifeAbove`, `NeverCastIfLifeBelow`). | cast with the look-ahead → not cast | Ayli g102: not cast (before: cast on turn 49, lost to it on turn 50). Lost to life on turn 53. |
+| C1.3b | Three things. "Maze's End wins now" asked for ten names *and* a Gate left in the library; after Reshape the Earth there was none, so the rule let go and Maze's End was mana again. With fewer than nine names nothing kept it untapped. And the end-step activation of the turn before returned it to hand, where it stayed: the AI's land drop was a Swamp, twice. | Ten names win whatever the library holds. With a spell in hand that brings the missing names from the library, and other lands for the spell and the activation, Maze's End is no mana source, the end-step activation is skipped and the spell is cast first. A land whose own ability wins the game is the land drop before any other, and after it a land that win counts and is not in play under that name yet (with Maze's End played first, a fetched Gate stayed in hand while a freshly drawn Island was played: `table_test.py tutor_gate` caught it). | 12 other lands: no win on the fixed rules → Reshape, activation, win in one turn, both modes. 9 other lands: no win on the second turn → win in the second turn's upkeep. | Kenrith g307: Reshape on turn 33 again, this time from no Gates to nine; the deck won on turn 47 by life (before: lost on turn 34). g301 and g303, replayed for their errors, were won by Maze's End on turns 18 and 28 (both lost before). |
+| C2.5b | Not the look-ahead, and not "no blocks": Ixhel had blocked one Sliver with its commander. Forge's rule for such a spell is "cast it when it saves a creature in combat", and it did, in a combat whose unblocked damage killed the AI whatever became of the blocker. | `PumpAllAi`: in the declare-blockers step of an opponent's turn, a spell that only saves creatures is not cast when this combat leaves the AI below 1 life anyway. Where the block is the whole combat it is still cast (second board). | cast at 2 life under four attackers, both modes → not cast; the saving cast stays | Ixhel g300–g307: Heroic Intervention not cast by the deck (once before, g305). |
+| C3.3b | **The look-ahead.** The fixed rules kept Swords in hand; the look-ahead's candidate carried a target the rule of C3.3 had never seen. | `TableRead.feedsTheDying`: the rule of C3.3 asked with the targets chosen, by `LastWord`. | cast at the creature of the player at 10 life (look-ahead) → cast at another player's creature | Karlov g100–g109: Swords cast twice, at creatures of players at 24 life and above (before: four times, once at a player at 10). |
+| C4.4 Skullclamp | Forge leaves out every creature the equipment would kill, so a token never got it, and nothing stopped a second "equip" on the creature that already wore it (seven times on Ajani's Pridemate in g102, a mana each). | `AttachAi.tokenToCashIn`: an equipment that draws when its creature dies and takes toughness goes on the cheapest own token it kills, before anything else. `LastWord` refuses an equip onto the wearer, and onto a creature *card* of the AI's that it kills (Plague Stinger). | never on a token (no card drawn) → both tokens, four cards | See the table below. |
+| C4.4 Grafted Exoskeleton | On a creature that already has toxic: judged a strong play, not a bug (see `docs/ai-skill-todo.md`). What was a bug waiting to happen: moving it sacrifices the creature that wore it. | `LastWord` refuses to move an equipment whose "unattached" trigger sacrifices, off a creature of its own. | (the move was not made before either) | Exoskeleton equipped 3 times before, 0 after: it was not cast in the after games. |
+
+Equipment in the two decks' games (all seats, "activated … targeting"):
+
+| | Before (18 games) | After (18 games) |
+|---|---|---|
+| Skullclamp on a token | 0 | 14 (Soldier 6, Bird 4, Vampire 2, Phyrexian Mite 2) |
+| Skullclamp on Ajani's Pridemate | 7, all in one turn | 1 |
+| Skullclamp on Plague Stinger, Contaminant Grafter | 2 | 0 (refused once for each deck: "it would kill a creature card of its own") |
+| Skullclamp on a commander or another creature that lives | 7 | 7 |
+| Equip onto the creature that already wears it, refused | – | 4 (Skullclamp twice, Swiftfoot Boots, Bitterthorn) |
+| Karlov won | 6 of 10 | 8 of 10 |
+| Ixhel won | 1 of 8 | 0 of 8 |
+
+The optional three:
+
+| What | Cause | Fix | Board, before → after |
+|---|---|---|---|
+| Targeted X for a small X | The small-X rule of C4.1 skipped every spell with a target, as removal. Mind Grind has no target and was covered; the one cast "for 2" came by a path that did not ask. | A spell aimed at players only whose X is cards counts like one without a target (damage and life loss still take the X their target asks for), and `LastWord` asks the rule for every path. | Stroke of Genius for 2 with five Islands: cast in both modes → not cast. Mind Grind: 2 with four lands not cast, 7 with nine lands cast (before and after). |
+| Draws that deck the AI (C1.6's open part) | A draw spell aimed at itself was not counted as a forced draw, and "you may draw" was accepted down to the last card. | A targeted draw counts once it is aimed at the AI; `LastWord` asks; "you may draw" is declined when it leaves no card for the next draw step. | Archivist and Deep Analysis with three cards left: the board passed before too (Forge's own check held here); it is kept as a guard. |
+| Aether Refinery on the fixed rules (C4.3) | "You get {E}" names a player. The counter rule looked for a card to put counters on, found none and refused. | Counters for the AI itself are taken. | never activated → three times in two turns, tokens of 2 and 6 |
+
+### Engine errors
+
+| # | Card and cause | Fix | Board | In the replay |
+|---|---|---|---|---|
+| A13 | **Havengul Lich**, one in play and one in a graveyard. Its ability ("you may cast target creature card in a graveyard this turn") asks whether the target can be cast; for the Lich in the graveyard that asked whether *its* ability can be played, which asked about the first Lich's target again. | `ComputerUtil.targetPlayableSpellCard` does not ask abilities of a card that is not in play, and never the same card twice at once. | `StackOverflowError` in the log → none | Satya g22: 3 errors → 0 |
+| A14 | A spell with no API on the stack: a creature cast face down (morph), with Strionic Resonator or another "copy target spell" in an AI's hand. `CopySpellAbilityAi` looked up the AI rule of the top spell by its API. | No API, nothing to copy. | `NullPointerException` → none | Kenrith g303: 2 errors → 0 |
+| Look-ahead, `paperCard` null | A creature mutated onto a token (Ezuri g200 against the Enhanced Evolution deck): the merged card's view asked for the printed card of a token. | `CardView`: only when there is one. | – | Ezuri g200: 1 → 0 |
+| Look-ahead, `Pair.getLeft()` | The copy of the game shared the turn's damage records with the game but not the cards they name, so "was dealt damage by this turn" found an entry without its card. | The copy gets its own records, mapped to its cards; the lookups are null-safe. | – | Ixhel g300: 1 → 0 |
+| Look-ahead, "Couldn't map" | Two kinds of stack entry the copy left out. A spell cast another way than from its card's own text (Chaos Warp from exile with Stolen Strategy, a flashback) is an ability object made for that cast, and the copied card has none of that description. A response aimed at an ability on the stack: abilities are not copied at all. Found in the replay after the first fix: the *copy* of a spell (Vandal's Edit copied by its casualty) sits on a card in no zone, and that threw away the whole copy of the game. | The card's own spell of the same effect stands in for the first; a play aimed at something the copied stack does not carry is skipped; a stack entry whose card is not in the game is left out. | – | Elminster g201 5 → 0, Satya g8 1 → 0, Phenax g301 1 → 0. Phenax g305 0 → 4 (Vandal's Edit) → 0 after the last fix. |
+| A4, the real declarations | Two causes, both in the fixed rules' attack (`ATTACK_TRACE=1` makes a repair line say which stage left the creature out). **Encore tokens** (Angel of Indemnity, Eumidian Wastewaker, Sliver Gravemother's Slivers): each "attacks that opponent this turn if able", and all were sent at the one defender chosen for the attack. **Seeker of Slaanesh**, "each opponent must attack with at least one creature": a requirement on the player, which the attack code never read; the AI declared nothing, and the repair then sent *every* creature it could. | A creature whose requirement names one player goes there. `AiAttackController.meetPlayerRequirements` adds one creature for the player's requirement: one that nothing can kill in a block, otherwise the one worth least. Asked again after the look-ahead has refined the attack. | repaired in both modes, both cards → declared without a repair; the Seeker's victims attack with one creature, not all | Real repairs in the seven games that had them: 10 → 0. Repairs in look-ahead copies: 340 → 0. |
+
+AI thinking limits in the replayed games: 8 before, 4 after (Kenrith g307 three, Ixhel g303 one).
+
+### Found on the way: the loop guard's pass could go nowhere (bridge)
+
+Ayli g201, a pass game, **stalled** in the replay, and again in one of two reruns: turn 34, a trigger on the stack
+(Moraug's, then The Gitrog Monster's), the bridge's note "comes back every time it resolves … Passing for you" on
+screen and OK off. From the fourth repeat of a trigger the bridge presses OK for the player. It decided that from the
+prompt of the player's *last* priority, which stays as it was while the opponents hold theirs: the press went
+nowhere, was not made again for the same trigger, and the game stood. The guard now passes only when the game thread
+is parked at the player's priority, and looks again every 100 ms until it is (see the suites: the first version of this fix could miss the pass the other way round). Five reruns of the game since: all ended. (Nothing of phase 8 caused it; the
+replay took a line with four Gitrog triggers in one cleanup step.)
+
+### The test flakes
+
+- **A11**, log folding: fixed in the bridge by reading the code, not reproduced (see the entry at the top).
+- **A12's open part**, the lost "end my turn": not reproduced in ten loaded runs; the test repeats the press as a
+  person would and prints the count.
+
+### The suites
+
+The fourteen suites and `remaining_test.py` at once, twice, nothing else playing (`build/deck_games/phase8/suites/`):
+**all fifteen with 0 failed, in both runs.** A11's check passed both times (23 lines), `monarch_vote` ended its turn
+with one press both times.
+
+That is the fifth pair. The four before it each showed something, all of it since changed:
+
+| Pair | What failed | What it was |
+|---|---|---|
+| 1 | `table_test.py tutor_gate` (both runs, and alone) | A side effect of this phase: with Maze's End as the land drop, the Gate that Open the Gates had fetched stayed in hand and a freshly drawn Island was played. Fixed by the second land-drop rule (C1.3b above). |
+| 1 | `resources_test.py`, "both Voltstorm Angels were paid (6 paid)" | The check asked for exactly 4. Since the fixed rules activate Aether Refinery there is energy for a third trigger; the check asks for at least 4. |
+| 1–4 | `table_test.py clone_waits`, "two creatures named Biovisionary", 5 of 8 runs, never alone | The test, not the AI. With fifteen suites running the board is looked at one or two turns late, and by then one of the two Biovisionaries had died in a double block (the log printed under `VERBOSE_LOG=1` shows both in play). The check counts the one in the graveyard. On the way `LastWord` got the clone rule of C3.4 too (a clone is not cast while the card it should copy is still in hand). |
+| 3 | `lifegain_test.py many_triggers` and the four boards after it, 1 of 2 runs | The loop guard as first changed in this phase: it passed only when the game thread was parked, and when it was not yet (the prompt is written before the input is queued) nothing brought another snapshot, so the pass was never made. It now looks again every 100 ms until the game is parked. Passed in the three runs since. |
+| 4 | `energy_test.py`, 1 of 2 runs: "pay: nothing left to tap" on the first payment, then every later board "setup never finished" | **Not explained, not seen again** (8 other runs of the suite at once, before and after, passed). The snapshot showed a payment prompt with no land to tap; the bridge changes of this phase touch the log folding and the loop guard only. Open as A15. |
+
+- **A15 (new, open).** `energy_test.py` with fifteen suites at once, once: a mana payment prompt with nothing selectable
+  ("Pay Mana Cost: {U}", seven untapped lands, `selectable: []`), and the game stayed in that prompt, so every later
+  board setup timed out. Not reproduced.
+
+### Still open after phase 8
+
+- A15, the energy suite's payment prompt with nothing to tap, once under load (see the suites).
+
+- A6 (Mind Grind for X = 0) and Kenrith's lifegain in a game (C2.4): not seen again, guards in place.
+- AI thinking limits: four in these 32 games. Single decisions lost, no game shows a result changed by one.
+- Ixhel won none of its eight games (one before). No item of this phase explains it; the deck's play is a matter
+  for `docs/ai-skill-todo.md`.
+- The judgement items of this phase are in `docs/ai-skill-todo.md`: Grafted Exoskeleton's best wearer, Skullclamp
+  on creature cards that live, Mind Grind with no land in its own library.
+
 ## Plan of execution
 
 ### How the work is split
@@ -579,7 +697,7 @@ A12's open part did not show: `play_test.py monarch_vote` passed in both runs, a
   must apply on its own to upstream `71f1d26` and all of them together must equal `vendor/forge`'s diff.
 - **Every fix comes with a fixed-board check** in a bridge test (the way `lifegain_test.py`'s `ai_win_cards` does it),
   so a later chat can't undo it unnoticed. Then the affected decks are replayed on the same seeds as a before/after.
-- **All thirteen bridge suites pass before each commit** (`bridge/*_test.py`), run while nothing else is playing games.
+- **All fifteen bridge suites pass before each commit** (`bridge/*_test.py`), run while nothing else is playing games.
 
 | Patch | Files it owns now |
 |---|---|
@@ -592,10 +710,11 @@ A12's open part did not show: `play_test.py monarch_vote` passed in both runs, a
 | `forge-ai-table` | TableRead (new), LifeLoseAi, MillAi, CloneAi, CopyPermanentAi |
 | `forge-ai-resources` | Resources (new), ComputerUtilAbility, DestroyAllAi, ImmediateTriggerAi, TokenAi, DiscardAi, DamageAiBase, DamageDealAi |
 | `forge-engine` | AiAttackController, ComputerUtil, ComputerUtilCard, PlayerControllerAi, FlatMonteCarloPicker, GameAction, GameActionUtil, PlayerProperty |
+| `forge-ai-cards` (phase 8) | LastWord (new), PumpAllAi, CopySpellAbilityAi, GameSimulator, CardView, GameEntity, Game |
 
 ### Order
 
-Phases 1–7 are done. A12's board setup was fixed between phases 6 and 7 (`fb1991d`).
+Phases 1–8 are done. A12's board setup was fixed between phases 6 and 7 (`fb1991d`).
 
 | Phase | What | Why this order | Runs beside | Status |
 |---|---|---|---|---|
@@ -606,6 +725,7 @@ Phases 1–7 are done. A12's board setup was fixed between phases 6 and 7 (`fb19
 | 5 | **Reading the table** C3 | Needs one shared "how close is each player to losing" score (life, poison, library, commander damage, alternate-win progress) used for attacks, drains and removal. The largest change; best done after 3 and 4 so the replays measure it alone. | — | Done (`2a69845`) |
 | 6 | **Resource use** C4 | Many small card-by-card rules with the least effect per fix; take the ones the replays show matter. | — | Done (`f5825f5`) |
 | 7 | **Full replay** | All eleven decks on their original seeds, compared with the first runs. | — | Done (2026-12-09, see "Phase 7: full replay") |
+| 8 | **What the full replay left** | The misplays that came back by another path, the engine errors of the replay, the two test flakes. | — | Done (2026-12-09, see "Phase 8") |
 
 The combo/loop deck prompt and the custom game options can run after phase 1 (A1 is the combo deck's loop), and the
 game options don't touch Forge's AI, so they can run beside phases 3–6.

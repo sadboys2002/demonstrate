@@ -118,7 +118,12 @@ final class BridgeGui extends AbstractGuiGame {
 
     /** Call with flushLock held. */
     private void writeState(GameView gv) {
-        writer.holdRun = loopCount >= 2;
+        // A run of repeated log lines ends when the stack is empty, but only at a moment the game itself stands
+        // still: waiting for the local player, or over. A snapshot is built on its own thread 20 ms after the last
+        // change, and on a busy machine one fell between a trigger resolving and the trigger it sets off going on
+        // the stack. The stack was empty for that instant, the run was closed there, and the rest of the same
+        // triggers was written out in full: 28 log lines for a turn that takes 23 (docs/open-bugs.md A11).
+        writer.holdRun = loopCount >= 2 || !(gv.isGameOver() || waitingForPlayer());
         JsonObject state = writer.game(gv, me, logSent);
         state.addProperty("t", "state");
         watchForLoop(gv);
@@ -158,6 +163,17 @@ final class BridgeGui extends AbstractGuiGame {
             loopCount = key.equals(loopKey) ? loopCount + 1 : 1;
             loopKey = key;
             loopItem = top.getId();
+        }
+        // (parkedAtPriority: the prompt fields are those of my last priority and stay as they were while the
+        // opponents hold theirs. A pass sent then went nowhere, it was not sent again for the same trigger, and the
+        // game stood still with the note on screen and OK off: Ayli g201 in phase 8, twice in three runs, on The
+        // Gitrog Monster's and Moraug's triggers. The prompt that parks the game thread brings the next snapshot.)
+        if (loopCount >= LOOP_REPEATS && okEnabled && promptMessage.startsWith("Priority") && !parkedAtPriority()
+                && loopPassed != top.getId()) {
+            // not parked yet (the prompt is written before the input is queued), or the prompt is an old one: look
+            // again shortly, because nothing else may bring another snapshot
+            flusher.schedule(this::touch, 100, TimeUnit.MILLISECONDS);
+            return;
         }
         if (loopCount >= LOOP_REPEATS && okEnabled && promptMessage.startsWith("Priority")) {
             loopNote = top.getSourceCard().getName() + "'s trigger comes back every time it resolves and nothing changes (repeat "
@@ -472,6 +488,11 @@ final class BridgeGui extends AbstractGuiGame {
     // snapshot is sent. The last thing before "setupDone" is the snapshot of the finished board with its prompt.
 
     private volatile boolean settingUp;
+
+    /** The game thread is waiting for the local player in some prompt: nothing changes until they answer. */
+    private boolean waitingForPlayer() {
+        return getGameController() instanceof forge.player.PlayerControllerHuman pch && pch.getInputQueue().getInput() != null;
+    }
 
     /** The game thread is waiting in the local player's "pass priority?" prompt (the input is taken off before the thread is released). */
     private boolean parkedAtPriority() {

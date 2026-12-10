@@ -1,8 +1,34 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
-index a7222403..8ae24f79 100644
+index a7222403..121267f4 100644
 --- a/forge-ai/src/main/java/forge/ai/AiController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiController.java
-@@ -1159,6 +1159,9 @@ public class AiController {
+@@ -671,6 +671,25 @@ public class AiController {
+             landList = unreflectedLands;
+         }
+ 
++        // A land whose own ability wins the game (Maze's End, back in hand after each activation) is the land drop
++        // before any other: a Swamp was played instead on two turns running while Maze's End, with twelve Gate names
++        // out, stayed in hand.
++        for (final Card land : landList) {
++            for (final SpellAbility ab : land.getSpellAbilities()) {
++                for (SpellAbility part = ab; part != null; part = part.getSubAbility()) {
++                    if (part.getApi() == ApiType.WinsGame) {
++                        return land;
++                    }
++                }
++            }
++        }
++
++        // then a land that win counts and does not have yet (a Gate with a new name)
++        final Card counted = TableRead.landDropForWin(player, landList);
++        if (counted != null) {
++            return counted;
++        }
++
+         // a deck built around a land (Dark Depths) plays its lands in its own order, see ComboPlan
+         final Card forCombo = deckPlan(player).combos.chooseLand(player, landList);
+         if (forCombo != null) {
+@@ -1159,6 +1178,9 @@ public class AiController {
          if (ComputerUtil.cannotPayPact(player, sa)) {
              return AiPlayDecision.CantAfford; // the pact would cost the game at the next upkeep
          }
@@ -12,7 +38,22 @@ index a7222403..8ae24f79 100644
          if (sa instanceof WrappedAbility) {
              return canPlaySa(((WrappedAbility) sa).getWrappedAbility());
          }
-@@ -1830,7 +1833,9 @@ public class AiController {
+@@ -1823,17 +1845,32 @@ public class AiController {
+         final long timeoutNanos = TimeUnit.SECONDS.toNanos(game.getAITimeout());
+         AITimeoutTracker.begin(id, timeoutNanos);
+         Object limit = null;
++        // which step left a creature out that has to attack: said in the repair's line of the engine log, for the
++        // real game only (docs/open-bugs.md A4)
++        final boolean traceAttack = !game.isSimulationCopy() && System.getenv("ATTACK_TRACE") != null;
++        String brokenAt = null;
+         try {
+             limit = AITimeoutTracker.arm(AITimeoutTracker.deadlineNanos(id, timeoutNanos), false);
+             lastAttackAggression = aiAtk.declareAttackers(combat);
++            aiAtk.meetPlayerRequirements(combat);
++            if (traceAttack && !CombatUtil.validateAttackers(combat)) {
++                brokenAt = "the fixed rules";
++            }
+ 
              aiAtk.reinforceWithBanding(combat);
              // a creature for this attack commited
              final Map<Card, GameEntity> committed = commitAttackers(attacker, combat);
@@ -21,9 +62,17 @@ index a7222403..8ae24f79 100644
 +                refineAttackWithFlatMonteCarlo(attacker, combat);
 +            }
              restoreCommittedAttackers(combat, committed);
++            aiAtk.meetPlayerRequirements(combat); // the rollouts may have called the one creature back
++            if (traceAttack && brokenAt == null && !CombatUtil.validateAttackers(combat)) {
++                brokenAt = "the look-ahead";
++            }
          } catch (AITimeoutTracker.Expired e) {
              // out of time: attack with what was decided so far; the validity check below repairs an illegal declaration
-@@ -1846,21 +1851,47 @@ public class AiController {
++            brokenAt = "the time limit";
+         } finally {
+             if (limit != null) {
+                 AITimeoutTracker.disarm(limit);
+@@ -1846,21 +1883,48 @@ public class AiController {
          // Correctness-critical and cheap, so it also runs when the deadline fired (outside the armed region).
          removeUnpayableAttackers(attacker, combat);
  
@@ -63,7 +112,8 @@ index a7222403..8ae24f79 100644
 +            }
 +            if (CombatUtil.validateAttackers(combat)) {
 +                System.err.println("AI Attack declaration repaired, required attackers added: " + added + ", kept: " + kept
-+                        + (game.isSimulationCopy() ? " (in a look-ahead copy of the game)" : ""));
++                        + (game.isSimulationCopy() ? " (in a look-ahead copy of the game)" : "")
++                        + (brokenAt == null ? "" : " [left out by " + brokenAt + "]"));
 +            } else {
 +                for (final Card own : kept) {
 +                    combat.removeFromCombat(own);
@@ -75,7 +125,7 @@ index a7222403..8ae24f79 100644
              }
          }
      }
-@@ -1906,6 +1937,18 @@ public class AiController {
+@@ -1906,6 +1970,18 @@ public class AiController {
              if (SimAudit.ENABLED) {
                  SimAudit.afterChoice(game, player, chosen);
              }
@@ -94,7 +144,7 @@ index a7222403..8ae24f79 100644
              return chosen;
          } catch (AITimeoutTracker.Expired e) {
              return null; // out of time: pass priority
-@@ -2417,6 +2460,8 @@ public class AiController {
+@@ -2417,6 +2493,8 @@ public class AiController {
          if (saList.isEmpty()) {
              saList = ComputerUtilAbility.getSpellAbilities(cards, player);
          }
@@ -103,7 +153,7 @@ index a7222403..8ae24f79 100644
          if (!evokedOnStack.isEmpty()) {
              // a second Solitude cast while the triggers of the first are on the stack: let them resolve and look again
              saList.removeIf(sa -> sa.isSpell() && sa.getHostCard() != null && evokedOnStack.contains(sa.getHostCard().getName()));
-@@ -2432,6 +2477,22 @@ public class AiController {
+@@ -2432,6 +2510,22 @@ public class AiController {
          if (postBlockValue != null) {
              return postBlockValue;
          }
@@ -126,7 +176,7 @@ index a7222403..8ae24f79 100644
          // A lethal Valakut line is a deterministic win; do not let deck-removal heuristics hide Scapeshift.
          for (final SpellAbility candidate : saList) {
              final Card host = candidate.getHostCard();
-@@ -2764,6 +2825,9 @@ public class AiController {
+@@ -2764,6 +2858,9 @@ public class AiController {
          if (top != null) {
              extras.removeIf(sa -> wastedCounter(sa, top));
              approved.removeIf(sa -> wastedCounter(sa, top));
@@ -136,7 +186,7 @@ index a7222403..8ae24f79 100644
          }
          // Card draw and selection only make sense in response to a spell or at the end step; during combat only
          // interaction is worth an instant.
-@@ -3249,6 +3313,16 @@ public class AiController {
+@@ -3249,6 +3346,16 @@ public class AiController {
              return false; // an exile or removal on entering with nothing worth aiming at: the heuristics found no target
          }
  
@@ -153,7 +203,7 @@ index a7222403..8ae24f79 100644
          if (forge.ai.ability.ChangeZoneAi.onlyReturnsCreaturesThatDie(player, sa)) {
              return false; // Persist with nothing but 1/1s to return: the rollouts like the trigger, the card is still wasted
          }
-@@ -3275,6 +3349,13 @@ public class AiController {
+@@ -3275,6 +3382,13 @@ public class AiController {
              default:
                  break;
          }
@@ -167,7 +217,7 @@ index a7222403..8ae24f79 100644
          if (TimedAbilityGuard.isTimed(sa) && !opinion.willingToPlay()) {
              // a manland, crew, saddle or station is only worth its cost at one moment of the turn, and the heuristics
              // know which: their "not now" is final, and the rollouts cannot see the waste (nothing in the score)
-@@ -3438,6 +3519,9 @@ public class AiController {
+@@ -3438,6 +3552,9 @@ public class AiController {
                      }
  
                      sa.setActivatingPlayer(player);
@@ -177,7 +227,7 @@ index a7222403..8ae24f79 100644
                      SpellAbility root = sa.getRootAbility();
  
                      // a Living End style deck plays its cycling, fuel and cascade by its own rules, see ComboPlan
-@@ -3678,6 +3762,11 @@ public class AiController {
+@@ -3678,6 +3795,11 @@ public class AiController {
  
      public int chooseNumber(SpellAbility sa, String title, int min, int max) {
          final Card source = sa.getHostCard();
@@ -207,7 +257,7 @@ index c055bb18..df1a2e9f 100644
                      if (type.is(CounterEnumType.P1P1)) {
                          return false;
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
-index 4ae16af5..58bcd63e 100644
+index 4ae16af5..08421a9c 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
 +++ b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
 @@ -150,6 +150,16 @@ public class GameCopier {
@@ -261,17 +311,68 @@ index 4ae16af5..58bcd63e 100644
                          c.addRemembered(find((GameObject) o));
                      } else {
                          System.err.println(c + " Remembered: " + o + "/" + o.getClass());
-@@ -244,6 +269,9 @@ public class GameCopier {
+@@ -214,6 +239,16 @@ public class GameCopier {
+             newGame.getPhaseHandler().setCombat(new Combat(origPhaseHandler.getCombat(), gameObjectMap));
+         }
+ 
++        // The copy shares this turn's damage entries with the game, but who dealt each one is kept by the game, not
++        // by the entry: "damaged by" (CardProperty) found nothing for them and threw a NullPointerException, which
++        // cost the rollout (docs/open-bugs.md, phase 8). A source that is not in the copy is left out.
++        for (final Map.Entry<Card, Card> e : cardMap.entrySet()) {
++            copyDamageSources(e.getKey().getDamageReceivedThisTurn(), e.getValue(), newGame, lenient);
++        }
++        for (final Map.Entry<Player, Player> e : playerMap.entrySet()) {
++            copyDamageSources(e.getKey().getDamageReceivedThisTurn(), e.getValue(), newGame, lenient);
++        }
++
+         newGame.getAction().checkStateEffects(true); //ensure state based effects and triggers are updated
+         newGame.getTriggerHandler().resetActiveTriggers();
+ 
+@@ -229,6 +264,17 @@ public class GameCopier {
+         return newGame;
+     }
+ 
++    private void copyDamageSources(final List<org.apache.commons.lang3.tuple.Pair<Integer, Boolean>> damage, final forge.game.GameEntity target,
++                                   final Game newGame, final IEntityMap lenient) {
++        for (final org.apache.commons.lang3.tuple.Pair<Integer, Boolean> dmg : damage) {
++            final org.apache.commons.lang3.tuple.Pair<Card, forge.game.GameEntity> lki = origGame.getDamageLKI(dmg);
++            final Card source = lki == null || lki.getLeft() == null ? null : (Card) lenient.map(lki.getLeft());
++            if (source != null) {
++                newGame.putDamageLKI(dmg, source, target);
++            }
++        }
++    }
++
+     private void copyStack(Game origGame, Game newGame, IEntityMap map) {
+         // The stack is listed from the top; copy it from the bottom up, because a spell that targets another spell
+         // (a counterspell) can only be pointed at the copy of that spell once the copy exists.
+@@ -240,10 +286,24 @@ public class GameCopier {
+         for (SpellAbilityStackInstance origEntry : entries) {
+             SpellAbility origSa = origEntry.getSpellAbility();
+             Card origHostCard = origSa.getHostCard();
+-            Card newCard = map.map(origHostCard);
++            // The copy of a spell (Vandal's Edit copied by its casualty) sits on a card that is in no zone, so the
++            // copy of the game has no such card: that one stack entry is left out, not the whole copy thrown away
++            // ("Couldn't map Vandal's Edit", four look-aheads lost in Phenax g305).
++            final Card newCard;
++            try {
++                newCard = map.map(origHostCard);
++            } catch (final RuntimeException e) {
++                continue;
++            }
              SpellAbility newSa = null;
              if (origSa.isSpell()) {
                  newSa = findSAInCard(origSa, newCard);
 +                if (newSa == null && newCard != null) {
 +                    newSa = findFreeSpellInCard(origSa, newCard, map.map(origSa.getActivatingPlayer()));
 +                }
++                if (newSa == null && newCard != null) {
++                    newSa = findSpellCastAnotherWay(origSa, newCard);
++                }
              }
              if (newSa != null) {
                  newSa.setActivatingPlayer(map.map(origSa.getActivatingPlayer()));
-@@ -314,11 +342,15 @@ public class GameCopier {
+@@ -314,11 +374,15 @@ public class GameCopier {
  
          for (Card card : origGame.getCardsIn(ZoneType.Battlefield)) {
              Card otherCard = cardMap.get(card);
@@ -288,7 +389,7 @@ index 4ae16af5..58bcd63e 100644
                  GameEntity ge = gameObjectMap.map(card.getEntityAttachedTo());
                  otherCard.setEntityAttachedTo(ge);
                  ge.addAttachedCard(otherCard);
-@@ -347,6 +379,9 @@ public class GameCopier {
+@@ -347,6 +411,9 @@ public class GameCopier {
  
          for (Card card : origGame.getCardsIn(ZoneType.Command)) {
              Card otherCard = cardMap.get(card);
@@ -298,7 +399,7 @@ index 4ae16af5..58bcd63e 100644
              if (card.getEffectSource() != null) {
                  // this matters for correct MayPlay matching
                  otherCard.setEffectSource(cardMap.get(card.getEffectSource()));
-@@ -406,7 +441,19 @@ public class GameCopier {
+@@ -406,7 +473,19 @@ public class GameCopier {
      private static final boolean USE_FROM_PAPER_CARD = true;
      private Card createCardCopy(Game newGame, Player newOwner, Card c, Player aiPlayer) {
          if (c.isToken() && !c.isImmutable()) {
@@ -319,7 +420,7 @@ index 4ae16af5..58bcd63e 100644
              new CardCopyService(c).copyCopiableCharacteristics(result, null, null);
              // a token copy of a transforming (or otherwise multi-faced) permanent has its other faces too, and may be
              // showing one of them: without them it cannot be put back in the state it is in
-@@ -464,6 +511,12 @@ public class GameCopier {
+@@ -464,6 +543,12 @@ public class GameCopier {
  
      private void addCard(Game newGame, ZoneType zone, Card c, Player aiPlayer) {
          final Player owner = playerMap.get(c.getOwner());
@@ -332,7 +433,7 @@ index 4ae16af5..58bcd63e 100644
          final Card newCard = createCardCopy(newGame, owner, c, aiPlayer);
          cardMap.put(c, newCard);
  
-@@ -585,6 +638,26 @@ public class GameCopier {
+@@ -585,6 +670,74 @@ public class GameCopier {
          }
      }
  
@@ -356,11 +457,59 @@ index 4ae16af5..58bcd63e 100644
 +        return null;
 +    }
 +
++    /**
++     * A spell cast some other way than from its card's own text (from exile with Stolen Strategy, "may spend mana as
++     * though it were mana of any color"; with flashback or another alternative cost) is an ability object made for
++     * that cast, with the way it was cast at the end of its description: the card's copy has no ability of that
++     * description, the spell was left off the copied stack, and a response aimed at it could not be mapped ("Couldn't
++     * map"), which threw the whole look-ahead away. The spell is paid for; what the copy needs is what it does when
++     * it resolves, and that is the card's own spell of the same effect.
++     */
++    private static SpellAbility findSpellCastAnotherWay(final SpellAbility sa, final Card c) {
++        final String saDesc = sa.getDescription();
++        SpellAbility sameApi = null;
++        int sameApiCount = 0;
++        for (final SpellAbility cardSa : c.getAllSpellAbilities()) {
++            if (!cardSa.isSpell()) {
++                continue;
++            }
++            final String d = cardSa.getDescription();
++            if (saDesc != null && d != null && !d.isEmpty() && saDesc.startsWith(d)
++                    && saDesc.substring(d.length()).trim().startsWith("(")) {
++                return cardSa;
++            }
++            if (cardSa.getApi() == sa.getApi() && cardSa.usesTargeting() == sa.usesTargeting()) {
++                sameApi = cardSa;
++                sameApiCount++;
++            }
++        }
++        return sameApiCount == 1 ? sameApi : null;
++    }
++
++    /**
++     * False when the ability is aimed at something on the stack that the copy does not carry: only spells are copied
++     * onto the copy's stack, so a response to a triggered or activated ability has no target there. The look-ahead
++     * skips such a play instead of failing on it.
++     */
++    public boolean hasItsStackTargets(final SpellAbility sa) {
++        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
++            if (!part.usesTargeting()) {
++                continue;
++            }
++            for (final GameObject o : part.getTargets()) {
++                if (o instanceof SpellAbility && !stackMap.containsKey(o)) {
++                    return false;
++                }
++            }
++        }
++        return true;
++    }
++
      private static SpellAbility findSAInCard(SpellAbility sa, Card c) {
          String saDesc = sa.getDescription();
          for (SpellAbility cardSa : c.getAllSpellAbilities()) {
 diff --git a/forge-game/src/main/java/forge/game/ability/AbilityUtils.java b/forge-game/src/main/java/forge/game/ability/AbilityUtils.java
-index 25c1f4b8..44e1e829 100644
+index 25c1f4b8..691258ad 100644
 --- a/forge-game/src/main/java/forge/game/ability/AbilityUtils.java
 +++ b/forge-game/src/main/java/forge/game/ability/AbilityUtils.java
 @@ -2033,7 +2033,9 @@ public class AbilityUtils implements IHasForgeParams {
@@ -374,6 +523,15 @@ index 25c1f4b8..44e1e829 100644
          }
  
          // Count$Foretold.<True>.<False>
+@@ -2418,7 +2420,7 @@ public class AbilityUtils implements IHasForgeParams {
+             String[] props = l[0].split(" ");
+             int sum = 0;
+             for (Pair<Integer, Boolean> p : c.getDamageReceivedThisTurn()) {
+-                if (game.getDamageLKI(p).getLeft().isValid(props[1], player, c, ctb)) {
++                if (game.getDamageLKI(p) != null && game.getDamageLKI(p).getLeft().isValid(props[1], player, c, ctb)) {
+                     sum += p.getLeft();
+                 }
+             }
 diff --git a/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java b/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java
 index fb5172df..bc11c879 100644
 --- a/forge-game/src/main/java/forge/game/ability/effects/DamageDealEffect.java
@@ -408,7 +566,7 @@ index 97d10e7c..8a06f19b 100644
          if (StringUtils.isNotBlank(set)) {
              cp = StaticData.instance().getVariantCards().getCard(name, set);
 diff --git a/forge-game/src/main/java/forge/game/card/CardProperty.java b/forge-game/src/main/java/forge/game/card/CardProperty.java
-index 008a8b37..2b45699b 100644
+index 008a8b37..f24bd207 100644
 --- a/forge-game/src/main/java/forge/game/card/CardProperty.java
 +++ b/forge-game/src/main/java/forge/game/card/CardProperty.java
 @@ -118,7 +118,7 @@ public class CardProperty {
@@ -420,6 +578,25 @@ index 008a8b37..2b45699b 100644
                  return false;
              }
          } else if (property.equals("DifferentSector")) {
+@@ -1096,6 +1096,9 @@ public class CardProperty {
+             }
+             boolean found = false;
+             for (Pair<Integer, Boolean> p : card.getDamageReceivedThisTurn()) {
++                if (game.getDamageLKI(p) == null) {
++                    continue; // in a copy of the game: damage whose source is not in the copy
++                }
+                 Card dmgSource = game.getDamageLKI(p).getLeft();
+                 if (def != null) {
+                     for (Card c : def) {
+@@ -1123,7 +1126,7 @@ public class CardProperty {
+         } else if (property.startsWith("Damaged")) { // gets cards that Damaged source
+             boolean found = false;
+             for (Pair<Integer, Boolean> p : source.getDamageReceivedThisTurn()) {
+-                if (game.getDamageLKI(p).getLeft().equalsWithGameTimestamp(card)) {
++                if (game.getDamageLKI(p) != null && game.getDamageLKI(p).getLeft().equalsWithGameTimestamp(card)) {
+                     found = true;
+                     break;
+                 }
 diff --git a/forge-game/src/main/java/forge/game/phase/PhaseHandler.java b/forge-game/src/main/java/forge/game/phase/PhaseHandler.java
 index 19206268..93bd0864 100644
 --- a/forge-game/src/main/java/forge/game/phase/PhaseHandler.java

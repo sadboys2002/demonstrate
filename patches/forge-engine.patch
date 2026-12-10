@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiAttackController.java b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-index 0665d67e..e6657675 100644
+index 0665d67e..18038c10 100644
 --- a/forge-ai/src/main/java/forge/ai/AiAttackController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiAttackController.java
 @@ -240,15 +240,17 @@ public class AiAttackController {
@@ -245,7 +245,7 @@ index 0665d67e..e6657675 100644
                  return aiAggression;
              }
  
-@@ -1128,16 +1316,30 @@ public class AiAttackController {
+@@ -1128,16 +1316,36 @@ public class AiAttackController {
                  final long deadline = AITimeoutTracker.deadlineNanos(id, timeoutNanos);
                  final AtomicBoolean combatClosed = new AtomicBoolean(false);
  
@@ -269,7 +269,13 @@ index 0665d67e..e6657675 100644
                      tasks.add(withDeadline(deadline, () -> {
                          GameEntity mustAttackDef = null;
 -                        if (attacker.getSVar("MustAttack").equals("True")) {
-+                        if (listed && attacker.getSVar("MustAttack").equals("True")) {
++                        // A creature that has to attack one named player (an encore token: "attacks that opponent
++                        // this turn if able") goes at that player, not at the defender chosen for the rest of the
++                        // attack: sent at the chosen one, the declaration was illegal and had to be repaired.
++                        final GameEntity named = namedDefender(attacker, combat, finalDefender);
++                        if (named != null) {
++                            mustAttackDef = named;
++                        } else if (listed && attacker.getSVar("MustAttack").equals("True")) {
                              mustAttackDef = finalDefender;
 -                        } else if (attacker.hasSVar("EndOfTurnLeavePlay")
 +                        } else if (listed && attacker.hasSVar("EndOfTurnLeavePlay")
@@ -280,7 +286,7 @@ index 0665d67e..e6657675 100644
                              //TODO: if there are other ways to tap this creature (like mana creature), then don't need to attack
                              mustAttackDef = finalDefender;
                          } else {
-@@ -1232,10 +1434,26 @@ public class AiAttackController {
+@@ -1232,10 +1440,26 @@ public class AiAttackController {
                      System.out.println("Assault");
                  List<Card> left = new ArrayList<>(attackersLeft);
                  CardLists.sortByPowerDesc(left);
@@ -307,7 +313,7 @@ index 0665d67e..e6657675 100644
                      // TODO if lifeInDanger use chance to hold back some (especially in multiplayer)
                      if (canAttackWrapper(attacker, defender) && isEffectiveAttacker(ai, attacker, combat, defender)) {
                          combat.addAttacker(attacker, defender);
-@@ -1560,7 +1778,9 @@ public class AiAttackController {
+@@ -1560,7 +1784,9 @@ public class AiAttackController {
  
                      // TODO logic for Questing Beast to prefer players
  
@@ -318,7 +324,7 @@ index 0665d67e..e6657675 100644
                          combat.addAttacker(attacker, defender);
                          attackersAssigned.add(attacker);
  
-@@ -2107,6 +2327,10 @@ public class AiAttackController {
+@@ -2107,6 +2333,10 @@ public class AiAttackController {
       * one the AI can pay for.
       */
      private boolean holdsBackForTapAbility(final Card attacker) {
@@ -329,8 +335,105 @@ index 0665d67e..e6657675 100644
          if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
              // the lower the priority, the less willing the AI is to use the creature for attacking.
              // TODO Somehow subtract expected damage of other attacking creatures from enemy life total
+@@ -2657,6 +2887,96 @@ public class AiAttackController {
+         attackersLeft.removeAll(attUnsafe);
+     }
+ 
++    /**
++     * The one defender this creature's requirement names more often than the chosen defender (an encore token, a
++     * creature made to attack one player), if it can attack there without a cost; null when the requirement is as
++     * well met by attacking the chosen defender, or there is none.
++     */
++    private GameEntity namedDefender(final Card attacker, final Combat combat, final GameEntity chosen) {
++        final forge.game.combat.AttackRequirement req = combat.getAttackConstraints().getRequirements().get(attacker);
++        if (req == null || !req.hasRequirement()) {
++            return null;
++        }
++        GameEntity best = null;
++        int bestCount = 0;
++        int chosenCount = 0;
++        for (final Pair<GameEntity, Integer> e : req.getSortedRequirements()) {
++            if (e.getLeft().equals(chosen)) {
++                chosenCount = e.getRight();
++            }
++            if (e.getRight() > bestCount && canAttackWrapper(attacker, e.getLeft())
++                    && CombatUtil.getAttackCost(ai.getGame(), attacker, e.getLeft()) == null) {
++                best = e.getLeft();
++                bestCount = e.getRight();
++            }
++        }
++        return bestCount > chosenCount ? best : null;
++    }
++
++    /**
++     * "Each opponent must attack with at least one creature each combat if able" (Seeker of Slaanesh) is a
++     * requirement on the player, not on a creature, and the rules above never looked at it: the AI declared no
++     * attack, the declaration was illegal, and the repair sent every creature it could. One creature is enough: the
++     * one that loses least by attacking, at the player with the fewest creatures to block it.
++     */
++    public void meetPlayerRequirements(final Combat combat) {
++        final com.google.common.collect.Multimap<GameEntity, forge.game.staticability.StaticAbility> reqs =
++                combat.getAttackConstraints().getPlayerRequirements().get(ai);
++        if (reqs == null || reqs.isEmpty()) {
++            return;
++        }
++        final Map<forge.game.staticability.StaticAbility, List<GameEntity>> byCause = new java.util.LinkedHashMap<>();
++        for (final Map.Entry<GameEntity, forge.game.staticability.StaticAbility> e : reqs.entries()) {
++            byCause.computeIfAbsent(e.getValue(), k -> new ArrayList<>()).add(e.getKey());
++        }
++        for (final List<GameEntity> defenders : byCause.values()) {
++            boolean met = false;
++            for (final Card c : combat.getAttackers()) {
++                if (c.getController().equals(ai) && defenders.contains(combat.getDefenderByAttacker(c))) {
++                    met = true;
++                    break;
++                }
++            }
++            if (met) {
++                continue;
++            }
++            final Integer max = combat.getAttackConstraints().getGlobalRestrictions().getMax();
++            if (max != null && combat.getAttackers().size() >= max) {
++                return;
++            }
++            Card bestAttacker = null;
++            GameEntity bestDefender = null;
++            int bestScore = Integer.MIN_VALUE;
++            for (final Card c : ai.getCreaturesInPlay()) {
++                if (combat.isAttacking(c)) {
++                    continue;
++                }
++                for (final GameEntity d : defenders) {
++                    if (!CombatUtil.canAttack(c, d) || CombatUtil.getAttackCost(ai.getGame(), c, d) != null) {
++                        continue;
++                    }
++                    final Player defending = d instanceof Player ? (Player) d : ((Card) d).getController();
++                    int blockersThatKill = 0;
++                    for (final Card b : defending.getCreaturesInPlay()) {
++                        if (!b.isTapped() && CombatUtil.canBlock(c, b) && ComputerUtilCombat.canDestroyAttacker(ai, c, b, combat, false)) {
++                            blockersThatKill++;
++                        }
++                    }
++                    // a creature nothing kills first; among those that die, the one worth least
++                    final int score = (blockersThatKill == 0 ? 100000 : -ComputerUtilCard.evaluateCreature(c)) - blockersThatKill;
++                    if (score > bestScore) {
++                        bestScore = score;
++                        bestAttacker = c;
++                        bestDefender = d;
++                    }
++                }
++            }
++            if (bestAttacker != null) {
++                combat.addAttacker(bestAttacker, bestDefender);
++            }
++        }
++    }
++
+     private boolean doRevengeOfRavensAttackLogic(final GameEntity defender, final Queue<Card> attackersLeft, int numForcedAttackers, Integer maxAttack) {
+         int lifeLossPerAttacker = lifeLostPerAttacker(defender);
+         if (lifeLossPerAttacker <= 0) {
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
-index 716b7ec6..7f3b8407 100644
+index 716b7ec6..385a623f 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 @@ -88,6 +88,9 @@ public class ComputerUtil {
@@ -439,6 +542,51 @@ index 716b7ec6..7f3b8407 100644
          if (card.hasSVar("PlayMain1")) {
              if (card.getSVar("PlayMain1").equals("ALWAYS") || sa.getPayCosts().hasNoManaCost()) {
                  return true;
+@@ -3207,13 +3262,24 @@ public class ComputerUtil {
+         return false;
+     }
+ 
++    private static final ThreadLocal<Set<Card>> PLAYABLE_UNDERWAY = ThreadLocal.withInitial(HashSet::new);
++
+     public static boolean targetPlayableSpellCard(final Player ai, Iterable<Card> options, final SpellAbility sa, final boolean withoutPayingManaCost, boolean mandatory) {
+         // determine and target a card with a SA that the AI can afford and will play
+         AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+         sa.resetTargets();
+ 
+         CardCollection targets = new CardCollection();
++        // Havengul Lich's "you may cast target creature card in a graveyard" with a Havengul Lich in a graveyard: the
++        // card's own ability was tried as if it were the spell, which asked this method again, without end
++        // (docs/open-bugs.md A13, a StackOverflowError that cost the AI the decision). A card that is not in play is
++        // cast, not activated; and a card is not looked at again while it is being looked at.
++        final Set<Card> underway = PLAYABLE_UNDERWAY.get();
+         for (Card c : options) {
++            if (!underway.add(c)) {
++                continue;
++            }
++            try {
+             if (withoutPayingManaCost && c.getManaCost() != null && c.getManaCost().countX() > 0) {
+                 // The AI will otherwise cheat with the mana payment, announcing X > 0 for spells like Heat Ray when replaying them
+                 // without paying their mana cost.
+@@ -3228,6 +3294,9 @@ public class ComputerUtil {
+                     // lead to a stack overflow. Consider improving.
+                     continue;
+                 }
++                if (!ab.isSpell() && !c.isInPlay()) {
++                    continue;
++                }
+                 SpellAbility abTest = withoutPayingManaCost ? ab.copyWithNoManaCost() : ab.copy();
+                 // at this point, we're assuming that card will be castable from whichever zone it's in by the AI player.
+                 abTest.setActivatingPlayer(ai);
+@@ -3236,6 +3305,9 @@ public class ComputerUtil {
+                     targets.add(c);
+                 }
+             }
++            } finally {
++                underway.remove(c);
++            }
+         }
+ 
+         if (targets.isEmpty()) {
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java b/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
 index 43a128be..27553115 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
@@ -494,7 +642,7 @@ index 43a128be..27553115 100644
                  hiddenKws.add(kw.substring(7));
              } else {
 diff --git a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
-index e290ccc8..eb97ab1b 100644
+index e290ccc8..70fcf407 100644
 --- a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
 +++ b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
 @@ -504,6 +504,11 @@ public class PlayerControllerAi extends PlayerController {
@@ -509,6 +657,26 @@ index e290ccc8..eb97ab1b 100644
          // Store/replace target choices more properly to get this SA cleared.
          TargetChoices tc = null;
          TargetChoices subtc = null;
+@@ -1040,6 +1045,19 @@ public class PlayerControllerAi extends PlayerController {
+         final int failedBefore = game.getStack().getIllegalAdditionCount(sa.getHostCard());
+         final String key = AiController.castKey(sa);
+ 
++        if (!game.isSimulationCopy() && chooseTargets == null) {
++            final String refused = LastWord.refuses(player, sa);
++            if (refused != null) {
++                // the fixed rules and the look-ahead ask the same rules earlier; this is for a play that came another way
++                System.err.println("[last word] " + player + " does not play " + sa.getHostCard() + " ("
++                        + sa.getDescription() + "): " + refused);
++                if (System.getenv("LAST_WORD_TRACE") != null) {
++                    new Throwable("last word").printStackTrace();
++                }
++                getAi().noteFailedCast(key);
++                return false;
++            }
++        }
+         final boolean played = ComputerUtil.handlePlayingSpellAbility(player, sa, chooseTargets);
+ 
+         if (!sa.isCopied() && !sa.isTrigger() && game.getStack().getIllegalAdditionCount(sa.getHostCard()) > failedBefore) {
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java b/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
 index 4f393899..db6cd752 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
