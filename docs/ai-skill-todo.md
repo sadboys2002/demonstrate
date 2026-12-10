@@ -148,7 +148,8 @@ No new constants.
 
 #### What is left
 
-Design choices (S2 territory, not taken here):
+Design choices (S2 territory, not taken here). The user's decision (2026-12-09): all three are to be addressed in
+the AI skill training; they are filed as S2a, S2b and S6a below.
 
 1. **Keeping creatures home when the opponents' boards can kill.** 31 of 170 deaths (18%, 0.43 a game) came after the
    AI's own attack tapped the blockers that would have saved it. Fixing it means more creatures stay home, which
@@ -170,6 +171,23 @@ unless the AI held a flyer or reach creature it could pay for, which the tool ca
 
 When no kill is in sight, whether to attack or keep creatures home is still Forge's own judgement. The only change is
 that the danger line now scales with starting life (8 life at 40 instead of 4). (From "Still open in C2".)
+
+To address in training (from S1, decided 2026-12-09):
+
+- **S2a. Keep creatures home when the opponents' boards can kill.** 31 of 170 deaths to life (18%, 0.43 a game) came
+  after the AI's own attack tapped the blockers that would have saved it; in 4 of 11 looked at, only the opponents'
+  attacks together were lethal, in 2 a single opponent's kill was on the board. What it needs first: the dice in
+  `AiAttackController`'s aggression level taken out or seeded, so a fixed board gives the same attack each time and
+  a board can fail before the change. The round-sum tried in S1 (attacks of the opponents likely to come before the
+  AI untaps, added up in `ComputerUtil.predictNextCombatsRemainingLife`) is the starting point. Measure: own-attack
+  deaths per game (0.43; halving shows at about 48 games a side), against the AI's own damage dealt and kills, since
+  the cost is a weaker attack.
+- **S2b. The aggro profile.** `PlayerControllerAi.setupAutoProfile` calls a deck non-aggro only when it is named
+  "Control" or its average mana value, cut to a whole number, is above 3, so only from 4.0. All eleven test decks
+  (2.59–3.64) and 26 of the 32 precons play as aggro: blockers stay home only against a single lethal attack and the
+  life trade is not checked. To try: compare the uncut average, or set the profile from the deck's creature count and
+  plan instead of its mana values. It turns the whole table to defence, so measure both sides: deaths to life and
+  turn of death (S1's baseline) and game length.
 
 ### S3. How hard the table gangs up on the player closest to winning
 
@@ -205,6 +223,13 @@ of 26, and Karn's Bastion and Contagion Clasp were almost never activated. Most 
 other players' turns, which the AI does not plan. A related case is Helix Pinnacle (C1.11, left as is on purpose). It
 is fed a counter at a time on other players' turns instead of banking the mana for one big turn. The drip loses
 nothing toward 100, but the mana could have paid for spells. (From C4.5 and C1.11.)
+
+To address in training (from S1, decided 2026-12-09):
+
+- **S6a. Mana held for instants that save it.** In two baseline runs Aetherize was in hand with the mana to cast it at
+  three deaths, and never cast because the mana has to be open on the attacker's turn. `death_stats.py` counts
+  deaths with a payable answer (0.75 a game) and a payable wipe held; split out the instants among them first to
+  see how large this is.
 
 ### S7. What something is worth
 
