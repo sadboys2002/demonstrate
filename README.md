@@ -333,7 +333,10 @@ also writes the sheet next to the window picture (`x.sheet.png`).
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
 - The bridge's `{"t":"setup","lines":[...]}` command replaces the board from Forge's game-state format
   (players `p0`..`p3`, `p0` is you). It clears every zone, so give each player a library. `"seed": N` beside the
-  lines sets the seed of the AI's attack dice for the board's turns (`skill_test.py`). The turn number and the
+  lines sets the seed of the board's dice, the AI's attack dice and all others, so the board plays the same way
+  whatever was played before it (`skill_test.py`, the Kenrith boards of `defence_test.py`). The engine has one
+  random stream for all its threads (`Main.GameDice`): `start` with a seed and a board with a seed set it, a game
+  without a seed draws from SecureRandom. The turn number and the
   playable highlights are those of the new board straight away (`play_test.py setup_state`).
 
 ## Testing decks

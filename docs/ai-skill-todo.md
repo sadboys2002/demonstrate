@@ -464,8 +464,9 @@ median 172 before, 166 after.
   again. 91 trims in 96 games.
 - **Precon game 544** with the change: one attack for 3333 and 1666 damage, and 21 of the set's 28 AI thinking
   limits. Filed in `docs/open-bugs.md` as unexplained, not looked into.
-- **Dice outside the attack** (main-phase choices under a time limit, `defence_test.py kenrith_life_think`) are
-  not repeatable yet.
+- **Dice outside the attack** were not repeatable either. Since the fix of 2026-12-10 (`docs/open-bugs.md`, the
+  Kenrith board) a board's `seed` sets all the dice of its turns, and a second game on the same seed plays like the
+  first; the look-ahead's choices still depend on its time limit.
 
 ### S3. How hard the table gangs up on the player closest to winning
 

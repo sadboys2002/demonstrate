@@ -41,7 +41,7 @@ def my_turn(b, timeout=240):
     raise SystemExit("no game to set a board up in")
 
 
-def board(b, bfs, hands=("", "", "", ""), lives=(40, 40, 40, 40), extra=(), think=False, active="p0", phase="MAIN1", turn=5):
+def board(b, bfs, hands=("", "", "", ""), lives=(40, 40, 40, 40), extra=(), think=False, active="p0", phase="MAIN1", turn=5, seed=None):
     my_turn(b)
     keys = {l.split("=")[0] for l in extra}
     lines = [f"turn={turn}", f"activeplayer={active}", f"activephase={phase}", "removesummoningsickness=true"]
@@ -50,6 +50,7 @@ def board(b, bfs, hands=("", "", "", ""), lives=(40, 40, 40, 40), extra=(), thin
     lines += [f"p{i}library={LIB}" for i in range(4) if f"p{i}library" not in keys] + list(extra)
     cmd = {"t": "setup", "lines": lines}
     if not think: cmd["ai"] = "rules"
+    if seed is not None: cmd["seed"] = seed      # the board's dice: it plays the same way every time
     b.log = []; b.combat_log = []
     b.send(cmd)
     b.wait(lambda s: s["turn"] == turn and all(p["life"] == lives[i] for i, p in enumerate(s["players"])), "the new board", 30, idle_ok=False)
@@ -173,10 +174,10 @@ def t_poison_block(b):
 
 # ---- C2.2
 
-def ai_turn(b, bf, hand="", life=40, bfs=("Forest", "", ""), lives=(40, 40, 40), think=False, extra=(), timeout=150):
+def ai_turn(b, bf, hand="", life=40, bfs=("Forest", "", ""), lives=(40, 40, 40), think=False, extra=(), timeout=150, seed=None):
     """Opponent 1 gets this board at the end of my turn and plays one turn; I only pass. Returns opponent 1, and the
     attack it declared in b.combat_log."""
-    board(b, [bfs[0], bf, bfs[1], bfs[2]], ["", hand, "", ""], [lives[0], life, lives[1], lives[2]], extra, think, phase="MAIN2")
+    board(b, [bfs[0], bf, bfs[1], bfs[2]], ["", hand, "", ""], [lives[0], life, lives[1], lives[2]], extra, think, phase="MAIN2", seed=seed)
     b.wait(lambda s: over(s) or s["turn"] > 6, "opponent 1's turn to end", timeout, idle_ok=True)
     b.settle(0.5)
     return seat(b, 1)
@@ -261,20 +262,26 @@ def t_kenrith_life(b, think=False):
     print("== C2.4 Maze's End g401: at 5 life with Kenrith out and a hand to spend the mana on: it gains life" + (" (look-ahead)" if think else ""))
     lands = "Plains;Plains;Forest;Forest;Island;Swamp;Mountain;Forest"
     print("   Kenrith in hand with eight lands (the game): Kenrith and three mana for five life, or Kenrith and a Tireless Tracker")
+    # Each board is set with a seed. How the fixed rules spend the mana hangs on coin flips Forge makes by design
+    # (a counter on Kenrith in combat or not, a spell now or held), and without a seed the board got whatever the
+    # games before it had left of the stream: at 30 life it sometimes put three counters on Kenrith, cast the Map
+    # and used it up, and the check found nothing new in play (docs/open-bugs.md).
     o = ai_turn(b, lands, "Kenrith, the Returned King;Tireless Tracker;Expedition Map", life=5, think=think,
-                bfs=("Forest;Thermo-Alchemist", "Forest", "Forest"))
+                bfs=("Forest;Thermo-Alchemist", "Forest", "Forest"), seed=1)
     print(f"   after its turn: {o['life']} life; in play: {[c['name'] for c in o['battlefield'] if c['name'] not in lands]}")
     check(o["life"] >= 9, f"it gained life with Kenrith ({o['life']})")
     print("   Kenrith already out")
     o = ai_turn(b, lands + ";Kenrith, the Returned King", "Tireless Tracker;Expedition Map;Grizzly Bears", life=5, think=think,
-                bfs=("Forest;Thermo-Alchemist", "Forest", "Forest"))
+                bfs=("Forest;Thermo-Alchemist", "Forest", "Forest"), seed=1)
     gained = [l for l in b.log if l.startswith("LIFE") and "Kenrith" not in l]
     print(f"   after its turn: {o['life']} life; in play: {[c['name'] for c in o['battlefield'] if c['name'] not in lands]}")
     check(o["life"] >= 9, f"it gained life with Kenrith ({o['life']})")
     print("   at 30 life nothing is held back for the lifegain")
-    o = ai_turn(b, lands + ";Kenrith, the Returned King", "Tireless Tracker;Expedition Map;Grizzly Bears", life=30, think=think)
-    print(f"   after its turn: {o['life']} life; in play: {[c['name'] for c in o['battlefield'] if c['name'] not in lands]}")
+    o = ai_turn(b, lands + ";Kenrith, the Returned King", "Tireless Tracker;Expedition Map;Grizzly Bears", life=30, think=think, seed=1)
+    cast = [n for n in ("Tireless Tracker", "Expedition Map", "Grizzly Bears") if any(l.startswith("STACK_ADD") and f"cast {n}" in l for l in b.log)]
+    print(f"   after its turn: {o['life']} life; in play: {[c['name'] for c in o['battlefield'] if c['name'] not in lands]}; cast: {cast}")
     check(any(has(o, n) for n in ("Tireless Tracker", "Expedition Map", "Grizzly Bears")), "it casts from its hand as before")
+    check(bool(cast), "and the log has the cast")
 
 
 def t_kenrith_life_think(b): t_kenrith_life(b, True)

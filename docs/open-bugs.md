@@ -699,6 +699,33 @@ That is the fifth pair. The four before it each showed something, all of it sinc
   Tenth Doctor. The game went on and ended. `PlayAi` is upstream code no patch touches; the upstream side of the
   same seed took another course and did not meet it. Not looked into.
 
+- **Fixed (2026-12-10): a seed did not reach the game after the first one, and a board had no seed of its own
+  (bridge).** Seen as a flake: `defence_test.py`, C2.4 "Maze's End g401" on the fixed rules, "at 30 life nothing is
+  held back for the lifegain", check "it casts from its hand as before": 16 of 16 passed before S2a, then it failed
+  in about half the runs of the suite and never when the board ran alone.
+  - *What the AI did when it failed:* it attacked with Kenrith, put three +1/+1 counters on him in combat (six
+    mana), cast Expedition Map and used it up in the same turn (the "Looking at cards" prompt in the failing logs is
+    the Map's land being revealed). Nine mana spent, a card cast from the hand, nothing new left in play, so the
+    check, which looks at the battlefield, failed. Not a misplay and nothing held back for the lifegain. Replayed 45
+    times in one game the board takes this line 6 times, Tracker and Bears 22 times, the Tracker alone 14 times, the
+    Map kept 3 times.
+  - *Why it varied:* which line it takes hangs on coin flips Forge makes by design (a counter in combat or not, a
+    spell now or held: `ComputerUtilCard`, `CountersPutAi`), drawn from the game's random stream, and the board got
+    whatever the games before it had left of that stream. That was not repeatable: Forge keeps a stream per thread,
+    a new thread takes over the stream of the thread that starts it, and games run on pooled threads that outlive
+    them. `start`'s seed was set on the thread that reads the commands, so it reached the first game of a bridge;
+    a second game on the same seed (the suite starts one after a player has gone out) carried on the old threads'
+    streams. Shown by the board three times, a new game on seed 7, the board five times: the five differed from a
+    fresh bridge's first five. S2a did not make the stream unrepeatable; most likely it only shifted where
+    this board landed on it, by moving the attack's draws to a stream of their own (not shown).
+  - *Fix:* the bridge puts one stream in place before Forge starts any thread (`Main.GameDice`); every engine
+    thread shares it. `start` with a seed and a board `setup` with a seed set the seed on it; a game without a seed
+    draws from SecureRandom as before, so the app's games are unchanged. The three Kenrith boards (both versions)
+    are set with a seed, and the check also prints and checks the cast in the log. The check itself is as it was.
+  - *After:* a new game on the same seed replays a fresh bridge's sequence; the Kenrith boards alone three times and
+    the whole of `defence_test.py` ten times in a row: 0 failed every time, the same line each time (Tracker and
+    Bears).
+
 ## Plan of execution
 
 ### How the work is split

@@ -53,6 +53,35 @@ public final class Main {
     /** The project folder: the test decks are in decks/, the combo list in bridge/data/. */
     private static File root;
 
+    /**
+     * The one random stream of the engine. Forge keeps a stream per thread, which a new thread takes over from the
+     * thread that starts it, and runs a game on pooled threads that outlive it. A seed set on the thread that reads
+     * the commands therefore reached a first game and not the next: a second game on the same seed carried on the
+     * streams of the threads it happened to get, and a board set up in it played differently from run to run
+     * (docs/open-bugs.md, the Kenrith board of defence_test.py). So this stream is put in place before Forge starts
+     * any thread, every thread shares it, and a seed is set on it instead of on a new stream. Without a seed it
+     * draws from SecureRandom, as Forge's own streams do.
+     */
+    static final class GameDice extends Random {
+        private static final long serialVersionUID = 1L;
+        private final java.security.SecureRandom free = new java.security.SecureRandom();
+        private volatile Random seeded;
+
+        void seed(long seed) { seeded = new Random(seed); }
+        void unseed() { seeded = null; }
+
+        @Override
+        protected int next(int bits) {
+            Random r = seeded;
+            return (r != null ? r.nextInt() : free.nextInt()) >>> (32 - bits);
+        }
+
+        @Override
+        public void setSeed(long seed) { }   // called by Random's constructor; seeds come through seed()
+    }
+
+    private static final GameDice DICE = new GameDice();
+
     public static void main(String[] args) throws Exception {
         String assets = null;
         for (int i = 0; i < args.length - 1; i++) {
@@ -64,6 +93,9 @@ public final class Main {
             System.err.println("usage: demonstrate-bridge --assets <dir containing res/>");
             System.exit(2);
         }
+
+        // Every engine thread is started from here on and takes over this thread's random stream (see GameDice).
+        MyRandom.setRandom(DICE);
 
         // The protocol owns the real stdout; anything Forge prints goes to stderr instead.
         PrintStream protocolOut = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
@@ -212,8 +244,11 @@ public final class Main {
 
     private static void start(JsonObject cmd) {
         try {
+            // a seeded game rolls the same every time; a game without a seed rolls as Forge does on its own
             if (cmd.has("seed")) {
-                MyRandom.setRandom(new Random(cmd.get("seed").getAsLong()));
+                DICE.seed(cmd.get("seed").getAsLong());
+            } else {
+                DICE.unseed();
             }
             // the AI's attack dice are drawn from this seed, the turn and the player (docs/ai-skill-todo.md S2a)
             forge.ai.AttackDice.setSeed(cmd.has("seed") ? cmd.get("seed").getAsLong() : null);
@@ -273,9 +308,11 @@ public final class Main {
             }
             forge.game.GameState state = new forge.game.GameState();
             state.parse(lines);
-            // "seed": the attack dice of the board's turns (a board on one seed attacks the same way every time)
+            // "seed": the dice of the board's turns, the attack's and all others (a board on one seed plays the same
+            // way every time, whatever was played before it). The game's thread stands still while a board is set.
             if (cmd.has("seed")) {
                 forge.ai.AttackDice.setSeed(cmd.get("seed").getAsLong());
+                DICE.seed(cmd.get("seed").getAsLong());
             }
             forge.game.Game game = hm.getGame();
             BridgeGui g = gui;
