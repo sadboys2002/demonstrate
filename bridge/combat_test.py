@@ -57,6 +57,7 @@ class Bridge:
         t = m["t"]
         if t == "setupDone":
             self.setup_done = True
+            self.non_aggro = m.get("nonAggro", [])
         elif t == "state":
             self.state = m
             self.log = (getattr(self, "log", []) + [e["type"] + ": " + e["text"][:160].replace("\n", " ") for e in m["log"]])[-600:]

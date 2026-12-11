@@ -315,6 +315,18 @@ public final class Main {
                 DICE.seed(cmd.get("seed").getAsLong());
             }
             forge.game.Game game = hm.getGame();
+            // "decks": {"p1": "<precon name or .dck path>"}: that AI's attack profile (aggro or not) is read from the
+            // deck as at the start of a game (PlayerControllerAi.setupAutoProfile). Every other AI's is read again from
+            // the deck it started with, so a board never keeps the profile of the board before it.
+            java.util.Map<Integer, Deck> profileDecks = new java.util.HashMap<>();
+            if (cmd.has("decks")) {
+                JsonObject named = cmd.getAsJsonObject("decks");
+                for (int i = 0; i < game.getPlayers().size(); i++) {
+                    if (named.has("p" + i)) {
+                        profileDecks.put(i, loadDeck(named.get("p" + i).getAsString()));
+                    }
+                }
+            }
             BridgeGui g = gui;
             // The board is replaced on another engine thread while the game's own thread waits for the player. Nothing
             // may set the game going in the middle of it (seen as a ConcurrentModificationException in
@@ -330,6 +342,12 @@ public final class Main {
                     p.updateManaForView();
                 }
                 state.applyToGame(game);
+                for (int i = 0; i < game.getPlayers().size(); i++) {
+                    forge.game.player.Player p = game.getPlayers().get(i);
+                    if (p.getController() instanceof forge.ai.PlayerControllerAi aic) {
+                        aic.setupAutoProfile(profileDecks.getOrDefault(i, p.getRegisteredPlayer().getDeck()));
+                    }
+                }
                 // "ai": "rules" keeps the opponents on Forge's fixed rules, so a scripted scenario plays out the same
                 // way every time; otherwise they think ahead as they do in a real game.
                 boolean rulesOnly = cmd.has("ai") && "rules".equals(cmd.get("ai").getAsString());
@@ -362,6 +380,14 @@ public final class Main {
                 }
                 JsonObject done = new JsonObject();
                 done.addProperty("t", "setupDone");
+                // the AIs that play the board as a non-aggro deck, by seat ("p1")
+                JsonArray nonAggro = new JsonArray();
+                for (int i = 0; i < game.getPlayers().size(); i++) {
+                    if (game.getPlayers().get(i).getController() instanceof forge.ai.PlayerControllerAi aic && aic.pilotsNonAggroDeck()) {
+                        nonAggro.add("p" + i);
+                    }
+                }
+                done.add("nonAggro", nonAggro);
                 wire.send(done);
               }
             });

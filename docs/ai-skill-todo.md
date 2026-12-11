@@ -286,6 +286,7 @@ To address in training (from S1, decided 2026-12-09):
   life trade is not checked. To try: compare the uncut average, or set the profile from the deck's creature count and
   plan instead of its mana values. It turns the whole table to defence, so measure both sides: deaths to life and
   turn of death (S1's baseline) and game length.
+  Tried, not kept (2026-12-11): see "S2b" below.
 
 #### S2a. Creatures kept home when the opponents' boards can kill
 
@@ -459,7 +460,8 @@ median 172 before, 166 after.
 - **Whom the round's attackers aim at.** The sum sends every opponent's whole board at the AI. A narrower sum
   (only opponents for whom the AI is the likely target, S3's TableRead) would keep fewer creatures home. Not tried:
   no cost showed above the noise.
-- **The aggression level** is unchanged (see "The change"). With the aggro profile on nearly every deck it is S2b.
+- **The aggression level** is unchanged (see "The change"). With the aggro profile on nearly every deck it is S2b. S2b
+  left the profile as it was.
 - **The look-ahead** can still choose an attack that the round-sum then trims; the trimmed attack is not searched
   again. 91 trims in 96 games.
 - **Precon game 544** with the change: one attack for 3333 and 1666 damage, and 21 of the set's 28 AI thinking
@@ -467,6 +469,176 @@ median 172 before, 166 after.
 - **Dice outside the attack** were not repeatable either. Since the fix of 2026-12-10 (`docs/open-bugs.md`, the
   Kenrith board) a board's `seed` sets all the dice of its turns, and a second game on the same seed plays like the
   first; the look-ahead's choices still depend on its time limit.
+
+#### S2b. The aggro profile
+
+**State (2026-12-11): tried, not kept.** Two rules were tried in place of upstream's: the uncut average mana value
+above 3.0, and fewer than a quarter of the deck creatures. Neither cut deaths beyond the noise in precon games (the
+creature share, 96 games a side: deaths to life 2.85 to 2.79 a game, noise 0.14; own-attack deaths 0.38 to 0.33,
+noise 0.16), and games got about 2 turns longer. The bridge can now set a board's profile from a named deck, and
+`skill_test.py` has the boards, one of them recording the gap that is left.
+
+##### What the profile changes (step 1)
+
+`pilotsNonAggroDeck` is set once a game from the deck (`PlayerControllerAi.setupAutoProfile`, `forge-engine.patch`)
+and read in one place: `AiAttackController.notNeededAsBlockers`, where the attack lets its possible blockers go one by
+one, strongest first. The aggression level does not read it (it reads the profile's `PLAY_AGGRO`, false on
+`Default`), nor do the all-out assault and the look-ahead, except through the creatures this step keeps home.
+
+| | aggro | non-aggro |
+|---|---|---|
+| a creature stays home when letting it go means one opponent's next attack (with the AI's predicted blocks) would | kill: below 1 life, an unblocked "must be blocked" attacker, lethal poison, a commander's 21 | put it in danger: below a fifth of starting life (8 at 40), or below its life now when that is lower; poison above 7; the same must-be-blocked and commander cases |
+| after that creature | no smaller one is tried (upstream's `break`) | the same |
+| the life trade | not checked | a creature also stays home when the worst single counter-attack takes more life with it gone than it deals as an attacker (+1 at aggression 5 or more, up to +3 when the library is nearly empty); smaller ones are still tried |
+| S2a's round-sum | kept home when the whole round kills without it, smaller ones tried | the same |
+
+`PLAY_AGGRO=true` (only the `Reckless` profile) puts a non-aggro deck on the "kill" line but keeps the trade check.
+
+The rule as it was: "Control" in the deck's name, or `Deck.getAverageCMC() > 3`. That method divides two whole
+numbers, so the average is cut: 3.99 is 3, and only decks averaging 4.0 or more counted.
+
+##### Which decks each rule calls non-aggro
+
+Counted with Forge's own card data (a scratch tool on the bridge's classpath: every nonland card's mana value, the
+creature cards, `Classifier`'s tags). The seats are those of the precon check's 96 games (seeds 600 to 695).
+
+| rule | precons (of 184) | test decks (of 11) | seats in the precon games (of 384) |
+|---|---|---|---|
+| (a) today: average cut to a whole number, above 3 | 37 | 0 | 72 |
+| (b) the uncut average above 3.0 | 177 | 6: Atraxa 3.64, Kenrith 3.52, Ayli 3.11, Elminster 3.09, Kruphix 3.03, Satya 3.03 | 365 (293 change) |
+| (c) fewer than a quarter of the cards creatures (under 25 of 100) | 36, 8 of them also under (a) | 7: Atraxa 7, Elminster 8, Kenrith 17, Ayli 17, Ramirez 18, Phenax 21, Kruphix 24 | 70 (116 change, both ways) |
+
+What the numbers say:
+
+- **Commander decks have high curves.** The precons' average mana value has quartiles 3.41, 3.69 and 3.87 (lowest
+  2.40, highest 4.61); cut to a whole number, 142 of 184 are 3 and 36 are 4. A line at 3.0 was set for 60-card decks;
+  uncut, it calls 96% of precons non-aggro.
+- **The curve says nothing about the plan.** Average mana value and creature count correlate at 0.06 over the
+  precons. Today's 37 include Veloci-Ramp-Tor (41 creatures), Plunder the Graves (38), Dance of the Elements (36),
+  Symbiotic Swarm and Temur Roar (35): creature decks with a high curve.
+- **The tags mark cards, not plans.** 17 precons have an `alt-win` card, almost always one (an Approach of the Second
+  Sun, a Revel in Riches), and 13 of those have 25 creatures or more; `poison` is on 4, and Ixhel's toxic creatures
+  win by attacking anyway. `Classifier` has no mill tag: one deck has 8 or more cards that mill an opponent (Phenax,
+  20), no precon does. Every test deck whose plan is not combat damage (Kenrith's Gates, Elminster's Approach,
+  Ramirez's Treasure, Ayli, Phenax, Atraxa's planeswalkers) is already under 25 creatures, so the tags would add only
+  creature decks with one stray card. Rule (c) is the creature count alone.
+- (c) misreads voltron decks: Arm for Battle (12 creatures) and Aura of Courage (16) attack with one equipped or
+  enchanted creature. They keep blockers home more; the big attacker still goes when it deals more than it lets
+  through.
+
+The two candidates, both tried:
+
+1. **(b), the uncut average.** The rule as written meant, with the cut taken out. In Commander it turns nearly the whole
+   table to defence (95% of seats): the question this item asked.
+2. **(c), the creature share.** Reads the plan. About as many seats are non-aggro as today (70 against 72), but 116
+   change: the creature decks with high curves go back to aggro, the decks with few creatures become non-aggro. Of
+   the test decks the seven that do not win by attacking become non-aggro; Ezuri (32), Ixhel (28), Karlov (28) and
+   Satya (27) stay aggro. The quarter would have been a new hand-set number (not in the constants table, since the
+   change was not kept): the lower fifth of the precons (the share non-aggro today) and, among the test decks, the
+   line between the two kinds.
+
+##### The boards (step 2)
+
+`bridge/skill_test.py` can now give a board's AI the profile of a named deck: `setup` takes `"decks": {"p1": ...}`
+(a precon name or a `.dck` path), every other AI's profile is read again from the deck it started with, and
+`setupDone` reports the non-aggro seats (`bridge/src/demonstrate/bridge/Main.java`). Kenrith's Maze's End deck (17
+creatures, wins by its Gates) stands for a deck that does not win by combat, Ezuri's (32 creatures) for one that does.
+
+| board | what it holds | main | (b) | (c) |
+|---|---|---|---|---|
+| `danger`, `danger_think` | Kenrith's deck at 12 life with three Hill Giants; the next opponent has three Hill Giants, tapped (they do not block, they attack next), the last nothing | aggro: all three attack, ends at 3 | keeps two home, ends at 9 | keeps two home, ends at 9 |
+| `creature_deck` | Ezuri's deck on the same board: a creature deck attacks | all three | all three | all three |
+| `safe`, `safe_think` | Kenrith's deck at 30 life against two Grizzly Bears | all three | all three | all three |
+| `kenrith_wins` | Kenrith's deck with six Giants, every opponent at 3 | all out | all out | all out |
+| S2a's boards | their AI starts on Adaptive Enchantment (3.90, 25 creatures) | pass | `together_narrow` sends 3 of 5 (needs 4), `dead_anyway` sends 0 (non-aggro's danger check keeps everything home even when nothing saves it) | pass |
+
+On main, `danger` and `danger_think` failed for the reason named (all three sent, 3 life left). Since the change was
+not kept (below), they now record that behaviour as a known gap: the deck plays as aggro, all three Giants attack,
+it ends below 8 life. If they fail one day, the attack on that board has changed.
+
+##### Measured (step 3)
+
+Frozen builds in `build/deck_games/s2b` (`jars-base`: main with the bridge's `decks`; `jars-uncut`: (b);
+`jars-plan`: (c)), the precon check's seeds, four random precons a game, all AI, three games at a time, nothing else
+running. Main's two halves are a fresh baseline: S2a's change is in it.
+
+**Screen, seeds 600 to 647, 48 games a side** (noise: twice the standard error for 48 games a side, from main against (b); against (c) it is within 0.02, game length 4.6):
+
+| a game, every player | main | (b) uncut | (c) creatures | noise |
+|---|---|---|---|---|
+| deaths to life | 2.79 | 2.77 | 2.81 | 0.24 |
+| own attack tapped the blockers | 0.35 | 0.33 | 0.29 | 0.25 |
+| untapped creatures idle | 0.38 | 0.35 | 0.35 | 0.27 |
+| attackers sent an own turn | 1.05 | 0.96 | 1.03 | 0.15 |
+| players put out on its own turn | 0.74 | 0.74 | 0.73 | 0.02 |
+| rounds lived in danger | 0.34 | 0.44 | 0.49 | 0.19 |
+| game length in turns | 44.9 | 47.2 | 46.7 | 4.3 |
+| look-ahead errors (games) | 0 | 7 (2) | 5 (1) | |
+
+Neither moved beyond the noise. (c) went on: its attack held at main's, its own-attack deaths fell the most, and
+it passed every board; (b) took the attack down a little and broke two S2a boards.
+
+**Main against (c), seeds 600 to 695, 96 games a side.** The first measures from `death_stats.py --per-run`
+(noise for 96 games); those marked "by game" from `gangup_stats.py`, the difference game by game on the same seed
+and four decks, with its noise:
+
+| a game, every player | main | (c) | noise |
+|---|---|---|---|
+| deaths to life | 2.85 | 2.79 | 0.14 |
+| own attack tapped the blockers | 0.38 | 0.33 | 0.16 |
+| untapped creatures idle | 0.38 | 0.39 | 0.16 |
+| turn of death | 40.7 | 42.8 | 3.2 |
+| rounds lived in danger | 0.40 | 0.48 | 0.16 |
+| attackers sent an own turn | 1.03 | 0.97 | 0.12 |
+| own turns with an attack | 0.37 | 0.36 | 0.03 |
+| players put out on its own turn | 0.73 | 0.72 | 0.02 |
+| game length in turns, by game | 45.6 | 47.8 | +2.2 against 2.3 |
+| first player out, turn, by game | 34.7 | 36.7 | +2.1 against 2.1 |
+| seconds a game, by game | 180 | 203 | +22 against 23 |
+| AI thinking limits, by game | 0.22 | 0.17 | -0.05 against 0.19 |
+| look-ahead errors, by game | 0.05 | 0.11 | +0.06 against 0.11 |
+| attacks at the closest to losing (share) | 0.65 | 0.65 | 0.04 |
+
+Combat damage is left out: seed 681 with (c) has Okaun, Eye of Chaos double its power on each coin flip won and hit
+for 196609, which is the card, not a fault, and makes the mean meaningless. The look-ahead errors are one null
+(`origCard` in a rollout) in one game a side (main g661, (c) g645), the same error the precon check's own baseline
+had in g661: older than this change. No game had problems on either side.
+
+**The eleven-deck check**, S1's 24 games (`decks.sh`), once a side; by game, noise for 4 games:
+
+| deck in seat 1 | profile under (c) | game length, main → (c) | seconds | its deaths to life (of 4) |
+|---|---|---|---|---|
+| Ramirez | non-aggro | 50.8 → 48.5 | 199 → 193 | 4 → 3 |
+| Ayli | non-aggro | 49.3 → 50.8 | 215 → 214 | 3 → 2 |
+| Kruphix (Mana Pool) | non-aggro | 45.3 → 61.5 (+16, noise 12) | 156 → 359 (noise 163) | 3 → 3 |
+| Phenax (Mill) | non-aggro | 39.8 → 49.5 (+10, noise 3.5) | 184 → 236 (noise 34) | 4 → 3 |
+| Kenrith | non-aggro | 42.5 → 45.5 | 143 → 181 | 1 → 2 |
+| Ezuri | aggro | 40.0 → 41.0 | 137 → 157 (noise 18) | 1 → 2 |
+
+No engine or look-ahead error on either side; one AI thinking limit each. Nothing broke, but the two decks with
+the fewest creatures that do not win by combat damage (Kruphix, Phenax) played games 10 to 16 turns longer.
+
+##### Decided (2026-12-11)
+
+**Not kept.** Deaths to life and own-attack and idle-blocker deaths did not fall beyond the noise in the precon
+games, so the rule for keeping the change was not met; games got about 2 turns and 22 seconds longer (at the edge
+of the noise), and longer still for the test decks it turns non-aggro. Kept on the user's word: the bridge's
+`decks` for a board, and the boards, with `danger` recording today's attack. `PlayerControllerAi` is as upstream's
+rule was; no patch changed.
+
+Why so little moved: (c) changes 116 of 384 seats, and for those the non-aggro checks rarely decide anything in an
+ordinary game. Most deaths to life come from boards that overrun whatever stays home (main's 96 games, every seat: 48 of 274 to three or
+more creatures, 48 to flyers, 84 with no or one or two creatures in play), and S2a's round-sum already keeps home what the next round's attacks would kill
+through, for both profiles.
+
+##### What is left
+
+- **The `danger` board's gap.** A deck that cannot afford the counter-attack still sends everything on that board.
+  A narrower fix than the profile (the life-trade check on its own for every deck, or the danger line in S2a's
+  round-sum instead of 1 life) would fix that board without turning whole decks defensive. Not tried; measure as
+  above.
+- **The cut average** is still upstream's rule: 37 precons non-aggro, by curve, among them creature decks.
+- **S2a's cost to the attack** reads the same here: players put out on the AI's own turn 0.73 a game on main.
 
 ### S3. How hard the table gangs up on the player closest to winning
 
