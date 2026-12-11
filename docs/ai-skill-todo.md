@@ -681,9 +681,47 @@ took 50% to 135% of a core in 15 of 33 five-minute samples, from 13:33 to 13:48 
 precon games and the whole deck check); the load was a median 5.5, 8.6 at most. The look-ahead thinks against a
 clock, so seconds and thinking limits are the measures it touches most.
 
-Not kept: deaths to life rose a little, and own-attack and idle-blocker deaths did not fall beyond the noise. The
-second player went out later beyond the noise, and the creature deck in the eleven-deck check lost most of its
-attack.
+Not kept: deaths to life rose a little, and own-attack and idle-blocker deaths did not fall beyond the noise, so the
+rule for keeping a change was not met; and the creature deck in the eleven-deck check lost most of its attack. The
+second player going out later, beyond the noise against main's overnight run, is within it against a second run of
+main (below).
+
+##### A second run of main (2026-12-11)
+
+Every candidate above came out about 2.2 turns longer against the same one run of main, so main was run again on the
+same seeds (frozen `jars-main2`, a copy of `jars-base`'s jars, checked equal; results in `build/deck_games/s2b/main2`).
+Photo analysis took a core for the first ten minutes (to about 16:45), the machine was quiet after that (load around
+5 with the three games). By game on the same seeds, noise for 96 games:
+
+| | main, overnight | main, again | difference | noise |
+|---|---|---|---|---|
+| game length in turns | 45.6 | 46.4 | +0.8 | 2.0 |
+| first player out, turn | 34.7 | 35.5 | +0.8 | 1.7 |
+| second player out, turn | 41.5 | 42.0 | +0.5 | 1.9 |
+| seconds a game | 180 | 188 | +7 | 17 |
+| deaths to life, every player | 2.85 | 2.83 | | 0.12 |
+| untapped creatures idle | 0.38 | 0.43 | | 0.17 |
+| engine errors | 0.04 | 0.74 | +0.70 | 1.48 |
+
+The same code moved by most of a turn between two runs: the look-ahead thinks against a clock, so games on one seed
+part ways (11 of 96 were identical between main and the line). Main's engine errors this time are nearly all game
+633's look-ahead timeouts, the same game that gave the line its errors: not the line's doing.
+
+The line against this run of main moves nothing beyond the noise, either way:
+
+| by game, or a game every player | main, again | line | difference | noise |
+|---|---|---|---|---|
+| game length in turns | 46.4 | 47.8 | +1.5 | 1.9 |
+| second player out, turn | 42.0 | 43.7 | +1.6 | 1.8 |
+| seconds a game | 188 | 202 | +15 | 18 |
+| deaths to life | 2.83 | 2.90 | +0.07 | 0.12 |
+| own attack tapped the blockers | 0.39 | 0.35 | -0.04 | 0.17 |
+| untapped creatures idle | 0.43 | 0.28 | -0.15 | 0.17 |
+| attackers sent an own turn | 0.99 | 1.03 | +0.04 | 0.11 |
+
+The decision stands (deaths did not fall, and the creature deck's lost attack in the deck check is real), but
+"games got longer" is no longer a finding for the line, nor, by the same token, for (b) and (c), whose +2.2 against
+the overnight run would be about +1.4 against this one.
 
 ##### What is left
 
@@ -692,8 +730,9 @@ attack.
   tell the two apart (the line only for a deck whose attack does not win, or only when the AI is the round's likely
   target, S3's TableRead). Not tried.
 - **Every candidate against the same baseline came out about 2.2 turns longer** ((b) +2.2 on its 48, (c) +2.2, the
-  line +2.3 on 96). The comparisons share main's one run, so a run of main that came out short by chance would show
-  in all of them. A second run of main on the same seeds would say how much of it is the changes.
+  line +2.3 on 96). Answered by a second run of main (above): main itself came out 0.8 turns longer, and the line is
+  1.5 longer against it, within the noise. With game length moving most of a turn between runs of the same code, a
+  candidate judged on length is better measured against both runs of main, or on more seeds.
 - **The cut average** is still upstream's rule: 37 precons non-aggro, by curve, among them creature decks.
 - **S2a's cost to the attack** reads the same here: players put out on the AI's own turn 0.73 a game on main.
 
