@@ -475,8 +475,9 @@ median 172 before, 166 after.
 **State (2026-12-11): tried, not kept.** Two rules were tried in place of upstream's: the uncut average mana value
 above 3.0, and fewer than a quarter of the deck creatures. Neither cut deaths beyond the noise in precon games (the
 creature share, 96 games a side: deaths to life 2.85 to 2.79 a game, noise 0.14; own-attack deaths 0.38 to 0.33,
-noise 0.16), and games got about 2 turns longer. The bridge can now set a board's profile from a named deck, and
-`skill_test.py` has the boards, one of them recording the gap that is left.
+noise 0.16), and games got about 2 turns longer. A narrower fix for every deck, S2a's round held above the danger
+line, fixed the board but was not kept either (see "The danger line in the round"). The bridge can now set a board's
+profile from a named deck, and `skill_test.py` has the boards, one of them recording the gap that is left.
 
 ##### What the profile changes (step 1)
 
@@ -627,16 +628,72 @@ of the noise), and longer still for the test decks it turns non-aggro. Kept on t
 rule was; no patch changed.
 
 Why so little moved: (c) changes 116 of 384 seats, and for those the non-aggro checks rarely decide anything in an
-ordinary game. Most deaths to life come from boards that overrun whatever stays home (main's 96 games, every seat: 48 of 274 to three or
-more creatures, 48 to flyers, 84 with no or one or two creatures in play), and S2a's round-sum already keeps home what the next round's attacks would kill
-through, for both profiles.
+ordinary game. Most deaths to life come from boards that overrun whatever stays home (main's 96 games, every seat:
+48 of 274 to three or more creatures, 48 to flyers, 84 with no or one or two creatures in play), and S2a's round-sum
+already keeps home what the next round's attacks would kill through, for both profiles.
+
+##### The danger line in the round (tried 2026-12-11, not kept)
+
+The narrower fix for the `danger` board, for every deck whatever its profile. Of the two named above, only one fixes
+the board. The life-trade check does not: a Hill Giant deals 3 attacking and its absence costs 3 in the counter-attack,
+and the check keeps a creature home only when the cost is larger. Tried: S2a's round-sum keeps a creature home when
+releasing it would leave the AI below the danger line after the round (the profile's `AI_IN_DANGER_THRESHOLD` scaled to
+starting life, 8 at 40, or its life now when lower, without the profile's dice), when keeping everything home holds
+that line; otherwise only staying alive counts, as in S2a. Multiplayer only, like S2a; the assault that kills a player
+(`heldBackFromAssault`) unchanged. In `RoundDanger.dangerLine` and `leavesAtLeast` and
+`AiAttackController.notNeededAsBlockers`; no new hand-set number. The code is kept uncommitted in
+`build/deck_games/s2b/line-code`.
+
+Boards: `danger` and `danger_think` kept two Giants home and ended at 9; Ezuri's deck on the same board did too (the
+line does not read the deck); S2a's `together_narrow` (10 life, five Giants, 6 and 6 against it) sent one instead of
+four and ended the round at 10 instead of 1. Every other board as before.
+
+Main against the line, seeds 600 to 695, 96 games a side (frozen `jars-line`; main's runs are those above):
+
+| a game, every player | main | line | noise |
+|---|---|---|---|
+| deaths to life | 2.85 | 2.90 | 0.11 |
+| own attack tapped the blockers | 0.38 | 0.35 | 0.17 |
+| untapped creatures idle | 0.38 | 0.28 | 0.16 |
+| turn of death | 40.7 | 42.5 | 2.8 |
+| attackers sent an own turn | 1.03 | 1.03 | 0.12 |
+| own turns with an attack | 0.37 | 0.37 | 0.03 |
+| players put out on its own turn | 0.73 | 0.72 | 0.02 |
+| game length in turns, by game | 45.6 | 47.8 | +2.3 against 2.3 |
+| second player out, turn, by game | 41.5 | 43.7 | +2.2 against 2.0 |
+| seconds a game, by game | 180 | 202 | +22 against 23 |
+| AI thinking limits, by game | 0.22 | 0.69 | +0.47 against 0.82 |
+| engine errors, by game | 0.04 | 0.39 | +0.34 against 0.64 |
+| attacks at the closest to losing (share) | 0.65 | 0.63 | 0.04 |
+
+The errors are older than the change: game 664's 30 stack overflows (a tap cost's replacement check, no frame of the
+attack code) happen on that seed in the precon check's upstream run with no patch; game 633's 38 thinking limits are
+in the look-ahead's playouts; game 662's null is the one already in `docs/open-bugs.md`. The look-ahead trimmed an
+attack to keep a blocker home 129 times against 96 on main.
+
+The eleven-deck check, by game, 4 games a deck: Ezuri's creature deck sent 0.37 attackers an own turn against 1.62
+and put out 1 player against 4 (deaths to life 3 against 1, wins 1 against 2); Ayli's games 49 to 72 turns (+23,
+noise 21); the others level. No engine or look-ahead error beyond one each in Kruphix's games; Phenax's games had
+three thinking limits (none on main).
+
+Conditions: the machine was not idle as it was for main's overnight runs. macOS's photo analysis (`mediaanalysisd`)
+took 50% to 135% of a core in 15 of 33 five-minute samples, from 13:33 to 13:48 and from 14:43 to the end (the last
+precon games and the whole deck check); the load was a median 5.5, 8.6 at most. The look-ahead thinks against a
+clock, so seconds and thinking limits are the measures it touches most.
+
+Not kept: deaths to life rose a little, and own-attack and idle-blocker deaths did not fall beyond the noise. The
+second player went out later beyond the noise, and the creature deck in the eleven-deck check lost most of its
+attack.
 
 ##### What is left
 
 - **The `danger` board's gap.** A deck that cannot afford the counter-attack still sends everything on that board.
-  A narrower fix than the profile (the life-trade check on its own for every deck, or the danger line in S2a's
-  round-sum instead of 1 life) would fix that board without turning whole decks defensive. Not tried; measure as
-  above.
+  The danger line in the round fixes it and costs the creature decks their attack; anything narrower would have to
+  tell the two apart (the line only for a deck whose attack does not win, or only when the AI is the round's likely
+  target, S3's TableRead). Not tried.
+- **Every candidate against the same baseline came out about 2.2 turns longer** ((b) +2.2 on its 48, (c) +2.2, the
+  line +2.3 on 96). The comparisons share main's one run, so a run of main that came out short by chance would show
+  in all of them. A second run of main on the same seeds would say how much of it is the changes.
 - **The cut average** is still upstream's rule: 37 precons non-aggro, by curve, among them creature decks.
 - **S2a's cost to the attack** reads the same here: players put out on the AI's own turn 0.73 a game on main.
 
