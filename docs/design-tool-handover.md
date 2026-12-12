@@ -29,7 +29,7 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | 2, the rest | The lobby, overlays and draft screens (`DemonstrateApp.swift`, `Draft.swift`) read tokens; rarity colors are tokens; `TokenNotice` shows on screen when an override is in use or a token file has a problem; the sheet has lobby and draft sections | 58d25c4 |
 | Review | The app and the scan read Penpot arithmetic (`{scale.font.11} * 1.5`); a snapshot waits for the card pool; the pull checks the certificate | 02aa9ae, 718704c |
 | 5 | The tuning panel (`TuningPanel.swift`): Design > Tuning Panel (Option-Command-T) or `DEMONSTRATE_TUNE=1` | 29d3550 |
-| Menu | The main menu (`MainMenu.swift`) in place of the lobby: Play, Stats, Manage, Settings in a right-hand pane, with `menu.*` tokens; the sheet's lobby section redrawn as the menu pane; nine menu screens in `snap-screens.py` | see `git log` |
+| Menu | The main menu (`MainMenu.swift`) in place of the lobby: Play, Stats, Manage, Settings in a right-hand pane, with `menu.*` tokens; the sheet's lobby section redrawn as the menu pane; nine menu screens in `snap-screens.py` | 7d1580f |
 
 - **The token file** holds 756 tokens: 36 colors, 679 roles and 41 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
@@ -39,7 +39,7 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 - **Penpot's Mockups page** is the user's: a blank 1280 × 800 board ("Screen name") and a board of notes. No script
   clears it. The user draws new screens there for Claude to build; read a board with the MCP tools (its shapes, the
   tokens they are bound to, and an exported picture) and build the SwiftUI view from it with `Theme` and `Metric`.
-- **Penpot's Reference page** was retaken at 58d25c4. Nothing visible in those 20 screens has changed since.
+- **Penpot's Reference page** was retaken at 7d1580f: 27 screens, nine of them the main menu's pages.
 - **Checked each time:** snapshot comparisons, a live override that changed the running app and reverted exactly, and
   a pull that matched the repo after each push.
 
