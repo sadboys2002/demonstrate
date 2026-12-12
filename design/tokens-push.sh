@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Pushes the app's token file into Penpot: for every token set in the file, the Penpot set of the same name gets
 # exactly the file's tokens (missing ones added, changed ones updated, others removed), and the active sets follow
-# the file's $metadata. Use it after changing tokens in code, so Penpot shows what the app ships.
+# the file's $metadata. Use it after changing tokens in code, so Penpot shows what the app ships. Shapes bound to
+# tokens (the Components page) are bound again afterwards, so they show the new values.
 #
 # usage: design/tokens-push.sh [token file, default app/Resources/demonstrate.tokens.json]
 # Needs the local Penpot MCP server (npx -y @penpot/mcp@2.20.0) and the Penpot MCP plugin connected in the file.
@@ -51,6 +52,38 @@ for (const [setName, tokens] of Object.entries(want)) {
   if (set.active !== active.includes(setName)) set.toggleActive();
   report[setName] = { tokens: set.tokens.length, added, updated, removed, active: set.active };
 }
+// Penpot doesn't redraw shapes bound to a token whose value the plugin changed (an edit in its Tokens panel does);
+// binding them again does. Applying a token a shape already has takes it off, as clicking it in the panel does, so
+// every binding is applied twice: off, then on again with the new value. Bindings land a moment after the call.
+const byName = new Map(cat.sets.flatMap(s => s.active ? s.tokens : []).map(t => [t.name, t]));
+const back = penpot.currentPage;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+let rebound = 0, lost = 0, missing = new Set();
+for (const page of penpot.currentFile.pages) {
+  const jobs = [];
+  const walk = s => {
+    if (s.tokens && Object.keys(s.tokens).length) {
+      const props = {};
+      for (const [prop, name] of Object.entries(s.tokens)) if (name) (props[name] = props[name] || []).push(prop);
+      for (const [name, list] of Object.entries(props)) {
+        if (byName.has(name)) jobs.push([s, byName.get(name), list]); else missing.add(name);
+      }
+    }
+    (s.children || []).forEach(walk);
+  };
+  page.root.children.forEach(walk);
+  if (!jobs.length) continue;
+  await penpot.openPage(page);
+  for (const [s, t, list] of jobs) s.applyToken(t, list);   // off
+  await pause(800);
+  for (const [s, t, list] of jobs) s.applyToken(t, list);   // on, with today's value
+  await pause(800);
+  for (const [s, t, list] of jobs) { if (list.every(p => s.tokens[p] === t.name)) rebound++; else { s.applyToken(t, list); lost++; } }
+}
+if (back) await penpot.openPage(back);
+if (lost) report.reboundLate = lost;   // bound once more after the check; worth a look if this ever shows
+report.rebound = rebound;
+if (missing.size) report.boundToMissingTokens = [...missing];
 return report;
 """ % (json.dumps(sets), json.dumps(active)))
 PY

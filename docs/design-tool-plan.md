@@ -281,25 +281,42 @@ nothing. Only the address changes, to match Forgejo's.
   motion.
 - **Live caveat:** an animation already playing keeps its timing; a change to `motion.*` applies from the next event.
 
-### Phase 3: Reference boards and a component sheet in Penpot
-- Add `tools/snap-screens.sh`, which runs the app with the existing hooks (`DEMONSTRATE_AUTOSTART`, `_SCRIPT`,
-  `_SNAPSHOT`, `_MY_DECKS_SHEET`, `_IMPORT`) and writes one 2x PNG per screen to `build/screens/`. Screens:
-  - the lobby
-  - My decks
-  - deck import
-  - a game at main phase, during combat, and with the stack in use
-  - each kind of question (choose, distribute, order, confirm, input), using the script's `{"ask": …}` samples
-  - the inspector
-  - emotes and animations
+### Phase 3: Reference boards and a component sheet in Penpot (done, 2026-12-12)
+- **`design/snap-screens.py [--app <binary>] [name ...]`** runs the app with its test hooks and writes a 2x picture
+  of each screen to `build/screens/`, plus `screens.json` listing them with titles. It takes about six minutes for
+  20 screens:
+  - lobby, My Decks and deck import
+  - the game in all three card styles, at main phase on a fixed board
+  - the inspector, combat while declaring attackers, a spell on the stack, a life-loss animation and an emote
+  - the five kinds of question
   - Planechase
-  - the draft screens, once they land
-
-  It reuses the script steps that already exist. The app's behavior doesn't change.
-- Claude uploads the PNGs to a "Reference" page in Penpot with the MCP server, one board per screen with its name
-  and date. Running it again replaces the boards.
-- Claude also builds a small **component sheet** in Penpot with every shape bound to tokens: a card tile in each of
-  its states, the badges, a panel, the prompt bar and buttons, the mana pips and a question dialog. Then a token
-  change shows in Penpot as well as in the app.
+  - the three Booster Draft screens: choosing a set, picking, and the deck builder. A draft run to the end is
+    deleted again from Forge's draft folder.
+  The app's behaviour doesn't change, and test runs leave your settings alone.
+- **`design/screens-upload.py`** puts them on Penpot's **Reference** page, one board per screen, named with its title,
+  the app's version and the date, four to a row. It owns that page: each run replaces its boards. Draw over them on a
+  page of your own.
+- **`design/component-sheet.js`** (run it with `design/penpot-mcp.py code design/component-sheet.js`) draws the
+  **Components** page, with every color, size, radius, line width and type size bound to its token. It owns that page
+  and redraws it from scratch each time. It holds:
+  - every color token
+  - card tiles in each state (plain, actionable, selectable, chosen, attacked), with their badges and pills
+  - text-only tiles in every frame color
+  - mana pips
+  - an opponent's seat panel
+  - a question dialog
+  - the type scale: each of the 23 sizes drawn at its size, with the roles that use it, for open question 3
+  It's a token test bench rather than a pixel copy: shapes sit at fixed positions, so a wider tile doesn't push its
+  strength box along. The Reference page has the real screens.
+- **Edits in Penpot's Tokens panel** show on the sheet at once, and in the app through `design/tokens-pull.sh`.
+- **Pushes re-bind.** A token value changed through the plugin doesn't redraw the shapes bound to it, and applying a
+  token a shape already has *removes* it, as clicking it in the panel does. Bindings also land a moment after the
+  call. So `design/tokens-push.sh` now ends by applying every binding twice, off and then on, with a pause after
+  each pass. Checked: a push that widened tiles, rounded the corner scale step and turned the green frame pink
+  redrew the sheet that way. Pushing the repo file back gave a picture identical to the start, and all 439
+  bindings were still there.
+- **Not covered:** the sheet doesn't draw the lobby or draft parts, because those files have no size tokens yet
+  (Phase 2's "Not done").
 
 ### Phase 4: Sync (colors done, 2026-12-12)
 Brought forward ahead of Phases 2 and 3, so colors can be tuned now. The scripts carry over unchanged to sizes and
