@@ -38,14 +38,12 @@ Short animations when certain things happen. Examples:
 - two cards meld
 - a player gains life
 
-### Keyword icons on cards
-Cards are drawn as small boxes with a name and an image, so their keyword
-abilities aren't visible. Give each card small icons for its keywords
-(trample, deathtouch and so on). MTG Arena does something similar. Start by
-looking at the icon options.
-
 ## Done
 
 ### Deck import
 Paste or open a decklist (Moxfield, Archidekt, MTGO, Arena, plain text), check it, save it to My decks and play it
 in any seat without a restart; rename, re-import and delete. See "Importing a deck" in README.md.
+
+### Keyword icons on cards
+Permanents show Forge's own keyword icons (flying, trample, protection...) on the table, and the side pane names
+them. Settings can turn them off. See "Card styles" in README.md.

@@ -374,6 +374,8 @@ struct Card: Decodable, Identifiable, Equatable {
     var damage: Int
     var counters: [String: Int]
     var attachedTo: Int?
+    /// Keyword icons of a permanent (flying, trample, protection...), as Forge's card views would draw them.
+    var icons: [KeywordIcon]?
 
     var isLand: Bool { land ?? false }
     var isCreature: Bool { creature ?? false }

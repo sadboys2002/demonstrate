@@ -152,6 +152,13 @@ looked up a board at a time and cached in `engine/cache/demonstrate-images`; tok
 drawn. A new style is a case in `TileStyle` and a face in `CardTile` (`app/Sources/Demonstrate/CardViews.swift`).
 `DEMONSTRATE_TILES=art|scan|text` picks a style for one run.
 
+Permanents carry **keyword icons** (flying, trample, deathtouch, hexproof, protection from a color...) in every
+style, and the side pane lists them in words. They are Forge's own: the bridge sends each battlefield card's icons
+as Forge's card views pick them (`StateWriter.abilityIcons`, from `FSkinProp.iconsFromCardState`: double strike
+hides first strike, protection from two colors is one icon), with each icon's place in
+`res/skins/default/sprite_ability.png`, and the app cuts them out of that picture (`KeywordIcons.swift`). Hover an
+icon for its name; past six on a tile (four on a scan) the rest is a "+n". Settings can turn them off.
+
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app

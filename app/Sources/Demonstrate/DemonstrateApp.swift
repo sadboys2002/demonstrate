@@ -43,6 +43,7 @@ struct DemonstrateApp: App {
                 .preferredColorScheme(.dark)
                 .onAppear {
                     CardImages.shared.cacheDir = engine.root?.appendingPathComponent("engine/cache/demonstrate-images")
+                    KeywordIconImages.shared.engineDir = engine.root?.appendingPathComponent("engine")
                     engine.launch()
                     DebugPilot.shared.attach(engine)
                 }

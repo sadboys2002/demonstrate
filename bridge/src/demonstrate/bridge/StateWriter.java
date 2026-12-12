@@ -584,6 +584,12 @@ final class StateWriter {
             o.addProperty("colors", s.getColors() == null ? "" : s.getColors().toString());
             o.addProperty("land", s.isLand());
             o.addProperty("creature", s.isCreature());
+            if (c.getZone() == forge.game.zone.ZoneType.Battlefield) {
+                JsonArray icons = abilityIcons(s);
+                if (!icons.isEmpty()) {
+                    o.add("icons", icons);
+                }
+            }
         } else {
             o.addProperty("name", "Face-down card");
             o.addProperty("type", "");
@@ -608,6 +614,32 @@ final class StateWriter {
             o.addProperty("attachedToPlayer", ap.getId());
         }
         return o;
+    }
+
+    /**
+     * The keyword icons Forge's own card views draw for a permanent (flying, trample, deathtouch, hexproof or
+     * protection from a color...), as [name, x, y] of the 80x80 picture in res/skins/default/sprite_ability.png.
+     * Forge picks them (FSkinProp.iconsFromCardState: double strike hides first strike, protection from several
+     * colors is one icon). The commander mark is left out: the app writes "Cmdr" on the tile.
+     */
+    static JsonArray abilityIcons(CardStateView s) {
+        JsonArray out = new JsonArray();
+        try {
+            for (forge.localinstance.skin.FSkinProp prop : forge.localinstance.skin.FSkinProp.iconsFromCardState(s)) {
+                if (prop.getType() != forge.localinstance.skin.FSkinProp.PropType.ABILITY
+                        || prop == forge.localinstance.skin.FSkinProp.IMG_ABILITY_COMMANDER) {
+                    continue; // the ring-bearer's icon lives on another sprite
+                }
+                JsonArray icon = new JsonArray();
+                icon.add(prop.name().substring("IMG_ABILITY_".length()).toLowerCase(java.util.Locale.ROOT));
+                icon.add(prop.getCoords()[0]);
+                icon.add(prop.getCoords()[1]);
+                out.add(icon);
+            }
+        } catch (RuntimeException ex) {
+            System.err.println("[bridge] keyword icons of " + s.getName() + ": " + ex);
+        }
+        return out;
     }
 
     /**

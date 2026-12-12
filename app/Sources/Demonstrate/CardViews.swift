@@ -180,6 +180,7 @@ struct CardTile: View {
     @ObservedObject private var tiles = TileSettings.shared
     @ObservedObject private var images = CardImages.shared
     @AppStorage("showCardImages") private var showImages = true
+    @AppStorage("showKeywordIcons") private var showIcons = true
     let card: Card
     var large = false
     var interactive = true
@@ -316,6 +317,7 @@ struct CardTile: View {
                 Spacer(minLength: 0)
                 if large { ManaCostView(symbols: card.costSymbols, size: 12).fixedSize().layoutPriority(1) }
             }
+            iconRow
             Spacer(minLength: 0)
             combatPill
             HStack(alignment: .bottom, spacing: 3) {
@@ -350,6 +352,11 @@ struct CardTile: View {
                 .padding(4)
             }
             VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    iconRow
+                }
+                .padding(.top, size.height * 0.12)
                 Spacer(minLength: 0)
                 combatPill
                 statusPill(badges(short: true))
@@ -404,6 +411,10 @@ struct CardTile: View {
                     frameFill.opacity(0.8)
                 }
                 VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        iconRow
+                    }
                     Spacer(minLength: 0)
                     combatPill
                     statusPill(badges())
@@ -424,6 +435,14 @@ struct CardTile: View {
     }
 
     // MARK: parts the faces share
+
+    /// The permanent's keyword icons (Settings can turn them off).
+    @ViewBuilder private var iconRow: some View {
+        if showIcons, let icons = card.icons, !icons.isEmpty {
+            KeywordIconRow(icons: icons, size: style == .scan ? 11 : (large ? 15 : 13),
+                           limit: style == .scan ? 4 : (large ? 7 : 6))
+        }
+    }
 
     @ViewBuilder private var combatPill: some View {
         if let note = combatNote {
@@ -697,6 +716,7 @@ final class CardImages: ObservableObject {
 struct SettingsView: View {
     @ObservedObject private var tiles = TileSettings.shared
     @AppStorage("showCardImages") private var showImages = true
+    @AppStorage("showKeywordIcons") private var showIcons = true
 
     var body: some View {
         Form {
@@ -708,6 +728,10 @@ struct SettingsView: View {
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Show card pictures from Scryfall", isOn: $showImages)
             Text("Off: cards are drawn without pictures, on the table and in the side pane.")
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle("Show keyword icons on permanents", isOn: $showIcons)
+            Text("Flying, trample, deathtouch, protection and the rest as small icons on the table, Forge's own set; "
+                 + "hover one for its name. The side pane lists them in words.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
@@ -738,11 +762,17 @@ struct CardInspector: View {
                 }
                 Text(card.type).font(.system(size: 11.5)).foregroundStyle(Theme.dim)
                 ScrollView {
-                    Text(card.plainText)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 6) {
+                        // in the scrolling part: a fixed row here would take its height from the picture
+                        if let icons = card.icons, !icons.isEmpty {
+                            KeywordIconLegend(icons: icons)
+                        }
+                        Text(card.plainText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                    }
                 }
                 .frame(maxHeight: showImages && images.image(for: card) != nil ? 90 : 220)
                 if let p = card.power, let t = card.toughness {
