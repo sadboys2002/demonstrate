@@ -59,6 +59,15 @@ in a Penpot tab, because the plugin is the bridge. The token export's exact JSON
 - **Sketch** is the closest runner-up. It's a native Mac app with a local MCP server that has full read and write
   access. Its token export covers colors and text styles only. Most of the tuning this app needs is sizes, radii,
   spacing and motion, and Sketch would leave all of that in hand-written JSON.
+- **DetailsPro** is the native SwiftUI option. You lay out a design from real SwiftUI pieces (stacks, text,
+  shapes, modifiers) and export it as SwiftUI code to Xcode or Swift Playgrounds. The basics are free. But the
+  export only goes one way, and it can't open or show the app's existing views: the card tiles, the table and the
+  playmats are custom drawing fed by the engine's game state. There's no MCP server, no API and no tokens, and the
+  designs live in its own `.detailspro` format, synced over iCloud. On the Mac it's a Catalyst port of the iPad
+  app. Reviewers say the exported code works for mockups but needs real cleanup before it could ship. So it suits
+  sketching a **new** screen the SwiftUI way and pasting the code in as a starting point. It can't fine-tune the
+  screens that exist, and Claude couldn't read or change its designs. It could sit beside Penpot for that one job,
+  but it doesn't replace the token pipeline.
 - **Code-first canvases** such as Paper and Pencil keep designs as HTML or as files in the repository. They're
   built to produce web code, so they bring little to a SwiftUI app.
 
@@ -252,4 +261,5 @@ Settled:
 - [Smashing Magazine: Penpot is experimenting with MCP servers](https://smashingmagazine.com/2026/01/penpot-experimenting-mcp-servers-ai-powered-design-workflows/)
 - [W3C Design Tokens Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/)
 - [Figma MCP server](https://developers.figma.com/docs/figma-mcp-server/), [write to canvas](https://developers.figma.com/docs/figma-mcp-server/write-to-canvas), [plans and permissions](https://developers.figma.com/docs/figma-mcp-server/plans-access-and-permissions)
+- [DetailsPro](https://detailspro.app/), [App Store listing](https://apps.apple.com/us/app/detailspro/id1524366536), [pricing](https://detailspro.app/pricing/)
 - [Sketch MCP server](https://sketch.com/docs/mcp-server), [Sketch design token export](https://sketch.com/updates/design-tokens)
