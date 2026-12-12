@@ -3,9 +3,14 @@
 The goal is a design tool for fine-tuning how Demonstrate looks and feels: its colors, type sizes, corners, spacing and
 motion. A change made in the tool should show up in the running app without a rebuild.
 
-Status: **for review.** No app code has changed yet. The open questions are at the end.
+Status: **decided: Penpot, self-hosted under OrbStack, run by you** (2026-12-12). No app code has changed yet.
+Phase 0 starts once you say Penpot is running. The open questions that remain are at the end.
 
 ## Recommendation: Penpot, self-hosted under OrbStack
+
+**Decision (2026-12-12):** you host Penpot yourself under OrbStack. Your setup is in `~/lab/penpot`: its own compose
+project `penpot`, Penpot 2.20.0, at `https://penpot.orb.local`, with mail at `https://mail.penpot.orb.local`. The
+steps that are left are under [Setting up Penpot](#setting-up-penpot) below.
 
 Penpot is the right choice, as you suggested. Run it in OrbStack next to Forgejo.
 
@@ -105,15 +110,52 @@ Game rule thresholds such as `lethal` and `warnAt` aren't design values. They st
 ## Phases
 
 ### Phase 0: Spike, no app code (about an hour, with you)
-- Add Penpot to OrbStack with Penpot's official docker compose file: frontend, backend, exporter, Postgres and
-  Valkey. Turn on password login and access tokens, and turn off email verification. Plain http on `*.orb.local`
-  also needs `disable-secure-session-cookies`.
-- **You** create your account on the local instance, plus an access token for the pull script.
-- Connect Claude Code to Penpot's MCP server and open the MCP plugin in a Penpot tab.
+Starts once Penpot is running and the MCP plugin is connected (see [Setting up Penpot](#setting-up-penpot)).
+- Check that Claude Code can reach Penpot's MCP server: list the files, read a board, change a shape.
 - Import a first token set built from today's `Theme` values. Export it again and check the round trip, so we know
   the exact JSON shape before writing the parser.
-- Also check the 2.20 token API endpoint and what it returns.
+- With your access token, call the 2.20 token API and see what it returns.
+- Upload one screenshot from `DEMONSTRATE_SNAPSHOT` as a board, to try the reference-board path.
 
+## Setting up Penpot
+
+You do these steps. Claude doesn't create accounts or change files outside the repo.
+
+**What's already done in `~/lab/penpot`:** `compose.yaml` follows Penpot's official file
+(`https://raw.githubusercontent.com/penpot/penpot/main/docker/images/docker-compose.yaml`) and pins 2.20.0. The
+secret key and database password are your own, in `.env`, and telemetry is off. OrbStack serves it over HTTPS at
+`penpot.orb.local` (frontend port 8080) and `mail.penpot.orb.local` (Mailpit). HTTPS is on in OrbStack, so the
+clipboard works and session cookies can stay secure.
+
+1. **Add one flag.** In `x-flags`, add `enable-access-tokens` to `PENPOT_FLAGS`. The token pull script in Phase 4
+   needs it, and adding it now saves a restart later. `enable-mcp` is already there. The line becomes:
+   `PENPOT_FLAGS: enable-login-with-password enable-registration disable-email-verification enable-smtp enable-mcp enable-access-tokens`
+2. **Start it:** `cd ~/lab/penpot && docker compose up -d`. The file names the project `penpot`, so no `-p` is
+   needed. Give the backend about 30 seconds, then open `https://penpot.orb.local`.
+3. **Memory:** Penpot publishes no minimum for one user. Expect roughly 1.5–2.5 GB across the eight containers. The
+   backend JVM and the exporter's headless browser use the most, and Valkey is capped at 128 MB. OrbStack's limit
+   here is 8 GB, which leaves room for Forgejo and the rest. `docker stats --no-stream` shows the real figure once
+   it's running.
+4. **Account:** sign up in the web page; registration is on and email verification is off. Then create an access
+   token under Your account → Access tokens, for the Phase 4 pull script, and keep it somewhere private. It doesn't
+   go in the repo. Alternatively:
+   `docker exec -ti penpot-penpot-backend-1 python3 manage.py create-profile --skip-tutorial --skip-walkthrough`.
+   That command needs the `enable-prepl-server` flag, which this setup leaves off.
+5. **MCP: use the local server.** Penpot offers two MCP setups. The *remote* one runs in the `penpot-mcp`
+   container at `https://penpot.orb.local/mcp/stream`, with a key from Your account → Integrations → MCP Server.
+   The *local* one runs on the Mac and can read local files. That's what Phase 3 needs to put the app's
+   screenshots on boards, so use local:
+   - In a terminal, run `npx -y @penpot/mcp@stable` and leave it running. It needs Node 20 or later; this Mac has
+     26. It serves the MCP endpoint at `http://localhost:4401/mcp`, the plugin's WebSocket on port 4402, and the
+     plugin itself at `http://localhost:4400/manifest.json`.
+   - In Penpot, open a design file (make one called "Demonstrate"). Open the Plugins menu, choose Load from URL,
+     and enter `http://localhost:4400/manifest.json`. Open the plugin and click **Connect to MCP server**. Keep its
+     window open: closing it drops the connection.
+   - Chrome and other Chromium browsers (version 142 and later) ask before a page at `penpot.orb.local` may reach
+     `localhost`. Allow it.
+   - Register the server with Claude Code once, from the repo folder:
+     `claude mcp add --transport http penpot http://localhost:4401/mcp`. A Claude session started before this
+     command may need restarting to see the Penpot tools.
 ### Phase 1: Token file and live reload, colors only (no visible change)
 - Add `Tokens.swift` (store, parser, watcher) and `demonstrate.tokens.json` with every current color as both a
   primitive and a role. This includes the frame, mana and animation colors.
@@ -168,21 +210,20 @@ stays the place for boards and lasting decisions.
 
 ## Open questions for you
 
-1. **Self-hosted or Penpot's cloud?** I recommend self-hosting in OrbStack. Is it OK for you to create an account on
-   that local instance? I won't create it for you.
-2. **Where in OrbStack?** Its own compose project (for example `penpot.orb.local`), or next to Forgejo in the `lab`
-   project as `penpot.lab.orb.local`? Penpot needs about 1.5–2 GB of memory while it runs.
-3. **Which side wins?** I suggest the repo's token file is what ships, and Penpot is where you edit. If both
+Settled: self-hosted Penpot under OrbStack, run by you, at `penpot.orb.local` in its own compose project
+(`~/lab/penpot`). You create the account yourself.
+
+1. **Which side wins?** I suggest the repo's token file is what ships, and Penpot is where you edit. If both
    changed, the pull script shows the difference instead of overwriting.
-4. **Should your installed copy take overrides?** I suggest the app in ~/Applications always watches
+2. **Should your installed copy take overrides?** I suggest the app in ~/Applications always watches
    `Application Support/Demonstrate/tokens.json` if that file exists, so you can tune the copy you actually play.
    The other choice is development builds only, through `DEMONSTRATE_TOKENS`.
-5. **Merge the type sizes now or later?** Phase 2 keeps every current size as it is. Should Claude propose a scale
+3. **Merge the type sizes now or later?** Phase 2 keeps every current size as it is. Should Claude propose a scale
    of about 9 sizes in Penpot afterwards, or do you want to work that out yourself?
-6. **Motion as tokens?** Springs and durations as `number` tokens, so they're tunable in Penpot and the panel, or
+4. **Motion as tokens?** Springs and durations as `number` tokens, so they're tunable in Penpot and the panel, or
    leave motion in code?
-7. **Phase 5:** do you want the in-app tuning panel?
-8. **Figma or Sketch?** If you already pay for Figma or Sketch, say so. That would change the recommendation.
+5. **Phase 5:** do you want the in-app tuning panel?
+6. **Figma or Sketch?** If you already pay for Figma or Sketch, say so. That would change the recommendation.
 
 ## Sources
 
@@ -191,6 +232,7 @@ stays the place for boards and lasting decisions.
 - [Penpot 2.20 release notes (token API, MCP)](https://penpot.app/dev-diaries)
 - [AlternativeTo: Penpot 2.20 arrives with AI workflows](https://alternativeto.net/news/2026/12/penpot-2-20-arrives-with-ai-workflows-webgl-performance-boost-and-smarter-design-tokens/)
 - [Penpot 2.14 release notes (tokens in the Plugins API)](https://penpot.app/release-notes/2-14-come-together)
+- [Penpot self-hosting with Docker](https://help.penpot.app/technical-guide/getting-started/docker/), [MCP setup](https://help.penpot.app/mcp/), [MCP README](https://github.com/penpot/penpot/blob/develop/mcp/README.md)
 - [Penpot MCP server](https://penpot.app/ai/mcp-server) and the [community forum post](https://community.penpot.app/t/penpot-mcp-server-showcase-ask-for-help/10040)
 - [Smashing Magazine: Penpot is experimenting with MCP servers](https://smashingmagazine.com/2026/01/penpot-experimenting-mcp-servers-ai-powered-design-workflows/)
 - [W3C Design Tokens Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/)
