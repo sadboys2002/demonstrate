@@ -31,12 +31,12 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | 5 | The tuning panel (`TuningPanel.swift`): Design > Tuning Panel (Option-Command-T) or `DEMONSTRATE_TUNE=1` | 29d3550 |
 | Menu | The main menu (`MainMenu.swift`) in place of the lobby: Play, Stats, Manage, Settings in a right-hand pane, with `menu.*` tokens; the sheet's lobby section redrawn as the menu pane; nine menu screens in `snap-screens.py` | 7d1580f |
 | Restyle | The clean modern look from the design critique: `Style.swift` (accent color, button hierarchy, the app's own pop-up, segmented, switch, stepper and field, surfaces with depth), the menu, Commander setup, Settings and the game's side column rebuilt on it; text floor of 11; `design/brand-guide.py` writes `docs/brand-guide.html` | 88c19e7 |
-| Restyle, the rest | Commander art on the seat rows (the engine sends each precon's commanders), the turn strip in five parts, larger zone counts, the draft panes as cards, the whole pop-up clickable (found by clicking it), `DEMONSTRATE_SEATS`, a Controls section on the component sheet | this commit |
+| Restyle, the rest | Commander art on the seat rows (the engine sends each precon's commanders), the turn strip in five parts, larger zone counts, the draft panes as cards, the whole pop-up clickable (found by clicking it), `DEMONSTRATE_SEATS`, a Controls section on the component sheet | ca41666 |
 
 - **The token file** holds 864 tokens: 40 colors, 774 roles and 50 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
   at the last pull (2026-12-12).
-- **The installed app** in `~/Applications/Demonstrate.app` is version 88c19e7, with everything up to the restyle
+- **The installed app** in `~/Applications/Demonstrate.app` is version ca41666, with everything up to the restyle
   (Stats and the new look included). The copy it replaced is in the Trash.
 - **Penpot's Mockups page** is the user's: a blank 1280 × 800 board ("Screen name") and a board of notes. No script
   clears it. The user draws new screens there for Claude to build; read a board with the MCP tools (its shapes, the
