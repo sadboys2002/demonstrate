@@ -736,6 +736,29 @@ index e290ccc8..70fcf407 100644
          final boolean played = ComputerUtil.handlePlayingSpellAbility(player, sa, chooseTargets);
  
          if (!sa.isCopied() && !sa.isTrigger() && game.getStack().getIllegalAdditionCount(sa.getHostCard()) > failedBefore) {
+diff --git a/forge-ai/src/main/java/forge/ai/ability/PlayAi.java b/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
+index 875a082e..2d81873d 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
+@@ -281,10 +281,16 @@ public class PlayAi extends SpellAbilityAi {
+         }
+ 
+         // Ensure that if a ValidZone is specified, there's at least something to choose from in that zone.
+-        if (sa.hasParam("ValidZone")) {
+-            cards = new CardCollection(AbilityUtils.filterListByType(ai.getGame().getCardsIn(ZoneType.listValueOf(sa.getParam("ValidZone"))),
++        // Without one the effect plays from hand (PlayEffect), e.g. The Face of Boe's "Valid$ Card.withSuspend":
++        // the list was left null and every look at such an ability threw.
++        if (sa.hasParam("ValidZone") || (cards == null && sa.hasParam("Valid"))) {
++            List<ZoneType> zones = sa.hasParam("ValidZone") ? ZoneType.listValueOf(sa.getParam("ValidZone")) : List.of(ZoneType.Hand);
++            cards = new CardCollection(AbilityUtils.filterListByType(ai.getGame().getCardsIn(zones),
+                     sa.getParam("Valid"), sa));
+         }
++        if (cards == null) {
++            return new CardCollection();
++        }
+         // exclude own card
+         cards.remove(source);
+         return cards;
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java b/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
 index 4f393899..db6cd752 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java

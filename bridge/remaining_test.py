@@ -6,7 +6,7 @@ and Gideon's emblem with Transcendence already out; Maze's End kept untapped whe
 Heroic Intervention after its own "no blocks"; Swords to Plowshares at a creature of a player near death; Skullclamp
 (a token first, never twice on one creature, not on Plague Stinger) and Grafted Exoskeleton on a creature that already
 poisons; a targeted X spell for a small X; a draw ability into a library it empties; Aether Refinery on the fixed
-rules. Then the engine errors: the two AI crashes (A13, A14) and a forced attacker left out of a real declaration (A4).
+rules. Then the engine errors: the AI crashes (A13, A14, The Face of Boe of the precon check) and a forced attacker left out of a real declaration (A4).
 Boards whose name ends in "_think" run with the look-ahead the opponents use in a real game.
 usage: remaining_test.py [name ...]   (no names = all)"""
 import os, sys, threading
@@ -344,6 +344,21 @@ def t_copy_morph(b):
     check(not bad, "no NullPointerException in the engine log")
 
 
+def t_face_of_boe(b, think=False):
+    print("== precon check g662: The Face of Boe ({T}: cast a spell with suspend from your hand, its suspend cost) and a suspend card in hand: "
+          "the AI's look at the ability throws no NullPointerException" + (" (look-ahead)" if think else ""))
+    before = errors()
+    bf = times("Island", 4) + ";" + times("Forest", 3) + ";The Face of Boe"
+    o = ai_turn(b, bf, "Ancestral Vision;Hill Giant", think=think, timeout=200, bfs=("Forest", "Forest", "Forest"),
+                extra=["p1library=" + times("Island", 30)])
+    bad = new_errors(before, "NullPointerException")
+    show(b, o, f"; NullPointerException lines: {len(bad)}; it activated The Face of Boe: {any('The Face of Boe' in c for c in cast(b, o))}")
+    check(not bad, "no NullPointerException in the engine log")
+
+
+def t_face_of_boe_think(b): t_face_of_boe(b, True)
+
+
 def repairs(before):
     """Repairs of a real attack declaration (not one in a look-ahead copy) since `before`."""
     return [l for l in open(ERR, errors="replace").read().splitlines()[before:] if "AI Attack declaration" in l and "look-ahead copy" not in l]
@@ -397,7 +412,7 @@ TESTS = {f.__name__[2:]: f for f in [t_transcendence_life, t_transcendence_life_
                                      t_clamp_token, t_clamp_token_think, t_clamp_once, t_clamp_once_think, t_clamp_cast, t_clamp_cast_think,
                                      t_clamp_stinger, t_clamp_stinger_think, t_exoskeleton, t_exoskeleton_think,
                                      t_mind_grind, t_mind_grind_think, t_stroke, t_stroke_think, t_last_card, t_last_card_think, t_refinery_rules,
-                                     t_lich_recursion, t_copy_morph, t_encore_attack, t_encore_attack_think, t_must_attack, t_must_attack_think]}
+                                     t_lich_recursion, t_copy_morph, t_face_of_boe, t_face_of_boe_think, t_encore_attack, t_encore_attack_think, t_must_attack, t_must_attack_think]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)

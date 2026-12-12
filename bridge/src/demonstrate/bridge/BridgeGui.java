@@ -624,6 +624,39 @@ final class BridgeGui extends AbstractGuiGame {
         }
     }
 
+    /**
+     * A15: in a mana payment the sources to tap come only as Forge's highlights, worked out on the pooled game thread
+     * that has just tapped the last source. Now and then (six suite runs in many, always right after the first tap)
+     * that list came out empty while untapped lands of the right color were there, and nothing changed afterwards to
+     * work it out again: no land was marked until the payment ended (clicking one still paid). When a payment shows no
+     * source and is not in the middle of a tap, the bridge works the list out itself as the snapshot is built, and
+     * looks once more a moment later for the same prompt.
+     */
+    private void paymentSources(JsonArray actionable) {
+        if (!actionable.isEmpty() || !(getGameController() instanceof forge.player.PlayerControllerHuman pch)
+                || !(pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPayMana paying)
+                || paying.isActivatingManaAbility()) {
+            return;
+        }
+        try {
+            for (CardView c : pch.getActionableCards(true, null)) {
+                actionable.add(c.getId());
+            }
+            if (!actionable.isEmpty()) {
+                System.err.println("[bridge] payment prompt came with no source to tap; worked out again: " + actionable.size());
+            }
+        } catch (RuntimeException ex) {
+            System.err.println("[bridge] payment sources: " + ex);
+        }
+        if (actionable.isEmpty() && rechecked != paying) {
+            rechecked = paying;
+            flusher.schedule(this::touch, 150, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /** The payment prompt whose empty sources were looked at again (paymentSources), so it is done once each. */
+    private volatile Object rechecked;
+
     private JsonObject prompt() {
         releaseInputsForPendingConcede();
         JsonObject p = new JsonObject();
@@ -729,6 +762,7 @@ final class BridgeGui extends AbstractGuiGame {
                 selectable.add(c.getId());
             }
         }
+        paymentSources(actionable);
         p.add("selectableCards", selectable);
         p.add("actionableCards", actionable);
         p.add("selectablePlayers", players);

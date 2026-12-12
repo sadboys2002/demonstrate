@@ -676,7 +676,8 @@ That is the fifth pair. The four before it each showed something, all of it sinc
 
 ### Still open after phase 8
 
-- A15, the energy suite's payment prompt with nothing to tap, once under load (see the suites).
+- A15, the energy suite's payment prompt with nothing to tap, once under load (see the suites). **Fixed in the
+  bridge in phase 9** (below).
 
 - A6 (Mind Grind for X = 0) and Kenrith's lifegain in a game (C2.4): not seen again, guards in place.
 - AI thinking limits: four in these 32 games. Single decisions lost, no game shows a result changed by one.
@@ -685,19 +686,21 @@ That is the fifth pair. The four before it each showed something, all of it sinc
 - The judgement items of this phase are in `docs/ai-skill-todo.md`: Grafted Exoskeleton's best wearer, Skullclamp
   on creature cards that live, Mind Grind with no land in its own library.
 
-- **Unexplained (2026-12-10, from S2a's precon runs): one attack for thousands of damage.** Seed 544, four random
+- **Explained in phase 9, not a bug (2026-12-11): one attack for thousands of damage.** Seed 544, four random
   precons, all AI, on the build with S2a's change (`build/deck_games/s2a/pchange/precon/g544.log`; the same seed on
   the build without it, `pbase`, shows nothing like it). On turn 61 the board has Soul of Eternity at 86/86; in one
   combat it deals 3333 damage to Forgotten Ancient, Elemental tokens deal about 600 each, a Dinosaur token 1666,
   and a player goes from 60 life to -62376. The same game has 21 AI thinking limits (TimeoutException). Whether
-  the sizes are legal (counters doubled each turn) or an engine fault is not known. Not looked into.
+  the sizes are legal (counters doubled each turn) or an engine fault is not known. Not looked into. **Legal**, see
+  phase 9 below.
 
-- **Open (2026-12-10, from the precon check): a null in `PlayAi.getPlayableCards`.** Seed 662, four random precons
+- **Fixed in phase 9 (2026-12-11): a null in `PlayAi.getPlayableCards`.** Seed 662, four random precons
   (Rose Tyler, Ghave, Inalla, Kadena), all AI, main at `2f1f61a` (`build/precon_check/now/s648/g662.stderr`): 48
   times `NullPointerException: Cannot invoke "java.util.List.remove(Object)" because "cards" is null` at
   `PlayAi.java:289`, from `checkApiLogic` while the AI looks for a spell to play; the engine log around it names The
   Tenth Doctor. The game went on and ended. `PlayAi` is upstream code no patch touches; the upstream side of the
-  same seed took another course and did not meet it. Not looked into.
+  same seed took another course and did not meet it. The card was The Face of Boe, not The Tenth Doctor; see
+  phase 9 below.
 
 - **Fixed (2026-12-10): a seed did not reach the game after the first one, and a board had no seed of its own
   (bridge).** Seen as a flake: `defence_test.py`, C2.4 "Maze's End g401" on the fixed rules, "at 30 life nothing is
@@ -799,3 +802,47 @@ game options don't touch Forge's AI, so they can run beside phases 3–6.
 > (new files in `patches/forge-ai-<group>.patch`). Then replay the decks the items came from on their original seeds
 > (the notes give them) and report before/after. You are the only chat rebuilding Forge; run all bridge suites with
 > nothing else playing, commit only your own files to main, don't push.
+
+## Phase 9: the known bugs before playing a v1 (2026-12-11)
+
+What was still open or unexplained from the game runs, before the user plays the app themself.
+
+- **The null in `PlayAi.getPlayableCards` (seed 662): fixed** (`forge-engine.patch`). The card was **The Face of
+  Boe** in the Timey-Wimey precon, "{T}: You may cast a spell with suspend from your hand" (`AB$ Play | Valid$
+  Card.withSuspend`, no `ValidZone`). Forge's AI built its list of cards only from targets, `Defined` or a
+  `ValidZone`, so with `Valid` alone the list stayed null and every look at the ability threw (48 times in the game,
+  each a lost decision of the AI's list of plays). The effect itself plays from the hand when no zone is named
+  (`PlayEffect`); the AI now takes the hand too, and an ability with none of these gets an empty list. Upstream code:
+  the bug is Forge's, not a patch's. `remaining_test.py face_of_boe` (fixed rules and look-ahead): The Face of Boe and
+  Ancestral Vision in hand; 2 NullPointerExceptions before the fix (the board fails on the build without it), none
+  after. The seed's replay on the fixed build took another course and never brought the card out (no null either).
+- **The attack for thousands of damage (seed 544): legal play, nothing changed.** Trostani's lifegain deck was at
+  1666 life on turn 61. Soul of Eternity's power and toughness are its controller's life total; Ghalta and Mavren's
+  attack trigger made a Dinosaur as big as the greatest attacker (1666); Trostani gains life equal to the toughness of
+  each creature that enters, plus one (1666 → 3333), so the Soul hit for 3333 and the other attackers (Elemental and
+  Pegasus tokens grown by the deck's counters and anthems) for 437 to 602 each. The 86/86 Soul of Eternity in the
+  board line is the defending player's own copy, not the attacker (it was blocked by that player's Forgotten Ancient).
+- **AI thinking limits: Forge's time limit doing its job, nothing changed.** Most of them in the S2b runs came from
+  one game, seed 633 (16 on main, 38 on another build): two token decks put **151 creatures** on the table by turn 53.
+  The samples Forge prints at each limit are in the combat prediction: deciding on a pump spell runs a whole block
+  assignment (`ComputerUtilCard.shouldPumpCard` → `ComputerUtil.predictNextCombatsRemainingLife` →
+  `AiBlockController.assignBlockersForCombat`), which on such a board takes longer than the limit. The AI drops that
+  decision and goes on; the game does not wait for it. Making combat prediction fast on boards of that size would be
+  a performance project of its own (`docs/ai-skill-todo.md` has no item for it yet).
+- **A15, the payment prompt with no source to tap: fixed in the bridge.** Not once: the suite logs show it in six
+  runs (`energy_test.py` three times, `lifegain_test.py` twice, `losses_test.py` once), always right after the first
+  source was tapped: "Pay Mana Cost: {U}" with untapped Islands, `selectable: []` and `actionable: []`. A payment
+  marks its sources only as Forge's highlights (actionable cards), worked out after each tap on the pooled game
+  thread that made it while other threads read the game; once in a while that list came out empty and nothing made
+  it be worked out again, so no land was marked until the payment ended. The tests tap only marked lands, so they
+  gave up (and once left the game in the prompt, failing every board after). In the app it showed as lands no longer
+  lit for that payment; a click on one still paid. The bridge now works the list out itself as it builds the
+  snapshot when a payment (not in the middle of a tap) shows no source, and once more 150 ms later for the same
+  prompt; it writes "[bridge] payment prompt came with no source to tap; worked out again: N" to its log when that
+  helps. The cause inside Forge's threads is not pinned down, and the fix is not shown by a reproduction (none could
+  be forced); the log line will say whether it fires.
+- **A16 (new, a test flake): `lifegain_test.py` A9's second round, once.** In the suite run of the picker and dial
+  (one at a time, nothing else running), the second pair of Enduring Scalelords needed three "No"s to end the loop
+  instead of two, and one question came without "This has repeated 10 times" in it; no counters were added (10, 10
+  as asked). Passed in 24 earlier runs, and twice alone right after. Not reproduced, not looked into further.
+
