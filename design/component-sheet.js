@@ -287,7 +287,8 @@ function artTile(parent, x, y, frame, state) {
   text(s, x, 186, "Dominaria, 12 December", { size: 12, font: "font.draft.subtitle", fillToken: "color.base.dim" });
   text(s, x + 190, 162, "40 cards, 17 lands", { size: 13, weight: 600, font: "font.draft.builder.count", fillToken: "color.base.actionable" });
   text(s, x, 226, "Standings", { size: 13, weight: 600, font: "font.draft.pane.heading", fillToken: "color.base.ink" });
-  rect(s, x, 250, 320, 28, { fill: "#61A8FF", opacity: 0.18, radius: "radius.draft.standings.row" }   // a wash: a bound fill would be solid);
+  // a wash, so not bound to color.base.chosen: a bound fill would be solid
+  rect(s, x, 250, 320, 28, { fill: "#61A8FF", opacity: 0.18, radius: "radius.draft.standings.row" });
   text(s, x + 10, 255, "1   You                 2-0      6", { size: 13, weight: 700, font: "font.draft.standings.row", fillToken: "color.base.ink" });
   text(s, x, 288, "Three points for a win, one for a draw.", { size: 11, font: "font.draft.pane.note", fillToken: "color.base.dim" });
   text(s, x, 328, "Round 3", { size: 12, font: "font.draft.match.round", fillToken: "color.base.dim" });
