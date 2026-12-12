@@ -117,7 +117,7 @@ enum TileStyle: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .art: return "Name, art, mana cost and power/toughness. Names stay readable, also on attached cards."
-        case .scan: return "The printed card, smaller. More cards fit in a row; hover a card to read it."
+        case .scan: return "The printed card, smaller. More cards fit in a row; click a card to read it."
         case .text: return "Coloured tiles with the name. Nothing is downloaded for the table."
         }
     }
@@ -283,13 +283,14 @@ struct CardTile: View {
         // a scan turns like a real card, but only part of the way: a quarter turn would take the room of two cards
         .rotationEffect(.degrees(style == .scan && card.tapped ? 14 : 0))
         .contentShape(Rectangle())
-        .onHover { inside in
-            if inside { engine.inspected = card }
-        }
+        // a click shows the card in the side pane (hovering does not: the pane would flick through every card the
+        // pointer crosses); a lit card is also played, tapped or chosen, as before
         .onTapGesture {
+            engine.inspected = card
             if interactive { engine.click(card: card) }
         }
         .contextMenu {
+            Button("Show in side pane") { engine.inspected = card }
             if interactive, removableFromCombat {
                 Button("Remove from combat") { engine.removeFromCombat(card) }
             }
@@ -706,7 +707,7 @@ struct SettingsView: View {
             Text(tiles.style.summary)
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Show card pictures from Scryfall", isOn: $showImages)
-            Text("Off: cards are drawn without pictures, on the table and when you hover one.")
+            Text("Off: cards are drawn without pictures, on the table and in the side pane.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
@@ -714,7 +715,7 @@ struct SettingsView: View {
     }
 }
 
-/// The big readable version of whatever card the pointer is over.
+/// The big readable version of the card last clicked.
 struct CardInspector: View {
     let card: Card?
     @ObservedObject private var images = CardImages.shared
@@ -748,7 +749,7 @@ struct CardInspector: View {
                     Text("\(p)/\(t)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
                 }
             } else {
-                Text("Hover a card to read it")
+                Text("Click a card to read it")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.dim)
                     .frame(maxWidth: .infinity, minHeight: 80)
@@ -758,4 +759,41 @@ struct CardInspector: View {
             if showImages, let new { images.load(new) }
         }
     }
+}
+
+/// The full card shown above a card in my hand while the pointer is on it, so a card can be read without clicking it
+/// (a click plays it).
+struct HandPreview: View {
+    static let width: CGFloat = 250
+    /// Room kept for it: a scan's height at that width (63:88). The text version is drawn bottom-aligned in it.
+    static let height: CGFloat = (width * 88 / 63).rounded()
+
+    let card: Card
+    @ObservedObject private var images = CardImages.shared
+    @AppStorage("showCardImages") private var showImages = true
+
+    var body: some View {
+        Group {
+            if showImages, !card.faceDown, let img = images.image(for: card) {
+                Image(nsImage: img)
+                    .resizable()
+                    .aspectRatio(63.0 / 88.0, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            } else {
+                CardInspector(card: card)
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.panel))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.panelEdge, lineWidth: 1))
+            }
+        }
+        .shadow(color: .black.opacity(0.6), radius: 12, y: 4)
+        .frame(width: Self.width, height: Self.height, alignment: .bottom)
+        .task(id: "\(card.name)|\(showImages)") { if showImages { images.load(card) } }
+    }
+}
+
+/// Where the card the pointer is on in my hand is drawn, for HandPreview.
+struct HandHoverKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }

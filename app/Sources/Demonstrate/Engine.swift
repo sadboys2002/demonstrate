@@ -70,6 +70,9 @@ final class Engine: ObservableObject {
     /// Steps where the engine stops for me even with an empty stack, on my turn and on opponents' turns.
     @Published var myStops: Set<String> = Engine.loadStops("stops.mine", fallback: ["MAIN1", "MAIN2"]) { didSet { saveStops() } }
     @Published var theirStops: Set<String> = Engine.loadStops("stops.theirs", fallback: []) { didSet { saveStops() } }
+    /// Pass priority for me when I have nothing I could play (Forge's own check, the one behind the highlights).
+    /// Off by default in a test run, whose scripts expect to stop where the stops say.
+    @Published var autoPass: Bool = Prefs.store.object(forKey: "stops.autoPass") as? Bool ?? !Prefs.testRun { didSet { saveStops() } }
 
     private var process: Process?
     private var stdinHandle: FileHandle?
@@ -97,11 +100,12 @@ final class Engine: ObservableObject {
     private func saveStops() {
         Prefs.store.set(Array(myStops), forKey: "stops.mine")
         Prefs.store.set(Array(theirStops), forKey: "stops.theirs")
+        Prefs.store.set(autoPass, forKey: "stops.autoPass")
         sendStops()
     }
 
     func sendStops() {
-        send(["t": "stops", "mine": Array(myStops), "theirs": Array(theirStops)])
+        send(["t": "stops", "mine": Array(myStops), "theirs": Array(theirStops), "autoPass": autoPass])
     }
 
     /// The project folder holding tools/, bridge/ and engine/. DEMONSTRATE_ROOT wins; otherwise walk up from the binary and the cwd.

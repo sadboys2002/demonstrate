@@ -9,6 +9,11 @@ enum Prefs {
     static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
                             "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
                             "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT"]
+    /// The app runs under a test hook (or a settings domain named by hand).
+    static let testRun: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return env["DEMONSTRATE_SETTINGS"] != nil || testHooks.contains { env[$0] != nil }
+    }()
     static let store: UserDefaults = {
         let env = ProcessInfo.processInfo.environment
         if let name = env["DEMONSTRATE_SETTINGS"], let d = UserDefaults(suiteName: name) { return d }
@@ -590,7 +595,7 @@ final class DebugPilot {
     //   {"autoplay": "/dir", "every": 4}         play the game out (cards from hand, no attacks); every 4th turn a picture of the window goes
     //                                            to /dir with the attached cards listed in /dir/attached.txt; quits at the end
     //   {"tiles": "scan"}                        draw cards as "art", "scan" or "text" for this run (see TileStyle)
-    //   {"inspect": "Name", "of": 0}             show that card in the inspector, as hovering it would
+    //   {"inspect": "Name", "of": 0}             show that card in the inspector, as clicking it would
     //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
 
     /// Set by a {"manual": true} step: from then on real questions stay up for whoever is driving the window.

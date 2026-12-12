@@ -219,7 +219,14 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   each one set off by the one before (two Enduring Scalelords), the question is asked again with "This has repeated
   10 times." under it and stays a question until the stack is empty; after that "Always yes" answers again.
 - **Stops:** the Stops button on the turn strip chooses the steps where the game waits for you.
-  "Pass until end of turn" is in the … menu next to the prompt buttons.
+  "Pass until end of turn" is in the … menu next to the prompt buttons. **Skip when I have nothing to play** (on by
+  default, off in a run with a test hook) passes priority for you, at a stop or with something on the stack, when
+  nothing you could play or activate is lit: Forge's own "auto-pass if no actions", the scan behind the highlights.
+  Mana abilities do not count. Declaring attackers and blockers is asked only when you have a creature that can.
+- **Reading cards:** a click shows a card in the side pane (hovering does not, so the pane holds still while the
+  pointer crosses the table); a lit card is played, tapped or chosen by the same click. "Show in side pane" on a
+  card's right-click menu shows it without using it. In your hand, the card under the pointer is shown whole above
+  the hand, so it can be read without clicking it.
 
 ## Tests
 

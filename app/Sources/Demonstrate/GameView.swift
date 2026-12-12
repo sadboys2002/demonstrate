@@ -553,17 +553,38 @@ struct MyBoard: View {
 struct HandView: View {
     @ObservedObject private var tiles = TileSettings.shared
     let me: PlayerState
+    /// The card the pointer is on: shown whole above the hand.
+    @State private var hovered: Int?
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 6) {
-                ForEach(me.hand) { CardTile(card: $0, large: true) }
+                ForEach(me.hand) { card in
+                    CardTile(card: card, large: true)
+                        .onHover { inside in
+                            if inside { hovered = card.id } else if hovered == card.id { hovered = nil }
+                        }
+                        .anchorPreference(key: HandHoverKey.self, value: .bounds) { hovered == card.id ? $0 : nil }
+                }
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
         }
         .frame(height: tiles.style.size(large: true).height + 18)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.25)))
+        // drawn outside the scroll view, which would cut it off; kept inside the hand's width so the sidebar does not cover it
+        .overlayPreferenceValue(HandHoverKey.self) { anchor in
+            GeometryReader { geo in
+                if let anchor, let card = me.hand.first(where: { $0.id == hovered }) {
+                    let r = geo[anchor]
+                    let half = HandPreview.width / 2
+                    HandPreview(card: card)
+                        .position(x: min(max(r.midX, half), max(geo.size.width - half, half)),
+                                  y: r.minY - HandPreview.height / 2 - 8)
+                }
+            }
+            .allowsHitTesting(false)
+        }
     }
 }
 
@@ -809,7 +830,7 @@ struct PromptView: View {
                             }
                             .buttonStyle(.plain)
                             .help("\(walker.name), \(state.player(walker.controller)?.name ?? "an opponent")'s planeswalker with \(walker.loyalty ?? "?") loyalty")
-                            .onHover { if $0 { engine.inspected = walker } }
+                            .simultaneousGesture(TapGesture().onEnded { engine.inspected = walker })
                         }
                     }
                     Text("Click a creature to attack with it, again to take it back. A planeswalker (dashed edge) can be attacked in place of its controller: click it, or its name here.")
@@ -951,8 +972,7 @@ struct CombatList: View {
                             .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
                             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(picked ? Theme.chosen : .clear, lineWidth: 2))
                             .contentShape(Rectangle())
-                            .onHover { if $0, let attacker { engine.inspected = attacker } }
-                            .onTapGesture { if let attacker { engine.click(card: attacker) } }
+                            .onTapGesture { if let attacker { engine.inspected = attacker; engine.click(card: attacker) } }
                         }
                     }
                 }
@@ -991,6 +1011,11 @@ struct StopsEditor: View {
                 }
             }
             Text("You are always asked when a spell or ability is on the stack, and to declare attackers and blockers.")
+                .font(.system(size: 10.5)).foregroundStyle(.secondary).frame(width: 250, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Divider()
+            Toggle("Skip when I have nothing to play", isOn: $engine.autoPass).font(.system(size: 12))
+            Text("Passes for you, at a stop or with something on the stack, when no card you could play or activate is lit. Tapping for mana does not count.")
                 .font(.system(size: 10.5)).foregroundStyle(.secondary).frame(width: 250, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
