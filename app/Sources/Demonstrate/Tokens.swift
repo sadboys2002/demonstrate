@@ -1,0 +1,189 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// The app's design tokens: named colors now, sizes and motion later (docs/design-tool-plan.md). Penpot is where they
+/// are tuned; this store reads them from files and redraws the app when a file changes, without a rebuild.
+///
+/// A token file is in Penpot's format, Tokens Studio's flavor of the W3C design-token format, as Penpot's
+/// `get-file-tokens` returns it: one group per token set, `$metadata` naming the active sets and their order, groups
+/// nested by the dots of a token's name, and each token `{"$value": "#121A1C", "$type": "color"}`. A value may point
+/// at another token: `"{color.base.panel}"`.
+///
+/// The files, later ones winning token by token:
+///   1. the app's own: Contents/Resources/demonstrate/demonstrate.tokens.json in a packaged app (make_app.sh), or
+///      app/Resources/demonstrate.tokens.json when the app runs from the project folder
+///   2. ~/Library/Application Support/Demonstrate/tokens.json if there is one: what tuning writes (left out of test
+///      runs, so a snapshot never depends on it)
+///   3. DEMONSTRATE_TOKENS=<path>
+/// They are checked twice a second. Theme's members read this store inside `body`, so Observation redraws exactly the
+/// views that use a token when it changes, and nothing else loses its state. A file that doesn't parse leaves the last
+/// good values; a token that is missing or can't be read falls back to the value written in the code.
+@Observable
+final class Tokens {
+    static let shared = Tokens()
+
+    private(set) var colors: [String: Color] = [:]
+    private(set) var numbers: [String: Double] = [:]
+    /// What was wrong with the last load (a file that doesn't parse, a value that can't be read), or nil.
+    private(set) var problem: String?
+
+    @ObservationIgnored let files: [URL]
+    @ObservationIgnored private var stamps: [URL: Stamp] = [:]
+    @ObservationIgnored private var lastGood: [URL: [String: Raw]] = [:]
+    @ObservationIgnored private var timer: DispatchSourceTimer?
+
+    private struct Stamp: Equatable { let modified: Date?; let size: Int? }
+    private struct Raw { let type: String; let value: String }
+
+    init(files: [URL] = Tokens.locate()) {
+        self.files = files
+        reload()
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now() + 0.5, repeating: 0.5, leeway: .milliseconds(100))
+        t.setEventHandler { [weak self] in self?.checkFiles() }
+        t.resume()
+        timer = t
+    }
+
+    func color(_ name: String, _ fallback: Color) -> Color { colors[name] ?? fallback }
+    func number(_ name: String, _ fallback: Double) -> Double { numbers[name] ?? fallback }
+
+    // MARK: files
+
+    static func locate() -> [URL] {
+        let env = ProcessInfo.processInfo.environment
+        var files: [URL] = []
+        // the same choice Engine makes: DEMONSTRATE_ROOT means the project folder even inside a packaged app
+        if env["DEMONSTRATE_ROOT"] == nil, let payload = Engine.findPayload() {
+            files.append(payload.appendingPathComponent("demonstrate.tokens.json"))
+        } else if let root = Engine.findRoot() {
+            files.append(root.appendingPathComponent("app/Resources/demonstrate.tokens.json"))
+        }
+        if !Prefs.testRun, let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            files.append(support.appendingPathComponent("Demonstrate/tokens.json"))
+        }
+        if let path = env["DEMONSTRATE_TOKENS"], !path.isEmpty {
+            files.append(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+        }
+        return files
+    }
+
+    private static func stamp(_ url: URL) -> Stamp {
+        let a = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return Stamp(modified: a?[.modificationDate] as? Date, size: (a?[.size] as? NSNumber)?.intValue)
+    }
+
+    private func checkFiles() {
+        if files.contains(where: { Self.stamp($0) != stamps[$0] }) { reload() }
+    }
+
+    // MARK: loading
+
+    func reload() {
+        var raw: [String: Raw] = [:]
+        var problems: [String] = []
+        for url in files {
+            let s = Self.stamp(url)
+            stamps[url] = s
+            guard s.modified != nil else { lastGood[url] = nil; continue }   // a file that isn't there adds nothing
+            do {
+                let tokens = try Self.read(Data(contentsOf: url))
+                lastGood[url] = tokens
+            } catch {
+                problems.append("\(url.lastPathComponent): \(error.localizedDescription)")
+            }
+            raw.merge(lastGood[url] ?? [:]) { _, new in new }
+        }
+
+        var colors: [String: Color] = [:]
+        var numbers: [String: Double] = [:]
+        for (name, token) in raw {
+            guard let value = Self.resolve(name, in: raw) else { problems.append("\(name): the alias leads nowhere"); continue }
+            switch token.type {
+            case "color":
+                if let c = Self.color(value) { colors[name] = c } else { problems.append("\(name): not a color, \(value)") }
+            case "number", "opacity", "dimension", "sizing", "spacing", "borderRadius", "borderWidth", "fontSizes",
+                 "fontWeights", "letterSpacing", "rotation":
+                if let n = Self.number(value) { numbers[name] = n } else { problems.append("\(name): not a number, \(value)") }
+            default:
+                break   // typography, shadow, font families...: not used yet
+            }
+        }
+        let problem = problems.isEmpty ? nil : problems.sorted().joined(separator: "\n")
+        if let problem, problem != self.problem { NSLog("Demonstrate tokens: %@", problem) }
+        // assign only what changed, so an unchanged reload redraws nothing
+        if colors != self.colors { self.colors = colors }
+        if numbers != self.numbers { self.numbers = numbers }
+        if problem != self.problem { self.problem = problem }
+    }
+
+    /// Every token of a file, by dotted name, from the active sets in their order (later sets win).
+    private static func read(_ data: Data) throws -> [String: Raw] {
+        guard let doc = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw NSError(domain: "Tokens", code: 1, userInfo: [NSLocalizedDescriptionKey: "not a JSON object"])
+        }
+        let meta = doc["$metadata"] as? [String: Any]
+        let sets = doc.keys.filter { !$0.hasPrefix("$") }
+        var order = (meta?["tokenSetOrder"] as? [String])?.filter(sets.contains) ?? []
+        order += sets.filter { !order.contains($0) }.sorted()
+        if let active = meta?["activeSets"] as? [String] { order = order.filter(active.contains) }
+
+        var out: [String: Raw] = [:]
+        func walk(_ node: [String: Any], _ prefix: String, _ inheritedType: String?) {
+            let groupType = node["$type"] as? String ?? inheritedType
+            for (key, child) in node where !key.hasPrefix("$") {
+                guard let child = child as? [String: Any] else { continue }
+                let name = prefix.isEmpty ? key : prefix + "." + key
+                if let value = child["$value"] {
+                    let type = child["$type"] as? String ?? groupType ?? ""
+                    let text = (value as? String) ?? (value as? NSNumber)?.stringValue
+                    if let text { out[name] = Raw(type: type, value: text.trimmingCharacters(in: .whitespaces)) }
+                } else {
+                    walk(child, name, groupType)
+                }
+            }
+        }
+        for set in order { if let node = doc[set] as? [String: Any] { walk(node, "", nil) } }
+        return out
+    }
+
+    /// The token's value with aliases ("{other.token}") followed, or nil if one leads nowhere or round in a circle.
+    private static func resolve(_ name: String, in raw: [String: Raw]) -> String? {
+        var value = raw[name]?.value
+        for _ in 0..<16 {
+            guard let v = value else { return nil }
+            guard v.hasPrefix("{"), v.hasSuffix("}") else { return v }
+            value = raw[String(v.dropFirst().dropLast())]?.value
+        }
+        return nil
+    }
+
+    /// "#RGB", "#RRGGBB", "#RRGGBBAA", "rgb(r, g, b)" or "rgba(r, g, b, a)" (channels 0-255, alpha 0-1).
+    static func color(_ text: String) -> Color? {
+        let s = text.lowercased()
+        if s.hasPrefix("#") {
+            var hex = String(s.dropFirst())
+            if hex.count == 3 { hex = hex.map { "\($0)\($0)" }.joined() }
+            guard hex.count == 6 || hex.count == 8, let v = UInt64(hex, radix: 16) else { return nil }
+            let n = hex.count == 8 ? v : v << 8 | 0xFF
+            return Color(.sRGB, red: Double(n >> 24 & 0xFF) / 255, green: Double(n >> 16 & 0xFF) / 255,
+                         blue: Double(n >> 8 & 0xFF) / 255, opacity: Double(n & 0xFF) / 255)
+        }
+        if s.hasPrefix("rgb"), let open = s.firstIndex(of: "("), let close = s.lastIndex(of: ")") {
+            let parts = s[s.index(after: open)..<close].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            guard parts.count == 3 || parts.count == 4 else { return nil }
+            return Color(.sRGB, red: parts[0] / 255, green: parts[1] / 255, blue: parts[2] / 255,
+                         opacity: parts.count == 4 ? parts[3] : 1)
+        }
+        return nil
+    }
+
+    /// "11", "11px", "0.3", or "8%" (as 0.08).
+    static func number(_ text: String) -> Double? {
+        var s = text.lowercased()
+        if s.hasSuffix("px") { s.removeLast(2) }
+        if s.hasSuffix("%") { return Double(s.dropLast().trimmingCharacters(in: .whitespaces)).map { $0 / 100 } }
+        return Double(s.trimmingCharacters(in: .whitespaces))
+    }
+}

@@ -219,13 +219,40 @@ nothing. Only the address changes, to match Forgejo's.
    - Register the server with Claude Code once, from the repo folder:
      `claude mcp add --transport http penpot http://localhost:4401/mcp`. A Claude session started before this
      command may need restarting to see the Penpot tools.
-### Phase 1: Token file and live reload, colors only (no visible change)
-- Add `Tokens.swift` (store, parser, watcher) and `demonstrate.tokens.json` with every current color as both a
-  primitive and a role. This includes the frame, mana and animation colors.
-- `Theme` reads from the store. Values stay identical.
-- Check: capture a snapshot before and after with `DEMONSTRATE_SNAPSHOT` and compare them pixel for pixel. Then edit
-  the override file by hand while a game runs and watch it redraw.
-- `make_app.sh` copies the token file into the bundle.
+### Phase 1: Token file and live reload, colors only (done, 2026-12-12)
+- `app/Resources/demonstrate.tokens.json` holds the 31 colors, in Penpot's format: one set, "Demonstrate".
+  - `color.base.*`: the 9 colors of `Theme`.
+  - `color.frame.*`: W, U, B, R, G, multi, land and colorless.
+  - `color.mana.*`: W, U, B, R, G and C.
+  - `color.effect.*`: lifeGain, lifeLoss, poison, chapter and meld (from `Animations.swift`).
+  - `color.cardBack.*`: top, bottom and trim (from `CardBack`).
+
+  Each token has a description saying where it's used. The four rarity colors in `Draft.swift` stay in code for
+  now, because that file belongs to the draft work.
+- `Tokens.swift` is an `@Observable` store.
+  - It reads the app's file, then `~/Library/Application Support/Demonstrate/tokens.json` (left out of test runs),
+    then `DEMONSTRATE_TOKENS=<path>`. Later files win token by token, so an override can hold just the tokens it
+    changes.
+  - It follows `$metadata`'s set order and active sets, resolves aliases, and reads `#RGB`, `#RRGGBB`, `#RRGGBBAA`,
+    `rgb()` and `rgba()`.
+  - It checks the files every 0.5 seconds. A file that doesn't parse keeps the last good values, and the problem
+    goes to the log (`problem` holds it too). On-screen notices wait until `DemonstrateApp.swift` is free to edit.
+- `Theme`'s members, the animation colors and the card back are now computed properties that read a token, with
+  today's value written in as the fallback. The call sites didn't change. `DemonstrateApp.swift` and `Engine.swift`
+  didn't change either: the store starts the first time a color is read.
+- `make_app.sh` copies the token file into the app bundle.
+- **Same look, confirmed.** Before and after snapshots of the same scenes were compared pixel by pixel at 2x: the
+  lobby, a fixed board showing every frame color and the hand, and the card inspector. No pixel differs by more than
+  2 levels out of 255 except where the game log text differs (the opponents' mulligans are random); the game board
+  has 461 scattered pixels that differ by up to 8. The small differences come from storing colors as 8-bit hex.
+  The scripts and pictures are in `build/tokens_test/`.
+- **Live reload, confirmed.** During a game, an override file setting `color.base.panel` to dark red and
+  `color.frame.G` to `{color.base.actionable}` changed the window with no restart: panels red, green frames in the
+  actionable green. Deleting the file brought the window back exactly as it was.
+- **Not done yet:** Penpot's "Demonstrate" set still holds the Phase 0 names and samples (`color.effect.tan`,
+  `font.size.11`, and so on). It gets replaced with this file's tokens once the plugin is reconnected; that's the
+  first job of Phase 4's push. Your installed copy in ~/Applications won't have any of this until it's rebuilt with
+  `make_app.sh` and copied there.
 
 ### Phase 2: Move the scattered values into tokens (no visible change)
 - Do it file by file: the type roles, radii, spacing, key sizes and motion. Every role first points at a primitive

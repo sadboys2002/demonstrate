@@ -54,6 +54,8 @@ done
 rsync -a --exclude adventure --exclude music vendor/forge/forge-gui/res/ "$P/res/"
 rsync -a decks/ "$P/decks/"
 rsync -a bridge/data "$P/bridge/"
+# the design tokens (colors), which Tokens reads at launch; a tokens.json in Application Support/Demonstrate overrides them
+cp app/Resources/demonstrate.tokens.json "$P/"
 
 # a first build on this Mac takes along the decks imported with ./run.sh
 HOME_DIR="$HOME/Library/Application Support/Demonstrate"

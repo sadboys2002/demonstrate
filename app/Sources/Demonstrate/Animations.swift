@@ -173,7 +173,7 @@ struct LifeFloat: View {
     @State private var away = false
 
     private var gain: Bool { amount > 0 }
-    private var color: Color { gain ? Color(red: 0.36, green: 0.9, blue: 0.5) : Color(red: 1, green: 0.38, blue: 0.35) }
+    private var color: Color { gain ? Theme.token("color.effect.lifeGain", 0.36, 0.9, 0.5) : Theme.token("color.effect.lifeLoss", 1, 0.38, 0.35) }
 
     var body: some View {
         ZStack {
@@ -217,7 +217,7 @@ struct PoisonFloat: View {
     let amount: Int
     @State private var pop = false
     @State private var away = false
-    private static let toxic = Color(red: 0.55, green: 0.88, blue: 0.2)
+    private static var toxic: Color { Theme.token("color.effect.poison", 0.55, 0.88, 0.2) }
 
     var body: some View {
         GeometryReader { geo in
@@ -285,7 +285,7 @@ struct ChapterBanner: View {
     let chapter: Int
     @State private var pop = false
     @State private var away = false
-    private static let gold = Color(red: 0.98, green: 0.82, blue: 0.4)
+    private static var gold: Color { Theme.token("color.effect.chapter", 0.98, 0.82, 0.4) }
 
     private var numeral: String {
         let r = ["", "I", "II", "III", "IV", "V", "VI", "VII"]
@@ -332,7 +332,7 @@ struct FlipFlash: View {
 struct MeldBurst: View {
     let names: [String]
     @State private var go = false
-    private static let glow = Color(red: 0.75, green: 0.6, blue: 1.0)
+    private static var glow: Color { Theme.token("color.effect.meld", 0.75, 0.6, 1.0) }
 
     var body: some View {
         ZStack {

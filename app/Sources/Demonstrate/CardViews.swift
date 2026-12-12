@@ -1,40 +1,49 @@
 import SwiftUI
 
+/// The app's colors. Each one is a design token (Tokens, app/Resources/demonstrate.tokens.json) so it can be tuned in
+/// Penpot while the app runs; the value written here is the fallback when the token is missing.
 enum Theme {
-    static let table = Color(red: 0.07, green: 0.10, blue: 0.11)
-    static let panel = Color(red: 0.11, green: 0.15, blue: 0.16)
-    static let panelEdge = Color.white.opacity(0.08)
-    static let ink = Color(red: 0.92, green: 0.93, blue: 0.90)
-    static let dim = Color(red: 0.60, green: 0.64, blue: 0.62)
-    static let actionable = Color(red: 0.36, green: 0.78, blue: 0.52)
-    static let selectable = Color(red: 0.98, green: 0.80, blue: 0.30)
-    static let chosen = Color(red: 0.38, green: 0.66, blue: 1.0)
-    static let danger = Color(red: 0.93, green: 0.36, blue: 0.33)
+    private static func c(_ token: String, _ r: Double, _ g: Double, _ b: Double) -> Color {
+        Tokens.shared.color(token, Color(red: r, green: g, blue: b))
+    }
+
+    static var table: Color { c("color.base.table", 0.07, 0.10, 0.11) }
+    static var panel: Color { c("color.base.panel", 0.11, 0.15, 0.16) }
+    static var panelEdge: Color { Tokens.shared.color("color.base.panelEdge", Color.white.opacity(0.08)) }
+    static var ink: Color { c("color.base.ink", 0.92, 0.93, 0.90) }
+    static var dim: Color { c("color.base.dim", 0.60, 0.64, 0.62) }
+    static var actionable: Color { c("color.base.actionable", 0.36, 0.78, 0.52) }
+    static var selectable: Color { c("color.base.selectable", 0.98, 0.80, 0.30) }
+    static var chosen: Color { c("color.base.chosen", 0.38, 0.66, 1.0) }
+    static var danger: Color { c("color.base.danger", 0.93, 0.36, 0.33) }
 
     /// Card frame colour from Forge's colour string ("W", "UB", "C"...).
     static func frame(_ colors: String?, land: Bool) -> Color {
         let letters = (colors ?? "").uppercased().filter { "WUBRG".contains($0) }
-        if letters.count > 1 { return Color(red: 0.72, green: 0.60, blue: 0.28) }
+        if letters.count > 1 { return c("color.frame.multi", 0.72, 0.60, 0.28) }
         switch letters.first {
-        case "W": return Color(red: 0.86, green: 0.83, blue: 0.70)
-        case "U": return Color(red: 0.30, green: 0.52, blue: 0.78)
-        case "B": return Color(red: 0.36, green: 0.32, blue: 0.38)
-        case "R": return Color(red: 0.78, green: 0.36, blue: 0.28)
-        case "G": return Color(red: 0.32, green: 0.60, blue: 0.38)
-        default: return land ? Color(red: 0.50, green: 0.42, blue: 0.34) : Color(red: 0.55, green: 0.58, blue: 0.60)
+        case "W": return c("color.frame.W", 0.86, 0.83, 0.70)
+        case "U": return c("color.frame.U", 0.30, 0.52, 0.78)
+        case "B": return c("color.frame.B", 0.36, 0.32, 0.38)
+        case "R": return c("color.frame.R", 0.78, 0.36, 0.28)
+        case "G": return c("color.frame.G", 0.32, 0.60, 0.38)
+        default: return land ? c("color.frame.land", 0.50, 0.42, 0.34) : c("color.frame.colorless", 0.55, 0.58, 0.60)
         }
     }
 
     static func mana(_ symbol: String) -> Color {
         switch symbol.uppercased() {
-        case "W": return Color(red: 0.96, green: 0.93, blue: 0.78)
-        case "U": return Color(red: 0.55, green: 0.76, blue: 0.95)
-        case "B": return Color(red: 0.62, green: 0.56, blue: 0.62)
-        case "R": return Color(red: 0.95, green: 0.58, blue: 0.48)
-        case "G": return Color(red: 0.55, green: 0.82, blue: 0.60)
-        default: return Color(red: 0.80, green: 0.80, blue: 0.80)
+        case "W": return c("color.mana.W", 0.96, 0.93, 0.78)
+        case "U": return c("color.mana.U", 0.55, 0.76, 0.95)
+        case "B": return c("color.mana.B", 0.62, 0.56, 0.62)
+        case "R": return c("color.mana.R", 0.95, 0.58, 0.48)
+        case "G": return c("color.mana.G", 0.55, 0.82, 0.60)
+        default: return c("color.mana.C", 0.80, 0.80, 0.80)
         }
     }
+
+    /// A color of the animations or the card back, by token name ("color.effect.poison"), with its fallback.
+    static func token(_ name: String, _ r: Double, _ g: Double, _ b: Double) -> Color { c(name, r, g, b) }
 }
 
 /// Wraps children onto as many rows as needed.
@@ -162,11 +171,11 @@ final class TileSettings: ObservableObject {
 
 /// What a face-down card shows.
 struct CardBack: View {
-    private static let tan = Color(red: 0.80, green: 0.66, blue: 0.42)
+    private static var tan: Color { Theme.token("color.cardBack.trim", 0.80, 0.66, 0.42) }
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.30, green: 0.22, blue: 0.15), Color(red: 0.17, green: 0.12, blue: 0.09)],
+            LinearGradient(colors: [Theme.token("color.cardBack.top", 0.30, 0.22, 0.15), Theme.token("color.cardBack.bottom", 0.17, 0.12, 0.09)],
                            startPoint: .top, endPoint: .bottom)
             RoundedRectangle(cornerRadius: 3).strokeBorder(Self.tan.opacity(0.45), lineWidth: 1).padding(3)
             Image(systemName: "eye.slash.fill").font(.system(size: 13)).foregroundStyle(Self.tan.opacity(0.7))

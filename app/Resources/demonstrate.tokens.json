@@ -1,0 +1,181 @@
+{
+  "Demonstrate": {
+    "color": {
+      "base": {
+        "table": {
+          "$value": "#121A1C",
+          "$type": "color",
+          "$description": "The table behind everything (Theme.table)"
+        },
+        "panel": {
+          "$value": "#1C2629",
+          "$type": "color",
+          "$description": "Side panels and popovers (Theme.panel)"
+        },
+        "panelEdge": {
+          "$value": "#FFFFFF14",
+          "$type": "color",
+          "$description": "Hairline around panels: white at 8% (Theme.panelEdge)"
+        },
+        "ink": {
+          "$value": "#EBEDE6",
+          "$type": "color",
+          "$description": "Main text (Theme.ink)"
+        },
+        "dim": {
+          "$value": "#99A39E",
+          "$type": "color",
+          "$description": "Secondary text (Theme.dim)"
+        },
+        "actionable": {
+          "$value": "#5CC785",
+          "$type": "color",
+          "$description": "Something you can play or do now (Theme.actionable)"
+        },
+        "selectable": {
+          "$value": "#FACC4C",
+          "$type": "color",
+          "$description": "Something a prompt lets you pick (Theme.selectable)"
+        },
+        "chosen": {
+          "$value": "#61A8FF",
+          "$type": "color",
+          "$description": "Something you have picked; blockers (Theme.chosen)"
+        },
+        "danger": {
+          "$value": "#ED5C54",
+          "$type": "color",
+          "$description": "Attackers, damage, targets on you (Theme.danger)"
+        }
+      },
+      "frame": {
+        "W": {
+          "$value": "#DBD4B2",
+          "$type": "color",
+          "$description": "White card frame"
+        },
+        "U": {
+          "$value": "#4C85C7",
+          "$type": "color",
+          "$description": "Blue card frame"
+        },
+        "B": {
+          "$value": "#5C5261",
+          "$type": "color",
+          "$description": "Black card frame"
+        },
+        "R": {
+          "$value": "#C75C47",
+          "$type": "color",
+          "$description": "Red card frame"
+        },
+        "G": {
+          "$value": "#529961",
+          "$type": "color",
+          "$description": "Green card frame"
+        },
+        "multi": {
+          "$value": "#B89947",
+          "$type": "color",
+          "$description": "Frame of a card of two or more colors"
+        },
+        "land": {
+          "$value": "#806B57",
+          "$type": "color",
+          "$description": "Frame of a colorless land"
+        },
+        "colorless": {
+          "$value": "#8C9499",
+          "$type": "color",
+          "$description": "Frame of any other colorless card"
+        }
+      },
+      "mana": {
+        "W": {
+          "$value": "#F5EDC7",
+          "$type": "color",
+          "$description": "White mana pip"
+        },
+        "U": {
+          "$value": "#8CC2F2",
+          "$type": "color",
+          "$description": "Blue mana pip"
+        },
+        "B": {
+          "$value": "#9E8F9E",
+          "$type": "color",
+          "$description": "Black mana pip"
+        },
+        "R": {
+          "$value": "#F2947A",
+          "$type": "color",
+          "$description": "Red mana pip"
+        },
+        "G": {
+          "$value": "#8CD199",
+          "$type": "color",
+          "$description": "Green mana pip"
+        },
+        "C": {
+          "$value": "#CCCCCC",
+          "$type": "color",
+          "$description": "Generic and colorless mana pip"
+        }
+      },
+      "effect": {
+        "lifeGain": {
+          "$value": "#5CE680",
+          "$type": "color",
+          "$description": "Floating +N when life goes up (LifeFloat)"
+        },
+        "lifeLoss": {
+          "$value": "#FF6159",
+          "$type": "color",
+          "$description": "Floating -N when life goes down (LifeFloat)"
+        },
+        "poison": {
+          "$value": "#8CE033",
+          "$type": "color",
+          "$description": "Poison counter wash and drops (PoisonFloat)"
+        },
+        "chapter": {
+          "$value": "#FAD166",
+          "$type": "color",
+          "$description": "Saga chapter banner (ChapterBanner)"
+        },
+        "meld": {
+          "$value": "#BF99FF",
+          "$type": "color",
+          "$description": "Meld rings and label (MeldBurst)"
+        }
+      },
+      "cardBack": {
+        "top": {
+          "$value": "#4C3826",
+          "$type": "color",
+          "$description": "Face-down card, top of the gradient"
+        },
+        "bottom": {
+          "$value": "#2B1F17",
+          "$type": "color",
+          "$description": "Face-down card, bottom of the gradient"
+        },
+        "trim": {
+          "$value": "#CCA86B",
+          "$type": "color",
+          "$description": "Face-down card, inner border and eye mark"
+        }
+      }
+    }
+  },
+  "$themes": [],
+  "$metadata": {
+    "tokenSetOrder": [
+      "Demonstrate"
+    ],
+    "activeThemes": [],
+    "activeSets": [
+      "Demonstrate"
+    ]
+  }
+}
