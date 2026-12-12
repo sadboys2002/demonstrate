@@ -39,6 +39,22 @@ final class Engine: ObservableObject {
     @Published var inspected: Card?
     @Published var flash = false
     @Published var notice: String?
+    /// The latest roll of the planar die in a game of Planechase.
+    @Published var dieRoll: DieRoll?
+    private var dieSerial = 0
+
+    struct DieRoll: Equatable {
+        /// "Chaos", "Planeswalk" or "Blank", as Forge says it.
+        let result: String
+        /// Who rolled: whoever's turn it is.
+        let player: Int?
+        let serial: Int
+    }
+
+    func rolled(_ result: String) {
+        dieSerial += 1
+        dieRoll = DieRoll(result: result, player: state?.activePlayer, serial: dieSerial)
+    }
     /// Information that needs no answer (another player's vote, say): shown briefly, never blocks play.
     @Published var toast: String?
     /// Popovers and confirmations open above the table; while any is, the prompt's Return/Escape shortcuts are off.
@@ -272,7 +288,10 @@ final class Engine: ObservableObject {
                         self.flash = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.flash = false }
                     } else if let text = m.message, !text.isEmpty {
-                        if m.kind == "info" {
+                        if m.title == "Planar Dice", let r = text.range(of: "result: ") {
+                            // shown on the die in the plane panel, by whoever's turn it is
+                            self.rolled(String(text[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines))
+                        } else if m.kind == "info" {
                             let title = (m.title ?? "").trimmingCharacters(in: .whitespaces)
                             self.showToast((title.isEmpty ? "" : title + " — ") + Card.plain(text))
                         } else {
@@ -326,7 +345,7 @@ final class Engine: ObservableObject {
     /// difficulty: how much the opponents look ahead, "easy", "normal" or "hard"; nil leaves Forge's own setting (the
     /// full desktop look-ahead), which test autostarts rely on. pileOn: how strongly the AIs attack the player closest
     /// to losing, in percent (100 as measured, 0 off); nil is 100.
-    func startGame(human: String, ai: [String], difficulty: String? = nil, pileOn: Int? = nil) {
+    func startGame(human: String, ai: [String], difficulty: String? = nil, pileOn: Int? = nil, planechase: Bool = false) {
         log = []
         state = nil
         asks = []
@@ -339,6 +358,8 @@ final class Engine: ObservableObject {
         var start: [String: Any] = ["t": "start", "human": human, "ai": ai]
         if let difficulty { start["difficulty"] = difficulty }
         if let pileOn { start["pileOn"] = pileOn }
+        if planechase { start["planechase"] = true }
+        dieRoll = nil
         send(start)
     }
 

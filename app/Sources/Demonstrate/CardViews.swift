@@ -781,7 +781,9 @@ struct CardInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let card {
-                if showImages, let img = images.image(for: card) {
+                if showImages, let scan = images.image(for: card) {
+                    // a plane or phenomenon is printed on its side
+                    let img = card.type.hasPrefix("Plane") || card.type.hasPrefix("Phenomenon") ? PlanarDieImages.landscape(scan, key: card.name) : scan
                     Image(nsImage: img)
                         .resizable()
                         .aspectRatio(contentMode: .fit)

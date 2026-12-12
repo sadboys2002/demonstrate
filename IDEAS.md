@@ -14,9 +14,6 @@ A Magic draft instead of Commander.
 - Decks are 40–60 cards, players start at 20 life, and there are no
   commanders.
 
-### Planechase Commander
-An option to play a Commander game with Planechase.
-
 ## Done
 
 ### Deck import
@@ -38,3 +35,7 @@ README.md.
 ### Animations for game actions
 Life gained and lost, poison counters, a Saga's next chapter, a card turning over, two cards melding. See
 "Animations" in README.md.
+
+### Planechase Commander
+A lobby switch for Commander with Planechase: random ten-card planar decks, the plane and the planar die in the side
+pane. See "Planechase" in README.md.

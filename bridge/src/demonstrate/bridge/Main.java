@@ -37,7 +37,8 @@ import forge.util.MyRandom;
  *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"]}
  *                  ("humanAi":true gives the first seat to an AI as well: nobody is asked anything, the game is only watched;
  *                   "difficulty":"easy"|"normal"|"hard" sets the opponents' look-ahead, left out: Forge's own setting;
- *                   "pileOn":0..200, how strongly the AIs attack the player closest to losing, percent, left out: 100)
+ *                   "pileOn":0..200, how strongly the AIs attack the player closest to losing, percent, left out: 100;
+ *                   "planechase":true adds Planechase, see Planechase; the state then has "planechase", see StateWriter)
  *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
  *                  {"t":"importCheck"|"importSave"|"myDecks"|"deckView"|"deckRename", ...}   deck import, see DeckImport
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
@@ -262,6 +263,9 @@ public final class Main {
             java.util.Set<String> names = new java.util.HashSet<>();
             human.setPlayer(humanAi ? GamePlayerUtil.createAiPlayer(aiName(humanDeck, names), 0) : GamePlayerUtil.getGuiPlayer());
             players.add(human);
+            // "planechase": true plays Commander with Planechase (CR 901): each player brings a planar deck of ten
+            // drawn at random (Planechase.planarDeck), the dice of a seeded game drawing the same ones
+            boolean planechase = cmd.has("planechase") && cmd.get("planechase").getAsBoolean();
 
             // How hard the opponents play. Forge's profiles (Default, Hard, Hardest) made no measurable difference in
             // AI-only games (the lab's difficulty ladder), the look-ahead did, so the difficulty sets that instead:
@@ -307,12 +311,18 @@ public final class Main {
             if (g != null) {
                 g.setAiSearch(search);
             }
+            EnumSet<GameType> variants = planechase ? EnumSet.of(GameType.Commander, GameType.Planechase) : EnumSet.of(GameType.Commander);
+            if (planechase) {
+                for (RegisteredPlayer rp : players) {
+                    rp.setPlanes(Planechase.planarDeck());
+                }
+            }
             GameRules rules = HostedMatch.getDefaultRules(GameType.Commander);
             rules.setGamesPerMatch(1);
             rules.setWarnAboutAICards(false); // three pop-ups listing cards the AI plays badly, before every game
             HostedMatch hm = new HostedMatch();
             match = hm;
-            hm.startMatch(rules, EnumSet.of(GameType.Commander), players, human, g);
+            hm.startMatch(rules, variants, players, human, g);
             if (humanAi) {
                 dropPlaybackPauses(hm);
             }

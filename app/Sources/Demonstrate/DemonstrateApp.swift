@@ -258,6 +258,7 @@ struct LobbyView: View {
     @AppStorage("lobby.ai3") private var ai3 = ""
     @AppStorage("lobby.aiLevel") private var difficulty = "normal"
     @AppStorage("lobby.pileOn") private var pileOn = 100.0
+    @AppStorage("lobby.planechase") private var planechase = false
     @AppStorage("showCardImages") private var showImages = true
     @ObservedObject private var tiles = TileSettings.shared
     @State private var sheet: LobbySheet?
@@ -345,6 +346,16 @@ struct LobbyView: View {
                             .fixedSize(horizontal: false, vertical: true).frame(width: 440, alignment: .leading)
                     }
                 }
+                GridRow(alignment: .top) {
+                    Text("Variant").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Planechase", isOn: $planechase)
+                        Text(planechase ? "Each player brings ten planar cards drawn at random. Roll the planar die in your main phase: chaos sets off the plane, the planeswalker symbol moves on to the next."
+                                        : "Plain Commander.")
+                            .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                            .fixedSize(horizontal: false, vertical: true).frame(width: 440, alignment: .leading)
+                    }
+                }
                 Divider().overlay(Theme.panelEdge)
                 GridRow(alignment: .top) {
                     Text("Playmat").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
@@ -374,7 +385,7 @@ struct LobbyView: View {
                 Button("Start game") {
                     engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
                                      difficulty: Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal",
-                                     pileOn: Int(pileOn.rounded()))
+                                     pileOn: Int(pileOn.rounded()), planechase: planechase)
                 }
                 .keyboardShortcut(.defaultAction)
                 .controlSize(.large)
@@ -459,6 +470,7 @@ struct LobbyView: View {
 
 /// Test scaffolding, driven by environment variables so it never runs in normal use:
 ///   DEMONSTRATE_AUTOSTART=1         start a game with the first four precons as soon as the engine is ready (2: the next four...)
+///   DEMONSTRATE_PLANECHASE=1       with AUTOSTART: a game of Planechase
 ///   DEMONSTRATE_DECK=<name>         with AUTOSTART: my deck is that one from decks/ or My decks ("Atraxa Superfriends [B2]")
 ///   DEMONSTRATE_IMPORT=<file>       open the import sheet with that file's text in the lobby
 ///   DEMONSTRATE_IMPORT_SAVE=1       with IMPORT: save it once the check has no errors (2: and start a game with it in my seat)
@@ -486,7 +498,8 @@ final class DebugPilot {
                 // DEMONSTRATE_DECK=<name of a deck in decks/> puts that deck in my seat
                 DispatchQueue.main.async {
                     let mine = env["DEMONSTRATE_DECK"].flatMap { name in (engine.ourDecks + engine.myDecks).first { $0.name == name }?.path }
-                    engine.startGame(human: mine ?? decks[from], ai: Array(decks[(from + 1)...(from + 3)]))
+                    engine.startGame(human: mine ?? decks[from], ai: Array(decks[(from + 1)...(from + 3)]),
+                                     planechase: env["DEMONSTRATE_PLANECHASE"] == "1")
                 }
             }.store(in: &bag)
         }
@@ -879,7 +892,12 @@ final class DebugPilot {
                  "counters": pl.counters, "lossReason": pl.lossReason ?? "", "lossSource": pl.lossSource ?? "", "winSource": pl.winSource ?? "",
                  "battlefield": pl.battlefield.map { c in
                      c.name + (c.loyalty.map { " L\($0)" } ?? "") + (c.counters.isEmpty ? "" : " \(c.counters)") + (c.tapped ? " T" : "")
-                 }] as [String: Any]
+                 }, "command": s.commandShown(pl).map(\.name)] as [String: Any]
+            }
+            if let pc = s.planechase {
+                out["planechase"] = ["planes": s.planes.map(\.name), "rolls": pc.rolls, "die": pc.die != nil,
+                                     "canRoll": pc.die.map { p.actionableCards.contains($0) } ?? false,
+                                     "lastRoll": engine.dieRoll?.result ?? ""] as [String: Any]
             }
         }
         out["asks"] = engine.asks.map { a in

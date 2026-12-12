@@ -151,6 +151,10 @@ final class StateWriter {
         o.addProperty("activePlayer", gv.getPlayerTurn() == null ? null : gv.getPlayerTurn().getId());
         o.addProperty("me", me == null ? null : me.getId());
         o.addProperty("gameOver", gv.isGameOver());
+        JsonObject planechase = planechase(gv.getGame(), me);
+        if (planechase != null) {
+            o.add("planechase", planechase);
+        }
 
         JsonArray players = new JsonArray();
         if (gv.getPlayers() != null) {
@@ -613,6 +617,36 @@ final class StateWriter {
         } else if (att instanceof PlayerView ap) {
             o.addProperty("attachedToPlayer", ap.getId());
         }
+        return o;
+    }
+
+    /**
+     * A game of Planechase: the planes and phenomena face up (in the command zone of whoever's turn it is, CR 901.6),
+     * the local player's planar die (the "Planar Dice" effect whose special action rolls it), how often the die was
+     * rolled this turn (the next roll costs that much, CR 901.9), and the cards left in each planar deck.
+     * Null in other games.
+     */
+    static JsonObject planechase(forge.game.Game game, PlayerView me) {
+        if (game == null || !game.getRules().hasAppliedVariant(forge.game.GameType.Planechase)) {
+            return null;
+        }
+        JsonObject o = new JsonObject();
+        JsonArray planes = new JsonArray();
+        JsonObject decks = new JsonObject();
+        for (forge.game.player.Player p : game.getPlayers()) {
+            for (forge.game.card.Card c : p.getCardsIn(ZoneType.Command)) {
+                if (c.getType().isPlane() || c.getType().isPhenomenon()) {
+                    planes.add(c.getId());
+                }
+                if (me != null && p.getId() == me.getId() && "Planar Dice".equals(c.getName())) {
+                    o.addProperty("die", c.getId());
+                }
+            }
+            decks.addProperty(String.valueOf(p.getId()), p.getCardsIn(ZoneType.PlanarDeck).size());
+        }
+        o.add("planes", planes);
+        o.addProperty("rolls", game.getPhaseHandler().getPlanarDiceSpecialActionThisTurn());
+        o.add("planarDecks", decks);
         return o;
     }
 

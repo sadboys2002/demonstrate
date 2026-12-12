@@ -527,10 +527,10 @@ struct OpponentPanel: View {
                  commander: player.commanders.first?.name) {
             VStack(alignment: .leading, spacing: 4) {
                 PlayerHeader(state: state, player: player)
-                if !player.command.isEmpty {
+                if !state.commandShown(player).isEmpty {
                     HStack(alignment: .center, spacing: 6) {
                         Text("COMMAND\nZONE").font(.system(size: 8, weight: .heavy)).foregroundStyle(Theme.dim)
-                        ForEach(player.command) { CardTile(card: $0) }
+                        ForEach(state.commandShown(player)) { CardTile(card: $0) }
                     }
                     .padding(4)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.22)))
@@ -554,9 +554,9 @@ struct MyBoard: View {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
                     PlayerHeader(state: state, player: me)
-                    if !me.command.isEmpty {
+                    if !state.commandShown(me).isEmpty {
                         Text("COMMAND ZONE").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
-                        ForEach(me.command) { CardTile(card: $0, large: true) }
+                        ForEach(state.commandShown(me)) { CardTile(card: $0, large: true) }
                     }
                     Spacer(minLength: 0)
                     if !state.gameOver { EmoteButton(state: state) }
@@ -689,6 +689,10 @@ struct Sidebar: View {
             CardInspector(card: engine.inspected)
                 .frame(maxWidth: .infinity)
             Divider().overlay(Theme.panelEdge)
+            if state.planechase != nil {
+                PlanePanel(state: state)
+                Divider().overlay(Theme.panelEdge)
+            }
             CombatList(state: state)
             StackView(state: state)
             PromptView(state: state)

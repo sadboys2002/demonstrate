@@ -189,6 +189,18 @@ over), and two cards melding (rings of light and both names on the new card). Li
 between two game states (`Animations.events` in `Animations.swift`): a meld is a permanent with a new name while one
 of its controller's permanents vanished from every zone, or a new card where two did. Settings can turn them off.
 
+## Planechase
+
+The lobby's **Variant** row turns on Planechase for the next game (CR 901): each player brings a planar deck of ten
+different planar cards drawn at random, at most two of them phenomena (`Planechase.planarDeck` in the bridge, drawn
+with the game's dice so a seeded game gets the same decks). Forge runs the rest: the plane face up sits with
+whoever's turn it is, its chaos ability, planeswalking, phenomena, and the AI rolling its own die. The side pane shows
+the plane (Scryfall's scan, turned to read; click it to read it in the inspector), the cards left in your planar deck,
+the planar die with the latest roll (Forge's chaos and planeswalker symbols) and **Roll the planar die**, which costs
+{X} for the X-th roll this turn and is lit in your main phase with an empty stack. The plane and Forge's "Planar Dice"
+effect are left out of the command zones. The state carries `planechase` (`StateWriter.planechase`): the planes face
+up, my die, the rolls this turn and each planar deck's size; the rolls themselves arrive as notices.
+
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
@@ -204,7 +216,8 @@ run (`commander`, `forge:adv_bg_forest.jpg`, `card:Llanowar Elves`, `file:/path.
 `DEMONSTRATE_PLAYMAT_OPPONENTS=commander|forge|none` the opponents'. `DEMONSTRATE_EMOTES=always|normal|fewer|off` sets
 how often the opponents emote; `always` reacts to every trigger at once, for tests. Script steps `{"emote": "👋"}` and
 `{"emotes": "/path.json"}` show one of mine and write the game's emotes so far; `{"animations": "/path.json"}` writes
-the animations played so far.
+the animations played so far. `DEMONSTRATE_PLANECHASE=1` makes the AUTOSTART game one of Planechase; the script's
+`dump` then also writes the plane, the rolls and the latest roll.
 A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
 of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
 from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby
@@ -414,6 +427,10 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   life gained and lost, poison, a Saga set at chapter II and History of Benalia cast (chapter I), Hanweir Battlements
   melding with Hanweir Garrison, and Concealing Curtains transforming. Pictures, taken while the animations play,
   go to `build/animation_test/`. About four minutes.
+- `python3 -I -u bridge/planechase_test.py` starts seeded games with Planechase through the bridge: one plane face up
+  with whoever's turn it is, ten-card planar decks, my die offered for free in my main phase, a roll reported and the
+  next one costing {1}, the same seed drawing the same plane, a plain game without any of it. `app` then runs the
+  app with `DEMONSTRATE_PLANECHASE=1` and rolls from the plane panel. About four minutes.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
