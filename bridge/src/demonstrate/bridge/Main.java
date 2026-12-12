@@ -39,10 +39,12 @@ import forge.util.MyRandom;
  *                   "difficulty":"easy"|"normal"|"hard" sets the opponents' look-ahead, left out: Forge's own setting;
  *                   "pileOn":0..200, how strongly the AIs attack the player closest to losing, percent, left out: 100;
  *                   "planechase":true adds Planechase, see Planechase; the state then has "planechase", see StateWriter;
- *                   "draft":{"name","opponent"} plays my deck of a saved draft against an AI drafter's, 1v1, see Draft)
+ *                   "draft":{"name","opponent"} plays my deck of a saved draft against an AI drafter's, 1v1, see Draft;
+ *                   "draft":{"name","tournament":true} plays my match of its tournament's round, see Tournament)
  *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
  *                  {"t":"importCheck"|"importSave"|"myDecks"|"deckView"|"deckRename", ...}   deck import, see DeckImport
- *                  {"t":"draftSets"|"draftStart"|"draftPick"|"draftSuggest"|"draftSave", ...}   booster draft, see Draft
+ *                  {"t":"draftSets"|"draftStart"|"draftPick"|"draftSuggest"|"draftSave"|"draftList"|"draftOpen", ...}
+ *                                      booster draft, see Draft; {"t":"draftTournament", ...} its tournament, see Tournament
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"endTurn"|"resolveStack"|"alwaysYes"|"askAgain"}   (see BridgeGui.act)
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
@@ -53,6 +55,11 @@ import forge.util.MyRandom;
  */
 public final class Main {
     private static Wire wire;
+
+    /** The line to the app, for messages sent by themselves (Tournament's standings after a game). */
+    static Wire wire() {
+        return wire;
+    }
     private static volatile BridgeGui gui;
     private static volatile HostedMatch match;
     /** The project folder: the test decks are in decks/, the combo list in bridge/data/. */
@@ -214,7 +221,7 @@ public final class Main {
                 wire.send(o);
             }
             case "importCheck", "deckView", "importSave", "deckRename", "myDecks" -> deckCommand(type, cmd);
-            case "draftSets", "draftStart", "draftPick", "draftSuggest", "draftSave" -> Draft.command(type, cmd, wire);
+            case "draftSets", "draftStart", "draftPick", "draftSuggest", "draftSave", "draftList", "draftOpen", "draftTournament" -> Draft.command(type, cmd, wire);
             // test hook: an uncaught exception on a game thread, to see that it reaches the app
             case "crashTest" -> forge.util.ThreadUtil.invokeInGameThread(() -> {
                 throw new IllegalStateException("crash test");
@@ -274,6 +281,9 @@ public final class Main {
             // one on one at 20 life by Forge's draft rules (GameType.Draft); "human" and "ai" are not needed then
             JsonObject draft = cmd.has("draft") ? cmd.getAsJsonObject("draft") : null;
             List<Deck> draftDecks = draft == null ? null : Draft.matchDecks(draft);
+            if (draft == null) {
+                Tournament.notATournamentGame();
+            }
             Deck humanDeck = draftDecks != null ? draftDecks.get(0) : loadDeck(cmd.get("human").getAsString());
             RegisteredPlayer human = draftDecks != null ? new RegisteredPlayer(humanDeck) : RegisteredPlayer.forCommander(humanDeck);
             java.util.Set<String> names = new java.util.HashSet<>();
@@ -313,7 +323,9 @@ public final class Main {
             if (draftDecks != null) {
                 Deck d = draftDecks.get(1);
                 RegisteredPlayer rp = new RegisteredPlayer(d);
-                rp.setPlayer(GamePlayerUtil.createAiPlayer(aiName(d, names), 1));
+                String opponent = aiName(d, names);
+                rp.setPlayer(GamePlayerUtil.createAiPlayer(opponent, 1));
+                Tournament.opponentIs(opponent);
                 players.add(rp);
             } else {
                 for (JsonElement e : cmd.getAsJsonArray("ai")) {

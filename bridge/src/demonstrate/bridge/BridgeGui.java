@@ -1634,6 +1634,10 @@ final class BridgeGui extends AbstractGuiGame {
         o.addProperty("t", "gameOver");
         o.addProperty("winner", gv == null ? null : gv.getWinningPlayerName());
         out(o);
+        // a tournament game after a draft: its result goes into the tournament
+        if (!retired && gv != null) {
+            Tournament.gameOver(gv.getWinningPlayerName());
+        }
     }
 
     // ------------------------------------------------------------------ prompt + board updates

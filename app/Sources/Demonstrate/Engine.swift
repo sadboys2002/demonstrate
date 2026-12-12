@@ -58,6 +58,15 @@ final class Engine: ObservableObject {
     @Published var draftBuild = DraftBuild()
     /// The game being played is a draft game: leaving it goes back to the deck builder, not the lobby.
     @Published var draftGame = false
+    /// The deck builder or the tournament, once the draft is done.
+    @Published var draftScreen: DraftScreen = .builder
+    /// The draft's tournament (nil: none started, or not known yet: draftTournamentKnown).
+    @Published var draftTournament: DraftTournament?
+    @Published var draftTournamentKnown = false
+    /// Go to the tournament screen when the standings come (a tournament started, a saved draft opened).
+    var draftShowTournament = false
+    /// My saved drafts, for the lobby.
+    @Published var draftList: [SavedDraft]?
     /// Test hook (DEMONSTRATE_DRAFT_SAVE): the deck builder saves Forge's suggestion as soon as it has it.
     var pilotSaveDeck = false
 
@@ -349,7 +358,29 @@ final class Engine: ObservableObject {
                     self.draftDone = m
                     self.draftPack = nil
                     self.draftWaiting = false
+                    if let saved = m.deck {
+                        // a saved draft opened again: my deck as saved, no suggestion over it
+                        var b = DraftBuild(deck: DraftBuild.places(of: saved.main, in: m.spells), basics: saved.basics)
+                        b.savedAs = b.signature
+                        b.suggested = true
+                        self.draftBuild = b
+                    }
+                    self.requestTournament()
                 }
+            case "draftStandings":
+                let m = try decoder.decode(DraftStandings.self, from: line)
+                DispatchQueue.main.async {
+                    guard m.name == self.draftDone?.name else { return }
+                    self.draftTournament = m.tournament
+                    self.draftTournamentKnown = true
+                    if self.draftShowTournament {
+                        self.draftShowTournament = false
+                        if m.tournament != nil { self.draftScreen = .tournament }
+                    }
+                }
+            case "draftList":
+                let m = try decoder.decode(DraftList.self, from: line)
+                DispatchQueue.main.async { self.draftList = m.drafts }
             case "draftSuggested":
                 let m = try decoder.decode(DraftSuggestion.self, from: line)
                 DispatchQueue.main.async { self.draftSuggestion = m }

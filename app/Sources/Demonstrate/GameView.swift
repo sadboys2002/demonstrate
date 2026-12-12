@@ -883,7 +883,7 @@ struct PromptView: View {
             HStack(spacing: 8) {
                 if state.mePlayer?.lost == true {
                     // out of the game and watching: nothing to answer, only a way out
-                    Button(engine.draftGame ? "Back to the deck" : "Back to the lobby") { engine.backToLobby() }
+                    Button(engine.backTitle) { engine.backToLobby() }
                     Spacer()
                 } else {
                     // Return and Escape belong to whatever is on top: a dialog, a popover, an overlay

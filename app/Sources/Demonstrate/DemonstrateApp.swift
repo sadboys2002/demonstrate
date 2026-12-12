@@ -63,7 +63,7 @@ struct DemonstrateApp: App {
                 Divider()
                 Button("Concede Game…") { engine.confirmingConcede = true }
                     .disabled(!engine.canAct)
-                Button(engine.draftGame ? "Back to the Deck" : "Back to the Lobby") { engine.backToLobby() }
+                Button(engine.backTitleCaps) { engine.backToLobby() }
                     .disabled(!(engine.status == .playing && (engine.gameOver || engine.state?.mePlayer?.lost == true)))
                 Divider()
                 Picker("Card Style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
@@ -189,7 +189,7 @@ struct GameOverOverlay: View {
                     }
                     .frame(maxWidth: 440, alignment: .leading)
                 }
-                Button(engine.draftGame ? "Back to the deck" : "Back to the lobby") { engine.backToLobby() }
+                Button(engine.backTitle) { engine.backToLobby() }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
             }
@@ -215,7 +215,7 @@ struct EliminatedOverlay: View {
                 Text("The other players are still playing.").font(.system(size: 13)).foregroundStyle(Theme.dim)
                 HStack(spacing: 10) {
                     Button("Keep watching") { engine.watching = true }
-                    Button(engine.draftGame ? "Back to the deck" : "Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction)
                 }
                 .controlSize(.large)
             }
@@ -241,7 +241,7 @@ struct EngineErrorOverlay: View {
                 HStack {
                     Spacer()
                     Button("Carry on") { engine.crash = nil }
-                    Button(engine.draftGame ? "Back to the deck" : "Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction)
                 }
                 .controlSize(.large)
             }
@@ -507,7 +507,8 @@ struct LobbyView: View {
 ///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
 ///   DEMONSTRATE_EMOTES=always       how often the opponents emote (always, normal, fewer, off); always: every trigger, at once
 ///   DEMONSTRATE_DRAFT=<what>        booster draft: "chooser" opens the lobby on it, "set:DOM" or "cube:<file>" starts one
-///                                   (DEMONSTRATE_DRAFT_SEED, _CHOICE, _PICKS=<n>|all, _SAVE, _PLAY=<seat>, _DUMP=<json>; see attachDraft)
+///                                   or open:<saved draft>|open:latest (DEMONSTRATE_DRAFT_SEED, _CHOICE, _TAB=new|saved,
+///                                   _PICKS=<n>|all, _SAVE, _PLAY=<seat>, _TOURNAMENT=start|play|all, _DUMP=<json>; see attachDraft)
 final class DebugPilot {
     static let shared = DebugPilot()
     private var bag: Set<AnyCancellable> = []
@@ -597,18 +598,66 @@ final class DebugPilot {
     /// a draft started at once ("set:DOM", "cube:<file>", seeded by DEMONSTRATE_DRAFT_SEED). DEMONSTRATE_DRAFT_PICKS=<n>
     /// takes the first card of each pack n times ("all": to the end); DEMONSTRATE_DRAFT_SAVE=1 then saves the deck Forge
     /// suggests in the deck builder, and DEMONSTRATE_DRAFT_PLAY=<seat> then plays it against that AI drafter;
+    /// DEMONSTRATE_DRAFT_TOURNAMENT=start starts the tournament after saving, =play also plays my first match,
+    /// =all plays every round to the end (each game conceded at once);
+    /// DEMONSTRATE_DRAFT=open:<name>|open:latest opens a saved draft; DEMONSTRATE_DRAFT_TAB=saved shows Your drafts;
     /// DEMONSTRATE_DRAFT_DUMP=<json> writes the screen, the pack, the picks, the finished
     /// draft, the suggestion and the save whenever they change.
     private func attachDraft(_ engine: Engine, what: String, env: [String: String]) {
         Prefs.store.set("draft", forKey: "lobby.mode")
         if let choice = env["DEMONSTRATE_DRAFT_CHOICE"] { Prefs.store.set(choice, forKey: "draft.choice") }
-        engine.pilotSaveDeck = env["DEMONSTRATE_DRAFT_SAVE"] != nil || env["DEMONSTRATE_DRAFT_PLAY"] != nil
+        if let tab = env["DEMONSTRATE_DRAFT_TAB"] { Prefs.store.set(tab, forKey: "draft.tab") }
+        let tournament = env["DEMONSTRATE_DRAFT_TOURNAMENT"]
+        engine.pilotSaveDeck = env["DEMONSTRATE_DRAFT_SAVE"] != nil || env["DEMONSTRATE_DRAFT_PLAY"] != nil || tournament != nil
+        if let tournament {
+            // start the tournament once the deck is saved; "play" then plays my first match
+            engine.$draftSaved.compactMap { $0 }.filter(\.ok).first().receive(on: DispatchQueue.main).sink { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    engine.requestTournament(start: true, seed: env["DEMONSTRATE_DRAFT_SEED"].flatMap(Int.init))
+                }
+            }.store(in: &bag)
+            if tournament == "play" {
+                engine.$draftTournament.compactMap { $0 }.filter { $0.next != nil && $0.round == 1 }.first()
+                    .receive(on: DispatchQueue.main).sink { _ in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { engine.playTournamentMatch() }
+                    }.store(in: &bag)
+            }
+            if tournament == "all" {
+                // every round: play my match, concede it at once, back to the tournament
+                var played = 0
+                engine.$draftTournament.combineLatest(engine.$status).receive(on: DispatchQueue.main).sink { t, status in
+                    guard let t, status == .drafting, t.next != nil, t.round > played else { return }
+                    played = t.round
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { engine.playTournamentMatch() }
+                }.store(in: &bag)
+                var conceded = 0
+                engine.$state.compactMap { $0 }.receive(on: DispatchQueue.main).sink { s in
+                    guard engine.draftGame, conceded < played, !engine.gameOver else { return }
+                    conceded = played
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { engine.send(["t": "concede"]) }
+                }.store(in: &bag)
+                engine.$gameOver.removeDuplicates().filter { $0 }.receive(on: DispatchQueue.main).sink { _ in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if engine.draftGame && engine.status != .drafting { engine.backToLobby() } }
+                }.store(in: &bag)
+            }
+        }
         if let seat = env["DEMONSTRATE_DRAFT_PLAY"].flatMap(Int.init) {
             engine.$draftSaved.compactMap { $0 }.filter(\.ok).first().receive(on: DispatchQueue.main).sink { _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { engine.playDraft(opponent: seat) }
             }.store(in: &bag)
         }
-        if what != "chooser" {
+        if what.hasPrefix("open:") {
+            // a saved draft again: "open:latest" is the newest
+            let name = String(what.dropFirst(5))
+            engine.$draftList.compactMap { $0 }.first().receive(on: DispatchQueue.main).sink { list in
+                if let d = name == "latest" ? list.first : list.first(where: { $0.name == name }) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { engine.openDraft(name: d.name) }
+                }
+            }.store(in: &bag)
+            engine.$status.filter { $0 == .lobby }.first().sink { _ in
+                DispatchQueue.main.async { engine.requestDraftList() }
+            }.store(in: &bag)
+        } else if what != "chooser" {
             engine.$status.filter { $0 == .lobby }.first().sink { _ in
                 DispatchQueue.main.async { engine.startDraft(id: what, seed: env["DEMONSTRATE_DRAFT_SEED"].flatMap(Int.init)) }
             }.store(in: &bag)
@@ -624,6 +673,7 @@ final class DebugPilot {
                                                     engine.$status.map { _ in () }, engine.$draftError.map { _ in () },
                                                     engine.$draftSuggestion.map { _ in () }, engine.$draftSaved.map { _ in () },
                                                     engine.$state.map { _ in () })
+                .merge(with: engine.$draftTournament.map { _ in () }, engine.$draftScreen.map { _ in () }, engine.$draftList.map { _ in () })
                 .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
                 .sink { Self.dumpDraft(engine, to: path) }.store(in: &bag)
         }
@@ -647,6 +697,20 @@ final class DebugPilot {
             out["game"] = ["draftGame": engine.draftGame, "turn": g.turn,
                            "players": g.players.map { ["name": $0.name, "life": $0.life, "library": $0.libraryCount, "commanders": $0.commanders.count] as [String: Any] }] as [String: Any]
         }
+        out["screen"] = engine.draftScreen == .tournament ? "tournament" : "builder"
+        if let t = engine.draftTournament {
+            out["tournament"] = ["round": t.round, "rounds": t.rounds, "finished": t.finished, "next": t.next?.name ?? "",
+                                 "me": ["wins": t.me.wins, "losses": t.me.losses, "place": t.me.place],
+                                 "standings": t.standings.map { "\($0.place). \($0.name) \($0.record)" }] as [String: Any]
+        }
+        if let l = engine.draftList {
+            out["drafts"] = l.map { ["name": $0.name, "status": $0.status] }
+        }
+        if let b = engine.draftDone?.deck {
+            out["openedDeck"] = b.main.count + b.basics.values.reduce(0, +)
+        }
+        out["build"] = ["cards": engine.draftBuild.deck.count + engine.draftBuild.basics.values.reduce(0, +),
+                        "saved": engine.draftBuild.savedAs == engine.draftBuild.signature] as [String: Any]
         if let r = engine.draftSaved {
             out["saved"] = ["ok": r.ok, "cards": r.cards ?? 0, "message": r.message ?? ""] as [String: Any]
         }

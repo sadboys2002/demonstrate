@@ -50,8 +50,14 @@ import forge.util.NameGenerator;
  *                  {"t":"draftSave","name":"<draft>","main":[{"name","set","number"}...],"basics":{...}[,"landSet"]}
  *                                              my deck: those pool cards and basic lands, the rest of the pool its
  *                                              sideboard; answered by draftSaved {"ok","name","cards","message"}
+ *                  {"t":"draftList"}           my saved drafts, newest first, answered by draftList {"drafts":[{"name",
+ *                                              "set","date","saved","tournament":null|{"round","rounds","finished",
+ *                                              "wins","losses","draws","place"}}...]}
+ *                  {"t":"draftOpen","name"}    a saved draft again, answered by draftDone as at the end of the draft,
+ *                                              with "deck": my saved deck {"main":[card...],"basics":{...}} or null
+ *                  {"t":"draftTournament",...} the tournament after the draft, see Tournament
  *   engine -> app: {"t":"draftPack","name","pack","packs","pick","cards":[card...],"picks":[card...]}
- *                  {"t":"draftDone","name","file","landSet","pool":[card...],"drafters":[{"seat","name","colors","value","deck":[card...]}]}
+ *                  {"t":"draftDone","name","file","landSet","pool":[card...],"drafters":[{"seat","name","colors","value","deck":[card...]}],"deck"}
  *                  {"t":"draftError","message"}
  *
  * A card is {"name","set","number","rarity","type","cost","cmc","colors","text","power","toughness"}. A seed draws
@@ -114,11 +120,29 @@ final class Draft {
                     case "draftPick" -> wire.send(pick(cmd));
                     case "draftSuggest" -> wire.send(suggest(cmd));
                     case "draftSave" -> wire.send(save(cmd));
+                    case "draftList" -> wire.send(list());
+                    case "draftOpen" -> wire.send(open(cmd));
+                    case "draftTournament" -> wire.send(Tournament.command(cmd));
                     default -> throw new IllegalArgumentException(type);
                 }
+            } catch (IllegalArgumentException ex) {
+                // a request refused for a reason meant for the player (no such draft, deck not saved...)
+                System.err.println("[bridge] draft: " + ex.getMessage());
+                wire.send(error(ex.getMessage()));
             } catch (RuntimeException ex) {
                 ex.printStackTrace();
                 wire.send(error("The draft stopped: " + ex));
+            }
+        });
+    }
+
+    /** Runs on the draft's thread, after what is queued there (Tournament's results). */
+    static void later(Runnable r) {
+        WORKER.execute(() -> {
+            try {
+                r.run();
+            } catch (RuntimeException ex) {
+                ex.printStackTrace();
             }
         });
     }
@@ -316,31 +340,143 @@ final class Draft {
         }
         group.addAiDecks(ai);
         FModel.getDecks().getDraft().add(group);
+        CardEdition lands = IBoosterDraft.LAND_SET_CODE[0];
+        // what Forge's files don't keep, beside them: the land set and the set's name (Tournament adds itself here)
+        JsonObject meta = new JsonObject();
+        meta.addProperty("landSet", lands != null ? lands.getCode() : "");
+        meta.addProperty("set", s.name);
+        Tournament.writeMeta(group, meta);
+        System.err.println("[bridge] draft done: " + name + ", " + s.picks.size() + " picks");
+        return done(group, s.picks, lands != null ? lands.getCode() : "", false);
+    }
 
+    /** draftDone: the draft's pool and the AI drafters' decks; with mine, my deck as saved (draftOpen). */
+    private static JsonObject done(DeckGroup group, List<PaperCard> pool, String landSet, boolean mine) {
         JsonObject o = new JsonObject();
         o.addProperty("t", "draftDone");
-        o.addProperty("name", name);
+        o.addProperty("name", group.getName());
         o.addProperty("file", new File(ForgeConstants.DECK_DRAFT_DIR, group.getBestFileName()).getAbsolutePath());
-        CardEdition lands = IBoosterDraft.LAND_SET_CODE[0];
-        o.addProperty("landSet", lands != null ? lands.getCode() : "");
-        o.add("pool", cards(s.picks));
+        o.addProperty("landSet", landSet);
+        o.add("pool", cards(pool));
         JsonArray a = new JsonArray();
-        for (int i = 0; i < ai.length; i++) {
+        List<Deck> ai = group.getAiDecks();
+        for (int i = 0; i < ai.size(); i++) {
             JsonObject d = new JsonObject();
             d.addProperty("seat", i + 1);
-            d.addProperty("name", drafters[i].getName());
-            List<PaperCard> main = ai[i].getMain().toFlatList();
+            d.addProperty("name", ai.get(i).getName());
+            List<PaperCard> main = ai.get(i).getMain().toFlatList();
             d.addProperty("colors", colors(main));
-            // Forge's draft value of the deck (the average pick ranking of its cards, lower is better)
-            d.addProperty("value", LimitedDeckEvaluator.getDeckDraftValue(ai[i]));
+            // Forge's draft value of the deck (from the pick rankings of its cards, higher is better)
+            d.addProperty("value", LimitedDeckEvaluator.getDeckDraftValue(ai.get(i)));
             d.add("deck", cards(main));
-            List<PaperCard> side = ai[i].has(DeckSection.Sideboard) ? ai[i].get(DeckSection.Sideboard).toFlatList() : List.of();
+            List<PaperCard> side = ai.get(i).has(DeckSection.Sideboard) ? ai.get(i).get(DeckSection.Sideboard).toFlatList() : List.of();
             d.add("sideboard", cards(side));
             a.add(d);
         }
         o.add("drafters", a);
-        System.err.println("[bridge] draft done: " + name + ", " + s.picks.size() + " picks");
+        Deck my = group.getHumanDeck();
+        if (mine && forge.deck.DeckFormat.Limited.getDeckConformanceProblem(my) == null) {
+            JsonObject deck = new JsonObject();
+            List<PaperCard> main = new ArrayList<>();
+            Map<String, Integer> basics = new LinkedHashMap<>();
+            for (PaperCard c : my.getMain().toFlatList()) {
+                if (c.getRules().getType().isBasicLand()) {
+                    basics.merge(c.getName(), 1, Integer::sum);
+                } else {
+                    main.add(c);
+                }
+            }
+            deck.add("main", cards(main));
+            JsonObject b = new JsonObject();
+            basics.forEach(b::addProperty);
+            deck.add("basics", b);
+            o.add("deck", deck);
+        } else {
+            o.add("deck", com.google.gson.JsonNull.INSTANCE);
+        }
         return o;
+    }
+
+    // ------------------------------------------------------------------ saved drafts
+
+    /** My saved drafts (Forge's draft folder), newest first, with how far their tournaments got. */
+    static JsonObject list() {
+        record Saved(DeckGroup g, long date) {}
+        List<Saved> all = new ArrayList<>();
+        for (DeckGroup g : FModel.getDecks().getDraft()) {
+            if (g.getHumanDeck() == null) {
+                continue;
+            }
+            File dir = new File(ForgeConstants.DECK_DRAFT_DIR, g.getBestFileName());
+            long date = dir.lastModified();
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    date = Math.max(date, f.lastModified());
+                }
+            }
+            all.add(new Saved(g, date));
+        }
+        all.sort(Comparator.comparingLong((Saved x) -> -x.date()));
+        JsonArray a = new JsonArray();
+        for (Saved x : all) {
+            DeckGroup g = x.g();
+            JsonObject meta = Tournament.meta(g);
+            JsonObject d = new JsonObject();
+            d.addProperty("name", g.getName());
+            d.addProperty("set", meta.has("set") ? meta.get("set").getAsString() : "");
+            d.addProperty("date", x.date());
+            d.addProperty("saved", forge.deck.DeckFormat.Limited.getDeckConformanceProblem(g.getHumanDeck()) == null);
+            if (meta.has("tournament")) {
+                JsonObject st = Tournament.standings(g, meta.getAsJsonObject("tournament"));
+                JsonObject t = new JsonObject();
+                t.add("round", st.get("round"));
+                t.add("rounds", st.get("rounds"));
+                t.add("finished", st.get("finished"));
+                JsonObject me = st.getAsJsonObject("me");
+                for (String k : List.of("wins", "losses", "draws", "place")) {
+                    t.add(k, me.get(k));
+                }
+                d.add("tournament", t);
+            } else {
+                d.add("tournament", com.google.gson.JsonNull.INSTANCE);
+            }
+            a.add(d);
+        }
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "draftList");
+        o.add("drafts", a);
+        return o;
+    }
+
+    /** A saved draft back into the deck builder: as draftDone, with my saved deck. */
+    static JsonObject open(JsonObject cmd) {
+        DeckGroup g = group(cmd);
+        JsonObject meta = Tournament.meta(g);
+        List<PaperCard> pool = pool(g);
+        String landSet = meta.has("landSet") ? meta.get("landSet").getAsString() : "";
+        if (landSet.isEmpty()) {
+            // a draft saved before the land set was kept: the set most of my cards are from
+            Map<String, Integer> sets = new LinkedHashMap<>();
+            for (PaperCard c : pool) {
+                if (!c.getRules().getType().isBasicLand()) {
+                    sets.merge(c.getEdition(), 1, Integer::sum);
+                }
+            }
+            landSet = sets.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("");
+        }
+        // the basic lands my saved deck added are not drafted cards: they stay out of the pool
+        Deck my = g.getHumanDeck();
+        List<PaperCard> drafted = new ArrayList<>(my.has(DeckSection.Sideboard) ? my.get(DeckSection.Sideboard).toFlatList() : List.of());
+        for (PaperCard c : my.getMain().toFlatList()) {
+            if (!c.getRules().getType().isBasicLand()) {
+                drafted.add(c);
+            }
+        }
+        if (forge.deck.DeckFormat.Limited.getDeckConformanceProblem(my) != null) {
+            drafted = pool; // never built: the main deck is the picks themselves
+        }
+        return done(g, drafted, landSet, true);
     }
 
     // ------------------------------------------------------------------ my deck
@@ -356,7 +492,7 @@ final class Draft {
         return all;
     }
 
-    private static DeckGroup group(JsonObject cmd) {
+    static DeckGroup group(JsonObject cmd) {
         String name = cmd.get("name").getAsString();
         DeckGroup g = FModel.getDecks().getDraft().get(name);
         if (g == null || g.getHumanDeck() == null) {
@@ -473,17 +609,29 @@ final class Draft {
      */
     static List<Deck> matchDecks(JsonObject draft) {
         DeckGroup g = group(draft);
-        int seat = draft.has("opponent") ? draft.get("opponent").getAsInt() : 1;
+        checkMyDeck(g);
+        // "tournament": true plays my match of the tournament's round (Tournament records its result)
+        boolean tournament = draft.has("tournament") && draft.get("tournament").getAsBoolean();
+        int seat;
+        if (tournament) {
+            seat = Tournament.myOpponent(g);
+        } else {
+            Tournament.notATournamentGame();
+            seat = draft.has("opponent") ? draft.get("opponent").getAsInt() : 1;
+        }
         List<Deck> ai = g.getAiDecks();
         if (seat < 1 || seat > ai.size()) {
             throw new IllegalArgumentException("The draft has no AI drafter in seat " + seat + ".");
         }
-        Deck mine = g.getHumanDeck();
-        String problem = forge.deck.DeckFormat.Limited.getDeckConformanceProblem(mine);
+        return List.of(g.getHumanDeck(), ai.get(seat - 1));
+    }
+
+    /** Refuses a deck that breaks Forge's limited rules (fewer than 40 cards: a draft whose deck was never built). */
+    static void checkMyDeck(DeckGroup g) {
+        String problem = forge.deck.DeckFormat.Limited.getDeckConformanceProblem(g.getHumanDeck());
         if (problem != null) {
             throw new IllegalArgumentException("Your deck " + problem + ". Build and save it first.");
         }
-        return List.of(mine, ai.get(seat - 1));
     }
 
     // ------------------------------------------------------------------ cards

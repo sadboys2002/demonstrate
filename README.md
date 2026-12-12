@@ -105,8 +105,11 @@ Booster draft (`Draft.java`, in the works, see `docs/draft-mode-plan.md`) has it
 of that file: `draftSets` lists the 192 sets Forge has boosters for and its 96 cubes, `draftStart` opens the packs
 (seeded or not), `draftPick` takes a card, and the bridge answers with the next `draftPack` or, after the last pick,
 `draftDone` with your pool and the seven AI drafters' 40-card decks; `draftSuggest` and `draftSave` build and save your
-deck, and `start` with `"draft": {"name", "opponent"}` plays it against an AI drafter, one on one. Forge does the drafting, the AI's picks and its
-decks; the finished draft is saved as Forge saves one, in `engine/user/decks/draft/`.
+deck, and `start` with `"draft": {"name", "opponent"}` plays it against an AI drafter, one on one. `draftList` and
+`draftOpen` list the saved drafts and open one again. The tournament (`Tournament.java`) answers `draftTournament`
+with `draftStandings`, which it also sends by itself when a tournament game (`"draft": {"name", "tournament": true}`)
+ends. Forge does the drafting, the AI's picks and its decks; the finished draft is saved as Forge saves one, in
+`engine/user/decks/draft/`, with the tournament beside it in that draft's `demonstrate.json`.
 
 ## Setting up a fresh clone
 
@@ -219,10 +222,18 @@ spells. After the last pick the draft is saved and the deck builder opens on a d
 (its sealed deck builder: the two best colors by its rankings, 40 cards). The deck is laid out in columns by mana
 value with the rest of the pool below as the sideboard; a click moves a card between them, and basic lands are added
 by count. **Save Deck** (⌘S) checks it by Forge's limited rules (40 cards at least) and saves it into the draft.
-**Play** then starts a game of the saved deck against the AI drafter picked beside it: one on one at 20 life by
-Forge's draft rules, at the lobby's difficulty, on the usual game screen with one opponent. After the game, **Back to
-the deck** returns to the deck builder with the deck as it was. A tournament against all of them comes next
-(`docs/draft-mode-plan.md`, phase 5).
+Once the deck is saved, **Start** in the side pane begins the tournament: three Swiss rounds against the AI
+drafters, one game each, at 20 life by Forge's draft rules and at the lobby's difficulty. The first round pairs you
+across the table; later rounds pair players with the same record who haven't met. The tournament screen shows the
+standings (three points a win, ties broken by the opponents' results), every result so far and your next opponent
+with their colors; **Play Round N** starts your game, on the usual game screen with one opponent. The AI's own
+matches are decided at once, by a coin flip weighted by Forge's ratings of the two decks. After the game, **Back to
+the tournament** shows the new standings; a game left before its end doesn't count and is played again. **Edit
+Deck** goes back to the deck builder between rounds. At the end the screen shows your place and record.
+**Play** beside the tournament starts a practice game against any drafter, which doesn't count.
+Every draft is kept: **Your Drafts** in the lobby lists them with how far their tournaments got, and **Open**
+brings one back, into its tournament if one is going on or over, else into the deck builder with the deck as saved.
+A tournament left halfway carries on from there, after a restart too.
 
 ## Test hooks
 
@@ -243,8 +254,12 @@ the animations played so far. `DEMONSTRATE_PLANECHASE=1` makes the AUTOSTART gam
 `dump` then also writes the plane, the rolls and the latest roll. `DEMONSTRATE_DRAFT=chooser` opens the lobby on
 Booster Draft; `DEMONSTRATE_DRAFT=set:DOM` (or `cube:<file>`) starts that draft, seeded by `DEMONSTRATE_DRAFT_SEED`,
 with `DEMONSTRATE_DRAFT_PICKS=<n>|all` taking the first card of each pack, `DEMONSTRATE_DRAFT_SAVE=1` saving the
-suggested deck, `DEMONSTRATE_DRAFT_PLAY=<seat>` then playing it against that drafter, and `DEMONSTRATE_DRAFT_DUMP=<json>` writing the screen, the pack, the picks, the finished draft, the
-suggestion and the save.
+suggested deck, `DEMONSTRATE_DRAFT_PLAY=<seat>` then playing it against that drafter,
+`DEMONSTRATE_DRAFT_TOURNAMENT=start|play|all` starting the tournament after the save (`play` also plays round 1,
+`all` plays every round, conceding each game), `DEMONSTRATE_DRAFT=open:<name>|open:latest` opening a saved draft,
+`DEMONSTRATE_DRAFT_TAB=saved` showing Your Drafts, and `DEMONSTRATE_DRAFT_DUMP=<json>` writing the screen, the pack,
+the picks, the finished draft, the suggestion, the save, the tournament and the saved drafts. The script step
+`{"back": true}` leaves a game as its Back button does.
 A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
 of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
 from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby
@@ -463,9 +478,12 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   three colors, the draft saved and removed again), the same seed drafting the same, Forge's suggested deck saved
   and read back from the draft's file (and a 39-card deck, an undrafted card, a card too many times refused), a
   cube, and the refusals. `app` then runs the app three times: the lobby's draft list, the pick screen four picks
-  in, and a draft to the end into the deck builder, saving the suggestion; then Play, concede and back to the deck.
-  `game` plays a draft game through the bridge (and refuses one whose deck was never saved). Pictures go to
-  `build/draft_test/`. About two and a half minutes, ten seconds without `app`.
+  in, and a draft to the end into the deck builder, saving the suggestion; then Play, concede and back to the deck;
+  a whole tournament to its end screen; Your Drafts in the lobby; and the draft opened again.
+  `game` plays a draft game through the bridge (and refuses one whose deck was never saved). `tournament` plays
+  the three rounds through the bridge (two games conceded, one played out by an AI in your seat, the engine
+  restarted in between) and checks the pairings, the results, the standings, the saved drafts list and reopening.
+  Pictures go to `build/draft_test/`. About five minutes, a minute without `app`.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

@@ -10,11 +10,17 @@
           often than I drafted it are refused
   game    a draft game: my saved deck against an AI drafter's, 1v1 at 20 life with 40-card libraries and no
           commanders, played on for a few turns; a draft whose deck was never saved is refused
+  tournament  three Swiss rounds after a draft: none until started, refused while my deck isn't saved, the first
+          round across the table, my games against the opponent paired with me (two conceded, one played out by
+          an AI in my seat), the AI's matches decided at once, no rematches, players with the same record paired;
+          kept over a restart of the engine, over at the end with consistent standings; the saved drafts list and
+          a saved draft opened again with my deck
   cube    a cube drafted to the end
   errors  a pick with no draft going on, a set Forge has no boosters for
   app     the app (DEMONSTRATE_DRAFT): the lobby's Booster Draft list, the pick screen four picks in, a draft to
           the end into the deck builder, which opens on Forge's suggestion and saves it; Play against a drafter,
-          concede, back to the deck; pictures go to build/draft_test/
+          concede, back to the deck; a whole tournament to its end screen, the lobby's Your drafts, and the draft
+          opened again; pictures go to build/draft_test/
 usage: draft_test.py [part ...]   (default: all)   BRIDGE_CLASSPATH runs another bridge build; the app is
 app/.build/release/Demonstrate (./run.sh builds it), or DEMONSTRATE_APP."""
 import json, os, shutil, subprocess, sys, time
@@ -139,6 +145,14 @@ def main(parts):
         b = Bridge()
         reply(b, ("ready",), 120)
 
+    if "tournament" in parts:
+        print("tournament")
+        packs, picks, done = draft(b, f"set:{SET}", 11)
+        try:
+            b = tournament_part(b, done)
+        finally:
+            forget(done)
+
     if "cube" in parts:
         print("cube")
         cube = next((c for c in cubes if "Pauper" in c["name"]), cubes[0])
@@ -239,6 +253,122 @@ def game_part(b, done):
     b.send({"t": "concede"})
 
 
+def standings(b, name, **extra):
+    b.send({"t": "draftTournament", "name": name, **extra})
+    return reply(b, ("draftStandings", "draftError"))
+
+
+def tournament_game(b, name, expect, human_ai=False):
+    """Plays my match of the round (conceded at the start, or played out by an AI in my seat); returns the
+    standings the engine sends by itself afterwards, and the game's winner."""
+    b.state = None
+    msg = {"t": "start", "draft": {"name": name, "tournament": True}, "seed": 5}
+    if human_ai: msg["humanAi"] = True
+    b.send(msg)
+    b.wait(lambda s: s["turn"] >= 1 and len(s["players"]) == 2, "the tournament game to begin", 90, idle_ok=True)
+    players = [p["name"] for p in b.state["players"]]
+    check(expect in players, f"   my opponent is the one paired with me ({' vs '.join(players)})")
+    if not human_ai: b.send({"t": "concede"})
+    winner, st = None, None
+    end = time.time() + (600 if human_ai else 60)
+    while time.time() < end and st is None:
+        m = b.pump(0.5)
+        if not m: continue
+        if m["t"] == "gameOver": winner = m.get("winner")
+        if m["t"] == "draftStandings": st = m["tournament"]
+    if st is None: raise SystemExit("no standings after the tournament game")
+    return st, winner
+
+
+def restart(b):
+    b.send({"t": "quit"})
+    b = Bridge()
+    reply(b, ("ready",), 120)
+    return b
+
+
+def tournament_part(b, done):
+    name, dr = done["name"], done["drafters"]
+    t = standings(b, name)
+    check(t["t"] == "draftStandings" and t["tournament"] is None, "a draft has no tournament until one is started")
+    t = standings(b, name, start=True)
+    check(t["t"] == "draftError" and "Build and save it first" in t["message"], f"none while my deck isn't saved ({t.get('message')!r})")
+    b.send({"t": "draftSuggest", "name": name, "landSet": done["landSet"]})
+    sug = reply(b, ("draftSuggested",))
+    ref = lambda c: {"name": c["name"], "set": c["set"], "number": c["number"]}
+    b.send({"t": "draftSave", "name": name, "main": [ref(c) for c in sug["main"]], "basics": sug["basics"], "landSet": done["landSet"]})
+    check(reply(b, ("draftSaved",))["ok"], "my deck saved")
+
+    t = standings(b, name, start=True, seed=7)["tournament"]
+    r1 = t["matches"][0]
+    check(t["rounds"] == 3 and t["round"] == 1 and not t["finished"], "three rounds, the first one up")
+    check(sorted((m["a"], m["b"]) for m in r1) == [(0, 4), (1, 5), (2, 6), (3, 7)] and all(m["winner"] is None for m in r1),
+          "the first round pairs across the table, nothing played yet")
+    check(t["next"]["seat"] == 4 and t["next"]["name"] == dr[3]["name"] and t["next"]["colors"] == dr[3]["colors"],
+          f"my first opponent: {t['next']['name']} ({t['next']['colors']})")
+    again = standings(b, name, start=True)["tournament"]
+    check(again == t, "starting it again changes nothing")
+
+    def table(t): return {p["seat"]: p for p in t["standings"]}
+    def met(t): return [tuple(sorted((m["a"], m["b"]))) for r in t["matches"] for m in r if m["b"] is not None]
+    def report(t): print("   " + ", ".join(f"{p['place']}. {p['name']} {p['wins']}-{p['losses']}" for p in t["standings"]))
+
+    t, _ = tournament_game(b, name, t["next"]["name"])
+    report(t)
+    tb = table(t)
+    check(t["round"] == 2 and all(m["winner"] is not None for m in t["matches"][0]), "round 1 over: my game and the AI's matches decided")
+    check(t["me"]["losses"] == 1 and t["me"]["wins"] == 0, f"my concession counts as a loss ({t['me']})")
+    check(sum(p["wins"] for p in t["standings"]) == 4 == sum(p["losses"] for p in t["standings"]), "four wins and four losses in all")
+    check(all(tb[m["a"]]["points"] == tb[m["b"]]["points"] for m in t["matches"][1]), "round 2 pairs players with the same record")
+    check(len(set(met(t))) == len(met(t)), "no rematches")
+
+    b = restart(b)
+    t2 = standings(b, name)["tournament"]
+    check(t2 == t, "after a restart of the engine the tournament is where it was")
+
+    nxt = t["next"]["name"]
+    t, winner = tournament_game(b, name, nxt, human_ai=True)
+    report(t)
+    i_won = winner is not None and winner != nxt
+    check(t["round"] == 3 and t["me"]["wins"] + t["me"]["losses"] + t["me"]["draws"] == 2,
+          f"round 2 played out (won by {winner}): round 3 up")
+    check(t["me"]["wins"] == (1 if i_won else 0) and (winner is not None or t["me"]["draws"] == 1), f"and recorded as it went ({t['me']})")
+    check(len(set(met(t))) == len(met(t)), "still no rematches")
+
+    b = restart(b)
+    t, _ = tournament_game(b, name, t["next"]["name"])
+    report(t)
+    check(t["finished"] and t["next"] is None and t["round"] == 3, "after round 3 the tournament is over")
+    st = t["standings"]
+    check(all(p["wins"] + p["losses"] + p["draws"] == 3 for p in st), "everyone played three matches")
+    check(sum(p["wins"] for p in st) == sum(p["losses"] for p in st), "wins and losses add up")
+    check([p["place"] for p in st] == list(range(1, 9)) and [p["points"] for p in st] == sorted((p["points"] for p in st), reverse=True),
+          "places 1 to 8 by points")
+    check(len(set(met(t))) == len(met(t)) == 12, "twelve matches, no rematches")
+    me = table(t)[0]
+    check(t["me"]["place"] == me["place"], f"my place: {me['place']} with {me['wins']}-{me['losses']}")
+
+    b.state = None
+    b.send({"t": "start", "draft": {"name": name, "tournament": True}})
+    err = reply(b, ("error", "state"), 60)
+    check(err["t"] == "error" and "over" in err.get("message", ""), f"no more games once it's over ({err.get('message')!r})")
+
+    b.send({"t": "draftList"})
+    lst = reply(b, ("draftList",))["drafts"]
+    mine = next((d for d in lst if d["name"] == name), None)
+    check(mine is not None and mine["saved"] and mine["set"] == "Dominaria" and mine["tournament"]["finished"]
+          and mine["tournament"]["place"] == me["place"], f"the saved drafts list has it, finished ({mine and mine['tournament']})")
+    check(lst and lst[0]["name"] == name, "newest first")
+    b.send({"t": "draftOpen", "name": name})
+    o = reply(b, ("draftDone", "draftError"))
+    deck = o.get("deck") or {}
+    check(o["t"] == "draftDone" and o["landSet"] == done["landSet"] and len(o["drafters"]) == 7, "a saved draft opens again")
+    check(len(deck.get("main", [])) + sum(deck.get("basics", {}).values()) == 40 and sorted(names(deck.get("main", []))) == sorted(names(sug["main"])),
+          f"with my saved deck ({len(deck.get('main', []))} spells, basics {deck.get('basics')})")
+    check(sorted(names(o["pool"])) == sorted(names(done["pool"])), "and the pool as drafted (no basic lands added by the deck)")
+    return b
+
+
 def run_app(name, after, **hooks):
     """Runs the app with draft hooks until its picture is taken; returns the draft dump."""
     exe = os.environ.get("DEMONSTRATE_APP") or f"{ROOT}/app/.build/release/Demonstrate"
@@ -295,6 +425,25 @@ def app():
     check(os.path.exists(f"{OUT}/game.png") and os.path.exists(f"{OUT}/game-over.png"), "pictures of the game and its end")
     check(d.get("status") == "drafting" and d.get("saved", {}).get("ok"), f"after the game: back at the deck, still saved ({d.get('status')})")
 
+    # a whole tournament from the deck builder (each game conceded), then the lobby's saved drafts and the draft again
+    d = run_app("tournament", 120, DEMONSTRATE_DRAFT=f"set:{SET}", DEMONSTRATE_DRAFT_SEED="11", DEMONSTRATE_DRAFT_PICKS="all",
+                DEMONSTRATE_DRAFT_TOURNAMENT="all")
+    t, played = d.get("tournament", {}), d.get("done", {})
+    check(d.get("status") == "drafting" and d.get("screen") == "tournament" and t.get("finished") and t.get("round") == 3
+          and len(t.get("standings", [])) == 8, f"three rounds played to the end screen ({t.get('standings')})")
+    check(t.get("me", {}).get("losses") == 3 and t.get("me", {}).get("place") == 8, f"three conceded games: last ({t.get('me')})")
+    try:
+        d = run_app("your-drafts", 25, DEMONSTRATE_DRAFT="chooser", DEMONSTRATE_DRAFT_TAB="saved")
+        drafts = d.get("drafts", [])
+        check(drafts and drafts[0]["name"] == played.get("name") and "Tournament over: 8th place" in drafts[0]["status"],
+              f"the lobby lists it under Your drafts ({drafts[:1]})")
+        d = run_app("reopened", 30, DEMONSTRATE_DRAFT="open:latest")
+        check(d.get("status") == "drafting" and d.get("screen") == "tournament" and d.get("tournament", {}).get("finished")
+              and d.get("openedDeck") == 40 and d.get("build", {}).get("saved"),
+              f"opened again: its results, and my deck as saved ({d.get('openedDeck')} cards)")
+    finally:
+        forget(played)
+
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["sets", "draft", "seed", "deck", "game", "cube", "errors", "app"])
+    main(sys.argv[1:] or ["sets", "draft", "seed", "deck", "game", "tournament", "cube", "errors", "app"])

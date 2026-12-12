@@ -153,6 +153,16 @@ struct DraftDone: Decodable {
     var landSet: String?
     var pool: [DraftCard]
     var drafters: [Drafter]
+    /// My deck as saved, when a saved draft is opened again (draftOpen).
+    var deck: DraftSavedDeck?
+
+    /// My picks without the basic lands: those come free, in any number. The deck builder counts places in this.
+    var spells: [DraftCard] { pool.filter { !$0.type.contains("Basic") } }
+}
+
+struct DraftSavedDeck: Decodable {
+    var main: [DraftCard]
+    var basics: [String: Int]
 }
 
 /// My deck in the deck builder: places in the pool (its cards without the basic lands), basic land counts, the deck
@@ -162,7 +172,122 @@ struct DraftBuild: Equatable {
     var basics: [String: Int] = [:]
     var savedAs: String?
     var suggested = false
+
+    /// The deck in one string, to tell unsaved changes.
+    var signature: String {
+        deck.sorted().map(String.init).joined(separator: ",") + "|"
+            + DeckBuilderView.basicNames.map { "\(basics[$0] ?? 0)" }.joined(separator: ",")
+    }
+
+    /// Cards (by printing, else by name) and basic lands as places in the pool.
+    static func places(of cards: [DraftCard], in pool: [DraftCard]) -> Set<Int> {
+        var picked: Set<Int> = []
+        for c in cards {
+            let free = pool.indices.filter { !picked.contains($0) }
+            if let i = free.first(where: { pool[$0].name == c.name && pool[$0].set == c.set && pool[$0].number == c.number })
+                ?? free.first(where: { pool[$0].name == c.name }) {
+                picked.insert(i)
+            }
+        }
+        return picked
+    }
 }
+
+/// A draft saved in Forge's draft folder, as the lobby lists them.
+struct SavedDraft: Decodable, Identifiable, Equatable {
+    var name: String
+    var setName: String
+    /// When it last changed, in ms since 1970.
+    var date: Double
+    /// My deck is built and saved.
+    var saved: Bool
+    var tournament: SavedTournament?
+    var id: String { name }
+
+    enum CodingKeys: String, CodingKey { case name, setName = "set", date, saved, tournament }
+
+    var status: String {
+        guard let t = tournament else { return saved ? "Deck built, no tournament yet" : "Deck not built yet" }
+        let record = TournamentRecord(wins: t.wins, losses: t.losses, draws: t.draws, place: t.place).text
+        return t.finished ? "Tournament over: \(ordinal(t.place)) place, \(record)" : "Tournament: round \(t.round) of \(t.rounds), \(record)"
+    }
+}
+
+struct SavedTournament: Decodable, Equatable {
+    var round: Int
+    var rounds: Int
+    var finished: Bool
+    var wins: Int
+    var losses: Int
+    var draws: Int
+    var place: Int
+}
+
+struct DraftList: Decodable { var drafts: [SavedDraft] }
+
+/// The tournament after a draft (Tournament.java): three Swiss rounds against the AI drafters.
+struct DraftTournament: Decodable, Equatable {
+    var rounds: Int
+    var round: Int
+    var finished: Bool
+    var standings: [TournamentPlayer]
+    var matches: [[TournamentMatch]]
+    /// My opponent this round, until my match is played.
+    var next: TournamentOpponent?
+    var me: TournamentRecord
+}
+
+struct TournamentPlayer: Decodable, Equatable, Identifiable {
+    var seat: Int
+    var name: String
+    var colors: String
+    var wins: Int
+    var losses: Int
+    var draws: Int
+    var points: Int
+    var place: Int
+    var id: Int { seat }
+    var record: String { TournamentRecord(wins: wins, losses: losses, draws: draws, place: place).text }
+}
+
+struct TournamentMatch: Decodable, Equatable {
+    var a: Int
+    /// nil: a bye.
+    var b: Int?
+    var aName: String
+    var bName: String
+    /// The winner's seat, -1 for a draw, nil until played.
+    var winner: Int?
+}
+
+struct TournamentOpponent: Decodable, Equatable {
+    var seat: Int
+    var name: String
+    var colors: String
+}
+
+struct TournamentRecord: Decodable, Equatable {
+    var wins: Int
+    var losses: Int
+    var draws: Int
+    var place: Int
+    var text: String { draws > 0 ? "\(wins)–\(losses)–\(draws)" : "\(wins)–\(losses)" }
+}
+
+struct DraftStandings: Decodable {
+    var name: String
+    var tournament: DraftTournament?
+}
+
+/// 1st, 2nd, 3rd, 4th…
+func ordinal(_ n: Int) -> String {
+    let tens = n % 100
+    let suffix = (11...13).contains(tens) ? "th" : [1: "st", 2: "nd", 3: "rd"][n % 10] ?? "th"
+    return "\(n)\(suffix)"
+}
+
+/// What the draft screen shows once the draft is done.
+enum DraftScreen { case builder, tournament }
 
 struct DraftSuggestion: Decodable, Equatable {
     var name: String
@@ -187,16 +312,73 @@ extension Engine {
     }
 
     func startDraft(id: String, seed: Int? = nil) {
-        draftBuild = DraftBuild()
-        draftGame = false
-        draftPack = nil
-        draftDone = nil
-        draftError = nil
+        resetDraft()
         draftWaiting = true
         status = .drafting
         var m: [String: Any] = ["t": "draftStart", "id": id]
         if let seed { m["seed"] = seed }
         send(m)
+    }
+
+    /// A saved draft again (from the lobby's list): into the deck builder with my saved deck, or into its
+    /// tournament when one is going on.
+    func openDraft(name: String) {
+        resetDraft()
+        draftWaiting = true
+        draftShowTournament = true
+        status = .drafting
+        send(["t": "draftOpen", "name": name])
+    }
+
+    func requestDraftList() {
+        send(["t": "draftList"])
+    }
+
+    /// The tournament of the draft in the deck builder: its standings, or (start) begins it.
+    func requestTournament(start: Bool = false, seed: Int? = nil) {
+        guard let d = draftDone else { return }
+        if start { draftShowTournament = true }
+        var m: [String: Any] = ["t": "draftTournament", "name": d.name]
+        if start { m["start"] = true }
+        if let seed { m["seed"] = seed }
+        send(m)
+    }
+
+    /// Plays my match of the tournament's round; its result comes back as new standings when the game ends.
+    func playTournamentMatch() {
+        guard let d = draftDone, draftTournament?.next != nil else { return }
+        prepareGame()
+        draftGame = true
+        draftScreen = .tournament
+        send(["t": "start", "draft": ["name": d.name, "tournament": true], "difficulty": aiLevel])
+    }
+
+    /// The lobby's AI difficulty, for draft games.
+    var aiLevel: String {
+        let level = Prefs.store.string(forKey: "lobby.aiLevel") ?? "normal"
+        return ["easy", "normal", "hard"].contains(level) ? level : "normal"
+    }
+
+    /// Where leaving a game goes: the lobby, or back to the draft's deck builder or tournament.
+    var backTitle: String {
+        !draftGame ? "Back to the lobby" : draftScreen == .tournament ? "Back to the tournament" : "Back to the deck"
+    }
+    var backTitleCaps: String {
+        !draftGame ? "Back to the Lobby" : draftScreen == .tournament ? "Back to the Tournament" : "Back to the Deck"
+    }
+
+    private func resetDraft() {
+        draftBuild = DraftBuild()
+        draftGame = false
+        draftScreen = .builder
+        draftTournament = nil
+        draftTournamentKnown = false
+        draftShowTournament = false
+        draftSuggestion = nil
+        draftSaved = nil
+        draftPack = nil
+        draftDone = nil
+        draftError = nil
     }
 
     /// Picks the card at that place in the pack in front of me.
@@ -208,14 +390,9 @@ extension Engine {
 
     func leaveDraft() {
         status = .lobby
-        draftPack = nil
-        draftDone = nil
-        draftError = nil
+        resetDraft()
         draftWaiting = false
-        draftSuggestion = nil
-        draftSaved = nil
-        draftBuild = DraftBuild()
-        draftGame = false
+        requestDraftList()
     }
 
     /// Plays my saved deck against the AI drafter in that seat (1 to 7), 1v1 at 20 life.
@@ -223,10 +400,8 @@ extension Engine {
         guard let d = draftDone else { return }
         prepareGame()
         draftGame = true
-        var m: [String: Any] = ["t": "start", "draft": ["name": d.name, "opponent": seat]]
-        if let level = Prefs.store.string(forKey: "lobby.aiLevel"), ["easy", "normal", "hard"].contains(level) { m["difficulty"] = level }
-        else { m["difficulty"] = "normal" }
-        send(m)
+        draftScreen = .builder
+        send(["t": "start", "draft": ["name": d.name, "opponent": seat], "difficulty": aiLevel])
     }
 
     /// Asks Forge to build a deck from my pool; the answer comes as draftSuggestion.
@@ -250,7 +425,9 @@ extension Engine {
 struct DraftChooser: View {
     @EnvironmentObject var engine: Engine
     @AppStorage("draft.choice") private var choice = ""
+    @AppStorage("draft.tab") private var tab = "new"
     @State private var search = ""
+    @State private var savedChoice: String?
 
     private var sets: [DraftSet] { filter(engine.draftSets?.sets ?? []) }
     private var cubes: [DraftSet] { filter(engine.draftSets?.cubes ?? []) }
@@ -269,6 +446,68 @@ struct DraftChooser: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("", selection: $tab) {
+                Text("New Draft").tag("new")
+                Text(engine.draftList.map { "Your Drafts (\($0.count))" } ?? "Your Drafts").tag("saved")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 280)
+            if tab == "saved" {
+                savedDrafts
+            } else {
+                newDraft
+            }
+        }
+        .onAppear {
+            engine.requestDraftSets()
+            engine.requestDraftList()
+        }
+        .onChange(of: engine.draftSets?.sets.count) { _, _ in
+            // the newest set to start with
+            if chosen == nil, let first = engine.draftSets?.sets.first { choice = first.id }
+        }
+    }
+
+    /// Drafts kept in Forge's draft folder: open one again to build, practice or carry on with its tournament.
+    @ViewBuilder private var savedDrafts: some View {
+        let list = engine.draftList ?? []
+        List(selection: Binding(get: { savedChoice ?? list.first?.id }, set: { savedChoice = $0 })) {
+            ForEach(list) { d in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(d.name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(d.status).font(.system(size: 11)).foregroundStyle(d.tournament.map { $0.finished ? Theme.dim : Theme.actionable } ?? Theme.dim)
+                }
+                .padding(.vertical, 2)
+                .tag(d.id)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { engine.openDraft(name: d.name) }
+            }
+        }
+        .listStyle(.inset(alternatesRowBackgrounds: true))
+        .frame(height: 340 + 32 + 26)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay {
+            if engine.draftList == nil {
+                ProgressView().controlSize(.small)
+            } else if list.isEmpty {
+                Text("No drafts yet. Every draft you finish is kept here.").font(.system(size: 12)).foregroundStyle(Theme.dim)
+            }
+        }
+        HStack {
+            Text("Kept in Forge's draft folder").font(.system(size: 11)).foregroundStyle(Theme.dim)
+            Spacer()
+            Button("Open") {
+                if let name = savedChoice ?? list.first?.id { engine.openDraft(name: name) }
+            }
+            .keyboardShortcut(.defaultAction)
+            .controlSize(.large)
+            .disabled(list.isEmpty)
+        }
+    }
+
+    @ViewBuilder private var newDraft: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let lists = engine.draftSets {
                 TextField("Search by name, set code or year", text: $search)
@@ -315,13 +554,6 @@ struct DraftChooser: View {
                 .frame(maxWidth: .infinity, minHeight: 200)
             }
         }
-        .onAppear {
-            engine.requestDraftSets()
-        }
-        .onChange(of: engine.draftSets?.sets.count) { _, _ in
-            // the newest set to start with
-            if chosen == nil, let first = engine.draftSets?.sets.first { choice = first.id }
-        }
     }
 
     private func row(_ s: DraftSet) -> some View {
@@ -363,7 +595,11 @@ struct DraftView: View {
         if let pack = engine.draftPack {
             DraftPickView(pack: pack)
         } else if let done = engine.draftDone {
-            DeckBuilderView(done: done)
+            if engine.draftScreen == .tournament, let t = engine.draftTournament {
+                TournamentView(done: done, tournament: t)
+            } else {
+                DeckBuilderView(done: done)
+            }
         } else if let error = engine.draftError {
             VStack(spacing: 16) {
                 StatusView(title: "The draft could not go on", detail: error, spinning: false)
@@ -696,12 +932,12 @@ struct DeckBuilderView: View {
     private static let columns = ["≤1", "2", "3", "4", "5", "6+"]
 
     /// My picks without the basic lands: those come free, in any number.
-    private var pool: [DraftCard] { done.pool.filter { !$0.type.contains("Basic") } }
+    private var pool: [DraftCard] { done.spells }
     private var draftedBasics: Int { done.pool.count - pool.count }
     private var deckCards: [DraftCard] { deck.sorted().map { pool[$0] } }
     private var basicCount: Int { basics.values.reduce(0, +) }
     private var total: Int { deck.count + basicCount }
-    private var signature: String { deck.sorted().map(String.init).joined(separator: ",") + "|" + Self.basicNames.map { "\(basics[$0] ?? 0)" }.joined(separator: ",") }
+    private var signature: String { engine.draftBuild.signature }
     private var unsaved: Bool { savedAs != signature && total > 0 }
 
     var body: some View {
@@ -855,7 +1091,7 @@ struct DeckBuilderView: View {
 
     private var pane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DraftInspector(card: hovered).frame(height: 290, alignment: .top)
+            DraftInspector(card: hovered).frame(height: 250, alignment: .top)
             Divider().overlay(Theme.panelEdge)
             Text("Basic lands").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
             ForEach(Self.basicNames, id: \.self) { name in
@@ -883,17 +1119,17 @@ struct DeckBuilderView: View {
                 Text("Not saved yet.").font(.system(size: 12)).foregroundStyle(Theme.dim)
             }
             Divider().overlay(Theme.panelEdge)
+            tournament
             HStack(spacing: 8) {
-                Picker("Against", selection: $opponent) {
+                Picker("Practice", selection: $opponent) {
                     ForEach(done.drafters) { d in
                         Text("\(d.name) (\(d.colors.isEmpty ? "colorless" : d.colors))").tag(d.seat)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 Button("Play") { engine.playDraft(opponent: opponent) }
-                    .controlSize(.large)
-                    .disabled(savedAs != signature || total < 40)
-                    .help(savedAs != signature ? "Save the deck first" : "A game against this drafter's deck, one on one at 20 life")
+                    .disabled(!ready)
+                    .help(!ready ? "Save the deck first" : "A practice game against this drafter's deck, one on one at 20 life; it doesn't count in the tournament")
             }
             if savedAs != signature && total >= 40 {
                 Text("Save the deck to play it.").font(.system(size: 11)).foregroundStyle(Theme.dim)
@@ -904,17 +1140,44 @@ struct DeckBuilderView: View {
         .background(Theme.panel.opacity(0.6))
     }
 
-    /// Forge's suggestion as my deck: its pool cards by printing (else by name), its basic lands by count.
-    private func apply(_ s: DraftSuggestion) {
-        var picked: Set<Int> = []
-        for c in s.main {
-            let free = pool.indices.filter { !picked.contains($0) }
-            if let i = free.first(where: { pool[$0].name == c.name && pool[$0].set == c.set && pool[$0].number == c.number })
-                ?? free.first(where: { pool[$0].name == c.name }) {
-                picked.insert(i)
+    /// The deck is saved as it is, and legal: it can be played.
+    private var ready: Bool { savedAs == signature && total >= 40 }
+
+    /// The tournament: start it, carry on with it, or see how it ended.
+    @ViewBuilder private var tournament: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Tournament").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(tournamentNote).font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            if let t = engine.draftTournament {
+                Button(t.finished ? "Results" : "Continue") { engine.draftScreen = .tournament }
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!t.finished && !ready)
+                    .help(!t.finished && !ready ? "Save the deck first" : "")
+            } else {
+                Button("Start") { engine.requestTournament(start: true) }
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!ready || !engine.draftTournamentKnown)
+                    .help(!ready ? "Save the deck first" : "Three rounds against the other drafters")
             }
         }
-        deck = picked
+    }
+
+    private var tournamentNote: String {
+        guard let t = engine.draftTournament else {
+            return "Three rounds against the other drafters, one game each, paired by record."
+        }
+        if t.finished { return "Over: you finished \(ordinal(t.me.place)), \(t.me.text)." }
+        return "Round \(t.round) of \(t.rounds), you are \(t.me.text)."
+    }
+
+    /// Forge's suggestion as my deck: its pool cards by printing (else by name), its basic lands by count.
+    private func apply(_ s: DraftSuggestion) {
+        deck = DraftBuild.places(of: s.main, in: pool)
         basics = s.basics
     }
 }
@@ -960,5 +1223,167 @@ struct DraftInspector: View {
             }
         }
         .task(id: card?.name) { if showImages { card?.loadImage() } }
+    }
+}
+
+// MARK: - the tournament
+
+/// Between the rounds: the standings, every result so far, and my next match; at the end, my place.
+struct TournamentView: View {
+    @EnvironmentObject var engine: Engine
+    let done: DraftDone
+    let tournament: DraftTournament
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                HStack(alignment: .top, spacing: 24) {
+                    standings.frame(width: 420)
+                    results.frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            Divider().overlay(Theme.panelEdge)
+            pane.frame(width: 330)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tournament.finished ? "Tournament over" : "Round \(tournament.round) of \(tournament.rounds)")
+                    .font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(done.name).font(.system(size: 12)).foregroundStyle(Theme.dim)
+            }
+            Spacer()
+            Button("Edit Deck") { engine.draftScreen = .builder }
+                .help("Change your deck between rounds; save it to play it")
+            Button("Back to the Lobby") { engine.leaveDraft() }
+                .help("The tournament is saved: open it again from Your drafts")
+        }
+    }
+
+    private var standings: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Standings").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+            VStack(spacing: 0) {
+                row(place: "", name: "Player", colors: nil, record: "Record", points: "Points")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
+                    .padding(.bottom, 4)
+                ForEach(tournament.standings) { p in
+                    row(place: "\(p.place)", name: p.seat == 0 ? "You" : p.name, colors: p.colors, record: p.record, points: "\(p.points)")
+                        .font(.system(size: 13, weight: p.seat == 0 ? .bold : .regular))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.vertical, 5)
+                        .background(p.seat == 0 ? Theme.chosen.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+                }
+            }
+            .padding(10)
+            .background(Theme.panel.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            Text("Three points for a win, one for a draw. Ties go to the player whose opponents did better.")
+                .font(.system(size: 11)).foregroundStyle(Theme.dim)
+        }
+    }
+
+    private func row(place: String, name: String, colors: String?, record: String, points: String) -> some View {
+        HStack(spacing: 12) {
+            Text(place).monospacedDigit().foregroundStyle(Theme.dim).frame(width: 18, alignment: .trailing)
+            Text(name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let colors { ManaCostView(symbols: colors.map(String.init), size: 13) } else { Text("Colors") }
+            }
+            .frame(width: 70, alignment: .leading)
+            Text(record).monospacedDigit().frame(width: 50, alignment: .trailing)
+            Text(points).monospacedDigit().frame(width: 44, alignment: .trailing)
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var results: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(Array(tournament.matches.enumerated()).reversed(), id: \.offset) { i, round in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Round \(i + 1)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                    ForEach(Array(round.enumerated()), id: \.offset) { _, m in
+                        Text(line(m))
+                            .font(.system(size: 12.5, weight: m.a == 0 || m.b == 0 ? .semibold : .regular))
+                            .foregroundStyle(m.winner == nil ? Theme.dim : Theme.ink)
+                    }
+                }
+            }
+        }
+    }
+
+    /// "Jessica beat Gavin", "You lost to Lilian", "Nolan has a bye", "You and Gavin: to play".
+    private func line(_ m: TournamentMatch) -> String {
+        let a = m.a == 0 ? "You" : m.aName
+        guard let b = m.b else { return "\(a) \(m.a == 0 ? "have" : "has") a bye" }
+        let bn = b == 0 ? "You" : m.bName
+        guard let w = m.winner else { return "\(a) and \(bn): to play" }
+        if w == -1 { return "\(a) and \(bn) drew" }
+        if m.a == 0 || b == 0 {
+            let other = m.a == 0 ? bn : a
+            return w == 0 ? "You beat \(other)" : "You lost to \(other)"
+        }
+        return w == m.a ? "\(a) beat \(bn)" : "\(bn) beat \(a)"
+    }
+
+    private var pane: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let next = tournament.next {
+                Text("Your match").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dim)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Round \(tournament.round)").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                    Text(next.name).font(.system(size: 24, weight: .bold)).foregroundStyle(Theme.ink)
+                    HStack(spacing: 6) {
+                        ManaCostView(symbols: next.colors.map(String.init), size: 16)
+                        Text(colorName(next.colors)).font(.system(size: 12)).foregroundStyle(Theme.dim)
+                    }
+                }
+                Text("You are \(tournament.me.text), \(ordinal(tournament.me.place)) of \(tournament.standings.count). One game, 20 life; the AI plays at the lobby's difficulty (\(engine.aiLevel)).")
+                    .font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Button {
+                    engine.playTournamentMatch()
+                } label: {
+                    Text("Play Round \(tournament.round)").frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                if engine.draftBuild.savedAs != engine.draftBuild.signature {
+                    Text("Your deck has changes that aren't saved: the deck as last saved plays.")
+                        .font(.system(size: 11)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Leaving the game before it ends doesn't count: you play the match again.")
+                    .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            } else if tournament.finished {
+                let place = tournament.me.place
+                Image(systemName: place == 1 ? "trophy.fill" : "flag.checkered")
+                    .font(.system(size: 34)).foregroundStyle(place == 1 ? Theme.actionable : Theme.dim)
+                Text(place == 1 ? "You won the tournament" : "You finished \(ordinal(place))")
+                    .font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
+                Text("\(tournament.me.text) after \(tournament.rounds) rounds, \(ordinal(place)) of \(tournament.standings.count).")
+                    .font(.system(size: 13)).foregroundStyle(Theme.ink)
+                Text("The draft and your deck stay saved. Open them again from Your drafts in the lobby to build again or play practice games.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            if let e = engine.draftError {
+                Text(e).font(.system(size: 12)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(Theme.panel.opacity(0.6))
+    }
+
+    private func colorName(_ c: String) -> String {
+        let names: [Character: String] = ["W": "white", "U": "blue", "B": "black", "R": "red", "G": "green"]
+        let parts = c.compactMap { names[$0] }
+        switch parts.count {
+        case 0: return "colorless"
+        case 1: return parts[0]
+        default: return parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+        }
     }
 }

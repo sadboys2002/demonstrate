@@ -3,7 +3,7 @@
 The last idea in IDEAS.md: a booster draft instead of Commander. You and seven AI drafters open packs, pick a card
 each and pass the rest on. You build a 40-card deck from your picks, then play 1v1 matches at 20 life.
 
-Phases 1 to 4 are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
+Phases 1 to 5 are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
 best-of-one, AI-against-AI matches decided by deck ratings, and every set plus the cubes.
 
 ## What Forge already does
@@ -120,7 +120,25 @@ The plan as written:
   Playmats fall back to Forge's mats, since there's no commander art. Emotes and animations work as they do now.
 - Test: a draft match plays to the end through the bridge, and the app takes a picture of one in progress.
 
-### Phase 5: the tournament
+### Phase 5: the tournament (done)
+Done as planned, with these differences:
+- The tournament lives in the bridge (`Tournament.java`), kept in `demonstrate.json` beside Forge's files in the
+  draft's folder: the pairings, the results and a seed for the AI's matches. Swiss pairing: round 1 across the table,
+  then by points without rematches (backtracking when needed), a bye for an odd player out. Places by points, then
+  opponents' match-win percentage.
+- AI-against-AI: a coin flip in which decks rated a and b (Forge's `LimitedDeckEvaluator`, higher is better) win
+  a²:b², drawn from the tournament's seed, so a result never changes once made.
+- My game's result is recorded by the bridge when the game ends (the winner's name against my opponent's), not
+  reported by the app. Leaving a game before its end (quitMatch) records nothing: the match is played again.
+- **"Saved under My decks" became "Your Drafts".** My decks holds Commander decks for the 4-player lobby, where a
+  40-card deck can't be played. Instead every draft stays in Forge's draft folder and the lobby's Booster Draft side
+  has a **Your Drafts** list (with each tournament's progress); opening one goes back to its tournament, or to the
+  deck builder with the deck as saved, for more practice games.
+- The deck builder keeps a practice **Play** against any drafter beside the tournament; practice games don't count.
+- Test hooks: `DEMONSTRATE_DRAFT_TOURNAMENT=start|play|all`, `DEMONSTRATE_DRAFT=open:<name>|open:latest`,
+  `DEMONSTRATE_DRAFT_TAB=saved`.
+
+The plan as written:
 - Three rounds against the AI drafters, with a standings screen between rounds that shows the table, your record,
   your next opponent, and their colors.
 - **AI-against-AI matches are decided quickly.** Playing them out would take minutes each, so the plan is a weighted
