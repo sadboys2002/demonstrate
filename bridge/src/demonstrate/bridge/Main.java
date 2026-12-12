@@ -41,6 +41,7 @@ import forge.util.MyRandom;
  *                   "planechase":true adds Planechase, see Planechase; the state then has "planechase", see StateWriter)
  *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
  *                  {"t":"importCheck"|"importSave"|"myDecks"|"deckView"|"deckRename", ...}   deck import, see DeckImport
+ *                  {"t":"draftSets"|"draftStart"|"draftPick", ...}   booster draft, see Draft
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"endTurn"|"resolveStack"|"alwaysYes"|"askAgain"}   (see BridgeGui.act)
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
@@ -84,6 +85,15 @@ public final class Main {
     }
 
     private static final GameDice DICE = new GameDice();
+
+    /** A seed for what comes next (a game, a draft), or none: Forge's own unseeded dice. */
+    static void seedDice(Long seed) {
+        if (seed != null) {
+            DICE.seed(seed);
+        } else {
+            DICE.unseed();
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         String assets = null;
@@ -203,6 +213,7 @@ public final class Main {
                 wire.send(o);
             }
             case "importCheck", "deckView", "importSave", "deckRename", "myDecks" -> deckCommand(type, cmd);
+            case "draftSets", "draftStart", "draftPick" -> Draft.command(type, cmd, wire);
             // test hook: an uncaught exception on a game thread, to see that it reaches the app
             case "crashTest" -> forge.util.ThreadUtil.invokeInGameThread(() -> {
                 throw new IllegalStateException("crash test");

@@ -101,6 +101,13 @@ Forge separates its engine from its front ends behind two interfaces. The bridge
 The app answers with `ok`, `cancel`, `card`, `player`, `stack`, `mana` and `answer` messages.
 The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.java`.
 
+Booster draft (`Draft.java`, in the works, see `docs/draft-mode-plan.md`) has its own messages, documented at the top
+of that file: `draftSets` lists the 192 sets Forge has boosters for and its 96 cubes, `draftStart` opens the packs
+(seeded or not), `draftPick` takes a card, and the bridge answers with the next `draftPack` or, after the last pick,
+`draftDone` with your pool and the seven AI drafters' 40-card decks. Forge does the drafting, the AI's picks and its
+decks; the finished draft is saved as Forge saves one, in `engine/user/decks/draft/`. The app has no draft screens
+yet.
+
 ## Setting up a fresh clone
 
 `tools/`, `vendor/` and all build output are not in the repository. To recreate them:
@@ -431,6 +438,10 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   with whoever's turn it is, ten-card planar decks, my die offered for free in my main phase, a roll reported and the
   next one costing {1}, the same seed drawing the same plane, a plain game without any of it. `app` then runs the
   app with `DEMONSTRATE_PLANECHASE=1` and rolls from the plane panel. About four minutes.
+- `python3 -I -u bridge/draft_test.py` drafts through the bridge: the list of sets and cubes, a seeded Dominaria
+  draft to the end (three packs of 15, the pack a card smaller each pick, the pool, seven AI decks of 40 in at most
+  three colors, the draft saved and removed again), the same seed drafting the same, a cube, and the refusals.
+  Under ten seconds.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
