@@ -268,7 +268,8 @@ struct PopUp<Content: View>: View {
                           lineWidth: Metric.border("popUp.edge", 1)))
         .overlay {
             Menu {
-                content().pickerStyle(.inline).labelsHidden()
+                // a menu's items are toggles underneath: with the app's checkbox style they would draw its tick beside the menu's own
+                content().pickerStyle(.inline).labelsHidden().toggleStyle(.automatic)
             } label: {
                 Color.white.opacity(0.001).frame(maxWidth: .infinity, minHeight: height).contentShape(Rectangle())
             }

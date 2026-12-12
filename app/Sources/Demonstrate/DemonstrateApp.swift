@@ -723,7 +723,7 @@ final class DebugPilot {
     //   {"player": 2}                            click opponent 2 (0 is me)
     //   {"until": "MAIN2"}                       press OK until I hold priority in that phase with an empty stack (gives up after 90 s)
     //   {"watch": true}                          "Keep watching" once I am out of the game
-    //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input)
+    //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input, pick)
     //   {"dismiss": true}                        close the sample dialog
     //   {"manual": true}                         stop answering real questions; leave their dialogs up
     //   {"answer": [0, 2]}  {"answer": "Draw"}   answer the real question that is up: item indices (a button's index for a
@@ -1065,6 +1065,9 @@ final class DebugPilot {
                        items: its, card: mine.first, total: total, atLeastOne: false, maySkip: false, rule: "defenderLast")
         case "input":
             return Ask(id: -5, kind: "input", title: "Choose a number", message: "How much life do you want to pay?", initial: "2", numeric: true)
+        case "pick":
+            return Ask(id: -6, kind: "input", title: "Choose a creature type", message: "Choose a creature type for Metallic Mimic.",
+                       options: ["Elf", "Goblin", "Human", "Soldier", "Wizard", "Zombie"])
         default:
             return nil
         }
