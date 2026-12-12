@@ -2207,10 +2207,12 @@
           "$value": "22"
         },
         "24": {
+          "$description": "",
           "$type": "fontSizes",
           "$value": "24"
         },
         "28": {
+          "$description": "",
           "$type": "fontSizes",
           "$value": "28"
         },
@@ -2220,6 +2222,7 @@
           "$value": "30"
         },
         "44": {
+          "$description": "",
           "$type": "fontSizes",
           "$value": "44"
         },
