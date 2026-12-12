@@ -1,0 +1,988 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiAttackController.java b/forge-ai/src/main/java/forge/ai/AiAttackController.java
+index 0665d67e..5bdcd92e 100644
+--- a/forge-ai/src/main/java/forge/ai/AiAttackController.java
++++ b/forge-ai/src/main/java/forge/ai/AiAttackController.java
+@@ -240,15 +240,17 @@ public class AiAttackController {
+         }
+ 
+         Map<Player, Integer> threatScores = Maps.newHashMap();
++        // The board was all that counted, with a bonus below 20 life: a player three poison counters, eight library
++        // cards or two Gates from ending the game was attacked no more often than anybody else (docs/open-bugs.md C3.1).
++        // TableRead adds, on the scale of the biggest board, how close each opponent is to winning by their deck's own
++        // way and how close this attack can bring them to losing (life, poison, commander damage).
++        int biggestBoard = 100;
++        for (Player opp : opponents) {
++            biggestBoard = Math.max(biggestBoard, ComputerUtil.evaluateBoardPosition(ai, opp));
++        }
+         for (Player opp : opponents) {
+-            final int life = opp.getLife();
+             int score = ComputerUtil.evaluateBoardPosition(ai, opp);
+-            int lowLifeThreshold = Math.min(20, opp.getStartingLife());
+-            if (life > 0 && life < lowLifeThreshold) {
+-                // TODO commander damage
+-                int lifeDeficit = lowLifeThreshold - life;
+-                score += lifeDeficit * lifeDeficit;
+-            }
++            score += TableRead.attackWeight(ai, opp, biggestBoard, forCombatDmg);
+             if (forCombatDmg) {
+                 if (opp.isMonarch() && ai.canBecomeMonarch()) {
+                     score += 80;
+@@ -583,6 +585,18 @@ public class AiAttackController {
+             return potentialAttackers;
+         }
+ 
++        if (!ComputerUtilCombat.lifelineWalkers(ai).isEmpty()) {
++            // at 0 or less life behind an emblem that counts one planeswalker (Gideon of the Trials): whoever can
++            // block stays with it, "can't lose" made every creature look free to attack (docs/open-bugs.md C2.2)
++            final CardCollection free = new CardCollection();
++            for (final Card c : potentialAttackers) {
++                if (c.hasKeyword(Keyword.VIGILANCE) || ComputerUtilCard.willUntap(ai, c) || !CombatUtil.canBlock(c, true)) {
++                    free.add(c);
++                }
++            }
++            return free;
++        }
++
+         final CardCollection notNeededAsBlockers = new CardCollection(potentialAttackers);
+ 
+         final List<Card> vigilantes = new ArrayList<>();
+@@ -614,6 +628,12 @@ public class AiAttackController {
+         if (!blockers.isEmpty()) {
+             notNeededAsBlockers.removeAll(blockers);
+ 
++            // Each opponent was asked alone whether its attack kills past the blockers kept at home; the AI has to
++            // live through all their turns with those blockers (docs/ai-skill-todo.md S2a). The round only counts
++            // when keeping everything at home does save it: otherwise the attack is decided as before.
++            final boolean roundCounts = ai.getOpponents().size() > 1
++                    && RoundDanger.survives(ai, notNeededAsBlockers, ai.getOpponents());
++
+             boolean playAggro = false;
+             boolean pilotsNonAggroDeck = false;
+             if (ai.getController().isAI()) {
+@@ -650,6 +670,11 @@ public class AiAttackController {
+                     notNeededAsBlockers.remove(c);
+                     break;
+                 }
++                // not this one, but a smaller one after it may still go
++                if (roundCounts && !RoundDanger.survives(ai, notNeededAsBlockers, ai.getOpponents())) {
++                    notNeededAsBlockers.remove(c);
++                    continue;
++                }
+ 
+                 // in Aggro Decks AI wants to deal as much damage as it can
+                 if (pilotsNonAggroDeck) {
+@@ -987,6 +1012,171 @@ public class AiAttackController {
+         return false;
+     }
+ 
++    /**
++     * An assault sent every attacker at the one player it kills: 22 at a player who needed three more poison counters,
++     * none at the other poisoned one (docs/open-bugs.md C1.5). When the attack is still lethal with fewer attackers
++     * however the defender blocks, the weakest ones that are not needed (all but one of them, as a margin) are
++     * looked at again: if they kill another opponent, they go there. Nothing changes when there is no second kill.
++     */
++    private Map<Card, Player> splitAssault(final List<Card> byPowerDesc, final Combat combat, final GameEntity defender) {
++        final Map<Card, Player> result = new HashMap<>();
++        if (!(defender instanceof Player) || ai.getOpponents().size() < 2) {
++            return result;
++        }
++        final List<Card> going = new ArrayList<>();
++        for (final Card c : byPowerDesc) {
++            if (canAttackWrapper(c, defender) && isEffectiveAttacker(ai, c, combat, defender)) {
++                going.add(c);
++            }
++        }
++        List<Card> pool = going;
++        GameEntity target = defender;
++        final List<Player> done = new ArrayList<>();
++        done.add((Player) defender);
++        while (pool.size() >= 2) {
++            final Player targetPlayer = (Player) target;
++            if (!isLethalAfterBlocks(pool, target, targetPlayer.getLife())) {
++                break;
++            }
++            // the strongest `need` attackers are enough; found by halving, a block is worked out for each try
++            int lo = 1;
++            int hi = pool.size();
++            while (lo < hi) {
++                final int mid = (lo + hi) / 2;
++                if (isLethalAfterBlocks(pool.subList(0, mid), target, targetPlayer.getLife())) {
++                    hi = mid;
++                } else {
++                    lo = mid + 1;
++                }
++            }
++            final int keep = Math.min(pool.size(), lo + 1);
++            final List<Card> spare = new ArrayList<>(pool.subList(keep, pool.size()));
++            if (spare.isEmpty()) {
++                break;
++            }
++            Player next = null;
++            List<Card> nextPool = null;
++            for (final Player opp : ai.getOpponents()) {
++                if (done.contains(opp) || opp.cantLose() || ComputerUtil.hasAFogEffect(opp, ai, true)) {
++                    continue;
++                }
++                final List<Card> can = new ArrayList<>();
++                for (final Card c : spare) {
++                    if (canAttackWrapper(c, opp) && !isPointlessAttackOnProtectedPlayer(c, opp)
++                            && CombatUtil.getAttackCost(ai.getGame(), c, opp) == null) {
++                        can.add(c);
++                    }
++                }
++                if (!can.isEmpty() && isLethalAfterBlocks(can, opp, opp.getLife())) {
++                    next = opp;
++                    nextPool = can;
++                    break;
++                }
++            }
++            if (next == null) {
++                break;
++            }
++            for (final Card c : nextPool) {
++                result.put(c, next);
++            }
++            done.add(next);
++            pool = nextPool;
++            target = next;
++        }
++        return result;
++    }
++
++    /**
++     * An assault sends every attacker at the player it kills. With other opponents still in the game that can be the
++     * AI's own end: three Hill Giants went at a player on 5 life, and the next player's two Craw Wurms met no blocker
++     * and an AI on 9 (docs/open-bugs.md C2.2). When the AI would not survive the others' next attacks with everything
++     * tapped, the attackers the kill does not need are kept back, the weakest first, until it would; the kill itself
++     * always goes, and if nothing kept back saves the AI everything goes as before.
++     */
++    private List<Card> heldBackFromAssault(final List<Card> byPowerDesc, final Combat combat, final GameEntity defender,
++            final Map<Card, Player> elsewhere) {
++        final List<Card> held = new ArrayList<>();
++        if (!(defender instanceof Player) || ai.cantLose()) {
++            return held;
++        }
++        final Player target = (Player) defender;
++        final List<Player> others = new ArrayList<>(ai.getOpponents());
++        others.remove(target);
++        for (final Player p : elsewhere.values()) {
++            others.remove(p); // a second player this attack takes out
++        }
++        if (others.isEmpty()) {
++            return held;
++        }
++        final List<Card> going = new ArrayList<>();
++        for (final Card c : byPowerDesc) {
++            if (!elsewhere.containsKey(c) && canAttackWrapper(c, defender) && isEffectiveAttacker(ai, c, combat, defender)) {
++                going.add(c);
++            }
++        }
++        if (going.size() < 2 || !isLethalAfterBlocks(going, defender, target.getLife())) {
++            return held; // the kill is not in the combat damage alone: nothing can be spared
++        }
++        final Predicate<Card> tapsToAttack = c -> !c.hasKeyword(Keyword.VIGILANCE) && !ComputerUtilCard.willUntap(ai, c);
++        final CardCollection away = new CardCollection(CardLists.filter(going, tapsToAttack));
++        away.addAll(CardLists.filter(elsewhere.keySet(), tapsToAttack));
++        if (livesThrough(away, others)) {
++            return held; // it lives through the counter-attack as it is
++        }
++        int lo = 1;
++        int hi = going.size();
++        while (lo < hi) {
++            final int mid = (lo + hi) / 2;
++            if (isLethalAfterBlocks(going.subList(0, mid), defender, target.getLife())) {
++                hi = mid;
++            } else {
++                lo = mid + 1;
++            }
++        }
++        final List<Card> spare = new ArrayList<>(going.subList(lo, going.size()));
++        for (int i = spare.size() - 1; i >= 0; i--) {
++            AITimeoutTracker.check();
++            final Card c = spare.get(i);
++            if (!tapsToAttack.test(c)) {
++                continue;
++            }
++            held.add(c);
++            away.remove(c);
++            if (livesThrough(away, others)) {
++                return held;
++            }
++        }
++        held.clear(); // dead either way: take the kill with everything
++        return held;
++    }
++
++    /** No one of these opponents kills the AI with those creatures away, and their attacks do not add up to it (S2a). */
++    private boolean livesThrough(final CardCollection away, final List<Player> others) {
++        return ComputerUtil.predictNextCombatsRemainingLife(ai, true, false, 0, away, others) != Integer.MIN_VALUE
++                && RoundDanger.survives(ai, away, others);
++    }
++
++    private List<Card> keptHome = Collections.emptyList();
++
++    /**
++     * The creatures that could have attacked and were kept at home as blockers the AI needs to live through the
++     * opponents' turns. The look-ahead and the extra-combat rule do not send them after all (S2a).
++     */
++    public List<Card> keptHomeAsBlockers() {
++        return keptHome;
++    }
++
++    private boolean killDeclared;
++
++    /**
++     * Whether the attack just declared takes a player out through combat damage, however that player blocks. The
++     * look-ahead compares the heuristics' attack with smaller ones and values a tapped creature above an opponent
++     * out of the game: it called such attacks back (docs/open-bugs.md C2.2).
++     */
++    public boolean declaredAKill() {
++        return killDeclared;
++    }
++
+     private GameEntity chooseDefender(final Combat c, final boolean bAssault) {
+         final FCollectionView<GameEntity> defs = c.getDefenders();
+         if (defs.size() == 1) {
+@@ -1051,7 +1241,31 @@ public class AiAttackController {
+             }
+ 
+             // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
+-            final boolean bAssault = doAssault();
++            boolean bAssault = doAssault();
++            if (!bAssault && !nextTurn && ai.getController().isAI() && ai.getOpponents().size() > 1) {
++                // The assault was only ever worked out against the one opponent picked beforehand, so a kill on another
++                // was not seen: Tyrranax Rex stayed home with a player at 8 poison, Mites that can't block with a
++                // player at 7 (docs/open-bugs.md C1.5). The others are looked at too, the one closest to going first.
++                final Player first = defendingOpponent;
++                final List<Player> others = new ArrayList<>(ai.getOpponents());
++                others.remove(first);
++                others.sort(Comparator.comparingInt((Player p) -> -TableRead.reachByAttack(ai, p)));
++                for (final Player opp : others) {
++                    if (opp.cantLose()) {
++                        continue; // Platinum Angel: no attack takes this player out
++                    }
++                    defendingOpponent = opp;
++                    refreshCombatants(opp);
++                    if (!this.attackers.isEmpty() && doAssault()) {
++                        bAssault = true;
++                        break;
++                    }
++                }
++                if (!bAssault) {
++                    defendingOpponent = first;
++                    refreshCombatants(first);
++                }
++            }
+ 
+             // Determine who will be attacked
+             GameEntity defender = chooseDefender(combat, bAssault);
+@@ -1071,7 +1285,8 @@ public class AiAttackController {
+                 }
+                 refreshCombatants(defender);
+             }
+-            if (this.attackers.isEmpty()) {
++            if (this.attackers.isEmpty() && (nextTurn || combat.getAttackConstraints().getRequirements().entrySet().stream().noneMatch(
++                    req -> req.getValue() != null && req.getValue().hasRequirement() && ai.equals(req.getKey().getController())))) {
+                 return aiAggression;
+             }
+ 
+@@ -1128,16 +1343,36 @@ public class AiAttackController {
+                 final long deadline = AITimeoutTracker.deadlineNanos(id, timeoutNanos);
+                 final AtomicBoolean combatClosed = new AtomicBoolean(false);
+ 
+-                for (final Card attacker : this.attackers) {
++                // The list above holds the creatures that can attack the defender chosen for this attack. A creature that
++                // has to attack (goad, "attacks each combat if able") and cannot attack that one (it is the player who
++                // goaded it, or attacking them gains nothing) was never looked at, and the declaration had to be
++                // repaired afterwards, mostly in the look-ahead's copies of the game: such creatures are looked at too,
++                // for the defenders their requirement names.
++                final List<Card> mayBeForced = new ArrayList<>(this.attackers);
++                for (final Map.Entry<Card, forge.game.combat.AttackRequirement> req : combat.getAttackConstraints().getRequirements().entrySet()) {
++                    if (req.getValue() != null && req.getValue().hasRequirement() && ai.equals(req.getKey().getController())
++                            && !mayBeForced.contains(req.getKey())) {
++                        mayBeForced.add(req.getKey());
++                    }
++                }
++                final List<Card> canAttackChosen = this.attackers;
++                for (final Card attacker : mayBeForced) {
+                     final GameEntity finalDefender = defender;
++                    final boolean listed = canAttackChosen.contains(attacker);
+                     tasks.add(withDeadline(deadline, () -> {
+                         GameEntity mustAttackDef = null;
+-                        if (attacker.getSVar("MustAttack").equals("True")) {
++                        // A creature that has to attack one named player (an encore token: "attacks that opponent
++                        // this turn if able") goes at that player, not at the defender chosen for the rest of the
++                        // attack: sent at the chosen one, the declaration was illegal and had to be repaired.
++                        final GameEntity named = namedDefender(attacker, combat, finalDefender);
++                        if (named != null) {
++                            mustAttackDef = named;
++                        } else if (listed && attacker.getSVar("MustAttack").equals("True")) {
+                             mustAttackDef = finalDefender;
+-                        } else if (attacker.hasSVar("EndOfTurnLeavePlay")
++                        } else if (listed && attacker.hasSVar("EndOfTurnLeavePlay")
+                                 && isEffectiveAttacker(ai, attacker, combat, finalDefender)) {
+                             mustAttackDef = finalDefender;
+-                        } else if (seasonOfTheWitch) {
++                        } else if (listed && seasonOfTheWitch) {
+                             //TODO: if there are other ways to tap this creature (like mana creature), then don't need to attack
+                             mustAttackDef = finalDefender;
+                         } else {
+@@ -1232,10 +1467,26 @@ public class AiAttackController {
+                     System.out.println("Assault");
+                 List<Card> left = new ArrayList<>(attackersLeft);
+                 CardLists.sortByPowerDesc(left);
++                killDeclared = defender instanceof Player
++                        && isLethalAfterBlocks(left, defender, ((Player) defender).getLife());
++                // what this kill does not need goes at another opponent it can kill as well
++                final Map<Card, Player> elsewhere = attackMax == null && !nextTurn && ai.getController().isAI()
++                        ? splitAssault(left, combat, defender) : Collections.emptyMap();
++                // and what it needs to live through the other opponents' turns stays at home
++                final List<Card> atHome = attackMax == null && !nextTurn && ai.getController().isAI()
++                        ? heldBackFromAssault(left, combat, defender, elsewhere) : Collections.emptyList();
+                 for (Card attacker : left) {
+                     if (attackMax != null && combat.getAttackers().size() >= attackMax)
+                         return aiAggression;
++                    if (atHome.contains(attacker)) {
++                        continue;
++                    }
+ 
++                    final Player other = elsewhere.get(attacker);
++                    if (other != null) {
++                        combat.addAttacker(attacker, other);
++                        continue;
++                    }
+                     // TODO if lifeInDanger use chance to hold back some (especially in multiplayer)
+                     if (canAttackWrapper(attacker, defender) && isEffectiveAttacker(ai, attacker, combat, defender)) {
+                         combat.addAttacker(attacker, defender);
+@@ -1534,6 +1785,9 @@ public class AiAttackController {
+ 
+             List<Card> left = new ArrayList<>(attackersLeft);
+             left = notNeededAsBlockers(combat.getAttackers(), left);
++            final List<Card> home = new ArrayList<>(attackersLeft);
++            home.removeAll(left);
++            keptHome = home;
+             left = sortAttackers(left);
+ 
+             if ( LOG_AI_ATTACKS )
+@@ -1560,7 +1814,9 @@ public class AiAttackController {
+ 
+                     // TODO logic for Questing Beast to prefer players
+ 
+-                    if (shouldAttack(attacker, this.blockers, combat, defender) && canAttackWrapper(attacker, defender)) {
++                    // a creature that gives poison is kept for the player: at a planeswalker it gives none (C3.5)
++                    if (!TableRead.keepsToThePlayer(attacker, defender, defendingOpponent)
++                            && shouldAttack(attacker, this.blockers, combat, defender) && canAttackWrapper(attacker, defender)) {
+                         combat.addAttacker(attacker, defender);
+                         attackersAssigned.add(attacker);
+ 
+@@ -1605,6 +1861,7 @@ public class AiAttackController {
+             // a creature whose first attack adds a combat phase (Aurelia, Godo) goes when nothing kills it
+             for (final Card engine : forge.ai.simulation.ExtraCombatPlan.engines(ai, this.attackers)) {
+                 if (!combat.isAttacking(engine) && defendingOpponent != null && canAttackWrapper(engine, defendingOpponent)
++                        && !keptHome.contains(engine) // not the blocker it needs to live (S2a)
+                         && forge.ai.simulation.ExtraCombatPlan.safeToAttack(engine, this.blockers)) {
+                     combat.addAttacker(engine, defendingOpponent);
+                 }
+@@ -2107,6 +2364,10 @@ public class AiAttackController {
+      * one the AI can pay for.
+      */
+     private boolean holdsBackForTapAbility(final Card attacker) {
++        // Phenax, God of Deception: seven cards milled are worth more to a mill deck than four damage (docs/open-bugs.md C4.7)
++        if (Resources.millsInstead(ai, attacker)) {
++            return true;
++        }
+         if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
+             // the lower the priority, the less willing the AI is to use the creature for attacking.
+             // TODO Somehow subtract expected damage of other attacking creatures from enemy life total
+@@ -2657,6 +2918,96 @@ public class AiAttackController {
+         attackersLeft.removeAll(attUnsafe);
+     }
+ 
++    /**
++     * The one defender this creature's requirement names more often than the chosen defender (an encore token, a
++     * creature made to attack one player), if it can attack there without a cost; null when the requirement is as
++     * well met by attacking the chosen defender, or there is none.
++     */
++    private GameEntity namedDefender(final Card attacker, final Combat combat, final GameEntity chosen) {
++        final forge.game.combat.AttackRequirement req = combat.getAttackConstraints().getRequirements().get(attacker);
++        if (req == null || !req.hasRequirement()) {
++            return null;
++        }
++        GameEntity best = null;
++        int bestCount = 0;
++        int chosenCount = 0;
++        for (final Pair<GameEntity, Integer> e : req.getSortedRequirements()) {
++            if (e.getLeft().equals(chosen)) {
++                chosenCount = e.getRight();
++            }
++            if (e.getRight() > bestCount && canAttackWrapper(attacker, e.getLeft())
++                    && CombatUtil.getAttackCost(ai.getGame(), attacker, e.getLeft()) == null) {
++                best = e.getLeft();
++                bestCount = e.getRight();
++            }
++        }
++        return bestCount > chosenCount ? best : null;
++    }
++
++    /**
++     * "Each opponent must attack with at least one creature each combat if able" (Seeker of Slaanesh) is a
++     * requirement on the player, not on a creature, and the rules above never looked at it: the AI declared no
++     * attack, the declaration was illegal, and the repair sent every creature it could. One creature is enough: the
++     * one that loses least by attacking, at the player with the fewest creatures to block it.
++     */
++    public void meetPlayerRequirements(final Combat combat) {
++        final com.google.common.collect.Multimap<GameEntity, forge.game.staticability.StaticAbility> reqs =
++                combat.getAttackConstraints().getPlayerRequirements().get(ai);
++        if (reqs == null || reqs.isEmpty()) {
++            return;
++        }
++        final Map<forge.game.staticability.StaticAbility, List<GameEntity>> byCause = new java.util.LinkedHashMap<>();
++        for (final Map.Entry<GameEntity, forge.game.staticability.StaticAbility> e : reqs.entries()) {
++            byCause.computeIfAbsent(e.getValue(), k -> new ArrayList<>()).add(e.getKey());
++        }
++        for (final List<GameEntity> defenders : byCause.values()) {
++            boolean met = false;
++            for (final Card c : combat.getAttackers()) {
++                if (c.getController().equals(ai) && defenders.contains(combat.getDefenderByAttacker(c))) {
++                    met = true;
++                    break;
++                }
++            }
++            if (met) {
++                continue;
++            }
++            final Integer max = combat.getAttackConstraints().getGlobalRestrictions().getMax();
++            if (max != null && combat.getAttackers().size() >= max) {
++                return;
++            }
++            Card bestAttacker = null;
++            GameEntity bestDefender = null;
++            int bestScore = Integer.MIN_VALUE;
++            for (final Card c : ai.getCreaturesInPlay()) {
++                if (combat.isAttacking(c)) {
++                    continue;
++                }
++                for (final GameEntity d : defenders) {
++                    if (!CombatUtil.canAttack(c, d) || CombatUtil.getAttackCost(ai.getGame(), c, d) != null) {
++                        continue;
++                    }
++                    final Player defending = d instanceof Player ? (Player) d : ((Card) d).getController();
++                    int blockersThatKill = 0;
++                    for (final Card b : defending.getCreaturesInPlay()) {
++                        if (!b.isTapped() && CombatUtil.canBlock(c, b) && ComputerUtilCombat.canDestroyAttacker(ai, c, b, combat, false)) {
++                            blockersThatKill++;
++                        }
++                    }
++                    // a creature nothing kills first; among those that die, the one worth least
++                    final int score = (blockersThatKill == 0 ? 100000 : -ComputerUtilCard.evaluateCreature(c)) - blockersThatKill;
++                    if (score > bestScore) {
++                        bestScore = score;
++                        bestAttacker = c;
++                        bestDefender = d;
++                    }
++                }
++            }
++            if (bestAttacker != null) {
++                combat.addAttacker(bestAttacker, bestDefender);
++            }
++        }
++    }
++
+     private boolean doRevengeOfRavensAttackLogic(final GameEntity defender, final Queue<Card> attackersLeft, int numForcedAttackers, Integer maxAttack) {
+         int lifeLossPerAttacker = lifeLostPerAttacker(defender);
+         if (lifeLossPerAttacker <= 0) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+index 716b7ec6..385a623f 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+@@ -88,6 +88,9 @@ public class ComputerUtil {
+         if (!ComputerUtilCost.canPaySourceStateCost(sa, ai)) {
+             return false; // whoever chose it, a tapped or summoning-sick source cannot pay its own {T}: no free activation
+         }
++        if (!hasLegalX(ai, sa)) {
++            return false;
++        }
+         RunawayLoop.note(ai, sa);
+         if (!sa.isCopied() && !sa.isTrigger() && ai.getController() instanceof PlayerControllerAi pc) {
+             if (pc.getAi().hasFailedToCast(sa)) {
+@@ -152,6 +155,12 @@ public class ComputerUtil {
+ 
+         final CostPayment pay = new CostPayment(cost, sa);
+         if (pay.payComputerCosts(new AiCostDecision(ai, sa, false))) {
++            if (cost != null && cost.hasManaCost() && sa.getRootAbility().costHasManaX() && cost.getCostMana().getXMin() > 0
++                    && (sa.getRootAbility().getXManaCostPaid() == null || sa.getRootAbility().getXManaCostPaid() < cost.getCostMana().getXMin())) {
++                // should not happen (see hasLegalX and ComputerUtilMana.calculateManaCost): say where it came from
++                new IllegalStateException("AI paid for " + sa.getHostCard() + " with X = " + sa.getRootAbility().getXManaCostPaid()
++                        + " below the minimum of its cost").printStackTrace();
++            }
+             game.getStack().addAndUnfreeze(sa);
+             if (sa.getSplicedCards() != null && !sa.getSplicedCards().isEmpty()) {
+                 game.getAction().reveal(sa.getSplicedCards(), ai, true, "Computer reveals spliced cards from ");
+@@ -174,6 +183,34 @@ public class ComputerUtil {
+         return false;
+     }
+ 
++    /**
++     * "X can't be 0" (Mind Grind, cost XMin1): a play that was given an X below the minimum of its cost is sized again
++     * from the mana there is, and not made when that does not reach the minimum either. The AI's own rule for such a
++     * spell says "can't afford X" then, but a play can also come from the look-ahead with the X the rules left on it
++     * (seen as Mind Grind cast for X = 0 with two of seven lands tapped). An X that nobody has set is left to the payment,
++     * which uses the minimum.
++     */
++    private static boolean hasLegalX(final Player ai, final SpellAbility sa) {
++        final SpellAbility root = sa.getRootAbility();
++        final Cost cost = root.getPayCosts();
++        if (sa.isCopied() || sa.isTrigger() || cost == null || !cost.hasManaCost() || !root.costHasManaX()) {
++            return true;
++        }
++        final int min = cost.getCostMana().getXMin();
++        final Integer x = root.getXManaCostPaid();
++        if (min <= 0 || x == null || x >= min) {
++            return true;
++        }
++        root.setXManaCostPaid(null);
++        final int max = "Count$xPaid".equals(sa.getSVar("X")) ? ComputerUtilCost.setMaxXValue(sa, ai, false) : 0;
++        if (max >= min) {
++            return true;
++        }
++        root.setXManaCostPaid(null);
++        System.err.println("AI did not cast " + sa.getHostCard() + ": X would be " + x + ", its cost asks for at least " + min);
++        return false;
++    }
++
+     /**
+      * Takes back a cast that stops before the spell is on the stack: what was paid is refunded, and a spell that was
+      * already moved to the stack zone goes back to the zone it came from.
+@@ -624,6 +661,11 @@ public class ComputerUtil {
+ 
+         typeList = CardLists.filter(typeList, CardPredicates.canBeSacrificedBy(ability, effect));
+ 
++        if (ai.isAI() && !ability.isManaAbility() && SpecialCardAi.SureWin.keepsBeatenOpponentIn(ai) == null) {
++            // the Treasures kept for Revel in Riches are not mana, and not fodder for Deadly Dispute either
++            typeList.removeAll(ComputerUtilMana.hoardedTreasures(ai));
++        }
++
+         // don't sacrifice the card we're pumping
+         typeList = ComputerUtilCost.paymentChoicesWithoutTargets(typeList, ability, ai);
+         if (ability.getParamOrDefault("AILogic", "").startsWith("AristocratCounters")) {
+@@ -644,7 +686,11 @@ public class ComputerUtil {
+         int count = 0;
+ 
+         while (count < amount) {
+-            Card prefCard = getCardPreference(ai, source, "SacCost", typeList, ability);
++            // Abyssal Persecutor with an opponent at 0 or less: this is the sacrifice that puts them out
++            Card prefCard = SpecialCardAi.SureWin.sacrificeFirst(ai, typeList);
++            if (prefCard == null) {
++                prefCard = getCardPreference(ai, source, "SacCost", typeList, ability);
++            }
+             if (prefCard == null && ability.isManaAbility()) {
+                 // paying for mana: give up what the AI would miss least (a token, a creature that comes back)
+                 prefCard = ManaSacrifice.chooseFodder(ai, typeList);
+@@ -943,6 +989,10 @@ public class ComputerUtil {
+                         }
+                         break;
+                     }
++                    if (SpecialCardAi.WinGuard.damageUnlessSacrificedKills(ai, sub)) {
++                        wouldDieFromNotSacrificing = true; // Enchanter's Bane on the AI's Sanguine Bond at 5 life
++                        break;
++                    }
+                     sub = sub.getSubAbility();
+                 }
+             }
+@@ -1258,6 +1308,11 @@ public class ComputerUtil {
+         final Card card = sa.getHostCard();
+         final CardState cardState = card.isFaceDown() ? card.getState(CardStateName.Original) : card.getCurrentState();
+ 
++        // what makes the attackers bigger comes before the attack (docs/open-bugs.md C4.6)
++        if (Resources.beforeCombat(ai, sa)) {
++            return true;
++        }
++
+         if (card.hasSVar("PlayMain1")) {
+             if (card.getSVar("PlayMain1").equals("ALWAYS") || sa.getPayCosts().hasNoManaCost()) {
+                 return true;
+@@ -3207,13 +3262,24 @@ public class ComputerUtil {
+         return false;
+     }
+ 
++    private static final ThreadLocal<Set<Card>> PLAYABLE_UNDERWAY = ThreadLocal.withInitial(HashSet::new);
++
+     public static boolean targetPlayableSpellCard(final Player ai, Iterable<Card> options, final SpellAbility sa, final boolean withoutPayingManaCost, boolean mandatory) {
+         // determine and target a card with a SA that the AI can afford and will play
+         AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+         sa.resetTargets();
+ 
+         CardCollection targets = new CardCollection();
++        // Havengul Lich's "you may cast target creature card in a graveyard" with a Havengul Lich in a graveyard: the
++        // card's own ability was tried as if it were the spell, which asked this method again, without end
++        // (docs/open-bugs.md A13, a StackOverflowError that cost the AI the decision). A card that is not in play is
++        // cast, not activated; and a card is not looked at again while it is being looked at.
++        final Set<Card> underway = PLAYABLE_UNDERWAY.get();
+         for (Card c : options) {
++            if (!underway.add(c)) {
++                continue;
++            }
++            try {
+             if (withoutPayingManaCost && c.getManaCost() != null && c.getManaCost().countX() > 0) {
+                 // The AI will otherwise cheat with the mana payment, announcing X > 0 for spells like Heat Ray when replaying them
+                 // without paying their mana cost.
+@@ -3228,6 +3294,9 @@ public class ComputerUtil {
+                     // lead to a stack overflow. Consider improving.
+                     continue;
+                 }
++                if (!ab.isSpell() && !c.isInPlay()) {
++                    continue;
++                }
+                 SpellAbility abTest = withoutPayingManaCost ? ab.copyWithNoManaCost() : ab.copy();
+                 // at this point, we're assuming that card will be castable from whichever zone it's in by the AI player.
+                 abTest.setActivatingPlayer(ai);
+@@ -3236,6 +3305,9 @@ public class ComputerUtil {
+                     targets.add(c);
+                 }
+             }
++            } finally {
++                underway.remove(c);
++            }
+         }
+ 
+         if (targets.isEmpty()) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java b/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
+index 43a128be..27553115 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
+@@ -2019,6 +2019,40 @@ public class ComputerUtilCard {
+      * @param keywords  additional keywords from sa (only for Pump)
+      * @return
+      */
++    /**
++     * The keywords of a pump as the effect will grant them: "protection from the chosen player" is written with a
++     * placeholder for the player (Guardian Archon: Protection:Player.PlayerUID_ChosenPlayerUID), which PumpEffect fills
++     * in when it resolves. The AI weighs the pump before that; with the placeholder left in, every block check against
++     * the pumped creature threw a NumberFormatException and the AI lost the whole decision. A keyword whose player is
++     * not known yet is left out, as the effect would leave it out.
++     */
++    private static List<String> definedKeywords(final SpellAbility sa, final List<String> keywords) {
++        if (keywords.stream().noneMatch(k -> k.contains("ChosenPlayerUID") || k.contains("ChosenPlayerName"))) {
++            return keywords;
++        }
++        final Card host = sa.getHostCard();
++        final String defined = sa.getParamOrDefault("DefinedKW", "ChosenPlayer");
++        final List<Player> players = Lists.newArrayList();
++        if (host != null && defined.equals("ChosenPlayer")) {
++            if (host.hasChosenPlayer()) {
++                players.add(host.getChosenPlayer());
++            }
++        } else if (host != null) {
++            players.addAll(AbilityUtils.getDefinedPlayers(host, defined, sa));
++        }
++        final List<String> result = Lists.newArrayList();
++        for (final String kw : keywords) {
++            if (!kw.contains("ChosenPlayerUID") && !kw.contains("ChosenPlayerName")) {
++                result.add(kw);
++                continue;
++            }
++            for (final Player p : players) {
++                result.add(kw.replace("ChosenPlayerUID", String.valueOf(p.getId())).replace("ChosenPlayerName", p.getName()));
++            }
++        }
++        return result;
++    }
++
+     public static Card getPumpedCreature(final Player ai, final SpellAbility sa,
+                                          final Card c, int toughness, int power, final List<String> keywords) {
+         Card pumped = new CardCopyService(c).copyCard(false);
+@@ -2026,7 +2060,7 @@ public class ComputerUtilCard {
+         final long timestamp = c.getGame().getNextTimestamp();
+         final List<String> kws = Lists.newArrayList();
+         final List<String> hiddenKws = Lists.newArrayList();
+-        for (String kw : keywords) {
++        for (String kw : definedKeywords(sa, keywords)) {
+             if (kw.startsWith("HIDDEN")) {
+                 hiddenKws.add(kw.substring(7));
+             } else {
+diff --git a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
+index e290ccc8..70fcf407 100644
+--- a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
++++ b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
+@@ -504,6 +504,11 @@ public class PlayerControllerAi extends PlayerController {
+         if (wrapper.isMandatory()) {
+             return true;
+         }
++        if (getGame().getStack().isOptionalTriggerRepeating(wrapper)) {
++            // Two "you may" triggers that set each other off (two Enduring Scalelords) never end while the answer is
++            // yes, and no rule ends them: the loop is the player's to stop. Enough rounds have been taken.
++            return false;
++        }
+         // Store/replace target choices more properly to get this SA cleared.
+         TargetChoices tc = null;
+         TargetChoices subtc = null;
+@@ -1040,6 +1045,19 @@ public class PlayerControllerAi extends PlayerController {
+         final int failedBefore = game.getStack().getIllegalAdditionCount(sa.getHostCard());
+         final String key = AiController.castKey(sa);
+ 
++        if (!game.isSimulationCopy() && chooseTargets == null) {
++            final String refused = LastWord.refuses(player, sa);
++            if (refused != null) {
++                // the fixed rules and the look-ahead ask the same rules earlier; this is for a play that came another way
++                System.err.println("[last word] " + player + " does not play " + sa.getHostCard() + " ("
++                        + sa.getDescription() + "): " + refused);
++                if (System.getenv("LAST_WORD_TRACE") != null) {
++                    new Throwable("last word").printStackTrace();
++                }
++                getAi().noteFailedCast(key);
++                return false;
++            }
++        }
+         final boolean played = ComputerUtil.handlePlayingSpellAbility(player, sa, chooseTargets);
+ 
+         if (!sa.isCopied() && !sa.isTrigger() && game.getStack().getIllegalAdditionCount(sa.getHostCard()) > failedBefore) {
+diff --git a/forge-ai/src/main/java/forge/ai/ability/PlayAi.java b/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
+index 875a082e..2d81873d 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
+@@ -281,10 +281,16 @@ public class PlayAi extends SpellAbilityAi {
+         }
+ 
+         // Ensure that if a ValidZone is specified, there's at least something to choose from in that zone.
+-        if (sa.hasParam("ValidZone")) {
+-            cards = new CardCollection(AbilityUtils.filterListByType(ai.getGame().getCardsIn(ZoneType.listValueOf(sa.getParam("ValidZone"))),
++        // Without one the effect plays from hand (PlayEffect), e.g. The Face of Boe's "Valid$ Card.withSuspend":
++        // the list was left null and every look at such an ability threw.
++        if (sa.hasParam("ValidZone") || (cards == null && sa.hasParam("Valid"))) {
++            List<ZoneType> zones = sa.hasParam("ValidZone") ? ZoneType.listValueOf(sa.getParam("ValidZone")) : List.of(ZoneType.Hand);
++            cards = new CardCollection(AbilityUtils.filterListByType(ai.getGame().getCardsIn(zones),
+                     sa.getParam("Valid"), sa));
+         }
++        if (cards == null) {
++            return new CardCollection();
++        }
+         // exclude own card
+         cards.remove(source);
+         return cards;
+diff --git a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java b/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
+index 4f393899..db6cd752 100644
+--- a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
++++ b/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
+@@ -1999,6 +1999,26 @@ public final class FlatMonteCarloPicker {
+         if (main == null) {
+             return cands;
+         }
++        // Creatures that have to attack (goaded, "attacks each combat if able") are in the heuristics' attack. The other
++        // sets left them out or sent them at the wrong player; when the rollouts preferred one of those, the declaration
++        // was illegal and had to be repaired afterwards (30 to 140 times a game at a table with goad). A set now has to
++        // break no more attack requirements than the heuristics' own attack does.
++        final forge.game.combat.AttackConstraints constraints = combat.getAttackConstraints();
++        final int allowed = constraints.countViolations(heuristic);
++        final Map<Card, GameEntity> forced = new LinkedHashMap<>();
++        for (final Map.Entry<Card, GameEntity> e : heuristic.entrySet()) {
++            final forge.game.combat.AttackRequirement req = constraints.getRequirements().get(e.getKey());
++            if (req != null && req.hasRequirement()) {
++                forced.put(e.getKey(), e.getValue());
++            }
++        }
++        final java.util.function.Predicate<Map<Card, GameEntity>> legalSet = set -> {
++            if (allowed < 0) {
++                return true; // the heuristics' attack is not legal itself: nothing to hold the others to
++            }
++            final int v = constraints.countViolations(set);
++            return v >= 0 && v <= allowed;
++        };
+         final List<Card> legal = new ArrayList<>();
+         for (final Card c : player.getCreaturesInPlay()) {
+             if (forge.game.combat.CombatUtil.canAttack(c, main)
+@@ -2011,20 +2031,27 @@ public final class FlatMonteCarloPicker {
+             return cands;
+         }
+         legal.sort((a, b) -> Integer.compare(ComputerUtilCard.evaluateCreature(b), ComputerUtilCard.evaluateCreature(a)));
+-        addAttackCandidate(cands, seen, new LinkedHashMap<>()); // not attacking
++        if (legalSet.test(forced)) {
++            addAttackCandidate(cands, seen, new LinkedHashMap<>(forced)); // not attacking, but for those that have to
++        }
+         final Map<Card, GameEntity> everything = new LinkedHashMap<>(heuristic);
+         for (final Card c : legal) {
+             everything.putIfAbsent(c, main);
+         }
+-        addAttackCandidate(cands, seen, everything);
++        if (legalSet.test(everything)) {
++            addAttackCandidate(cands, seen, everything);
++        }
+         // one attacker fewer: the weakest ones first (they are the likeliest to have been sent in for nothing)
+         final List<Card> attacking = new ArrayList<>(heuristic.keySet());
++        attacking.removeAll(forced.keySet()); // those are not the AI's to call back
+         attacking.sort((a, b) -> Integer.compare(ComputerUtilCard.evaluateCreature(a), ComputerUtilCard.evaluateCreature(b)));
+-        if (attacking.size() >= 2) {
++        if (heuristic.size() >= 2) {
+             for (int i = 0; i < attacking.size() && i < 2; i++) {
+                 final Map<Card, GameEntity> fewer = new LinkedHashMap<>(heuristic);
+                 fewer.remove(attacking.get(i));
+-                addAttackCandidate(cands, seen, fewer);
++                if (legalSet.test(fewer)) {
++                    addAttackCandidate(cands, seen, fewer);
++                }
+             }
+         }
+         // one attacker more: the strongest that stayed home
+@@ -2036,8 +2063,10 @@ public final class FlatMonteCarloPicker {
+             if (!heuristic.containsKey(c)) {
+                 final Map<Card, GameEntity> more = new LinkedHashMap<>(heuristic);
+                 more.put(c, main);
+-                addAttackCandidate(cands, seen, more);
+-                added++;
++                if (legalSet.test(more)) {
++                    addAttackCandidate(cands, seen, more);
++                    added++;
++                }
+             }
+         }
+         while (cands.size() > MAX_ATTACK_CANDIDATES) {
+diff --git a/forge-game/src/main/java/forge/game/GameAction.java b/forge-game/src/main/java/forge/game/GameAction.java
+index a889ed88..73cddf5d 100644
+--- a/forge-game/src/main/java/forge/game/GameAction.java
++++ b/forge-game/src/main/java/forge/game/GameAction.java
+@@ -1122,6 +1122,55 @@ public class GameAction {
+         return false;
+     }
+ 
++    /** Parameters of a continuous static ability that say where and when it applies, not what it gives. */
++    private static final Set<String> STATIC_FRAME_PARAMS = Sets.newHashSet("Mode", "Affected", "AffectedZone", "EffectZone",
++            "Description", "Secondary", "Condition", "CheckSVar", "SVarCompare", "IsPresent", "PresentCompare", "PresentZone",
++            "PresentPlayer");
++    /**
++     * Keywords a spell can be given on the stack that add no way of casting it: extra copies, triggers, optional
++     * additional costs and cost reductions.
++     */
++    private static final Set<String> KEYWORDS_WITHOUT_SPELL_ABILITY = Sets.newHashSet("Cascade", "Convoke", "Affinity",
++            "Replicate", "Lifelink", "Deathtouch", "Demonstrate", "Storm", "Improvise", "Undaunted", "Split second", "Conspire",
++            "Casualty", "Rebound", "Ripple", "Delve", "Assist");
++
++    /**
++     * Whether a static ability that applies to this spell on the stack could give it another way to be cast (flashback
++     * from a static, a "may play" permission, ...), which is what {@link GameActionUtil#getAlternativeCosts} runs two
++     * full static checks per spell to find out. A static that only adds a keyword such as replicate or cascade cannot,
++     * so the checks can be skipped: with Hatchery Sliver ("each Sliver spell you cast has replicate") in play next to
++     * twenty Slivers that each give the others abilities, they took the AI past its time limit at every priority.
++     * Conservative: anything not known to be harmless answers true.
++     */
++    public boolean canStaticAbilityAddSpellAbility(final ZoneType zone, final Card card) {
++        final CardCollection preList = new CardCollection(card);
++        for (final Card ca : Iterables.concat(game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES), preList)) {
++            for (final StaticAbility stAb : Iterables.concat(ca.getStaticAbilities(), ca.getHiddenStaticAbilities())) {
++                if (!stAb.checkConditions(StaticAbilityMode.Continuous)) {
++                    continue;
++                }
++                if (!ZoneType.listValueOf(stAb.getParamOrDefault("AffectedZone", ZoneType.Battlefield.toString())).contains(zone)) {
++                    continue;
++                }
++                if (!StaticAbilityContinuous.getAffectedCards(stAb, preList).contains(card)) {
++                    continue;
++                }
++                for (final String param : stAb.getMapParams().keySet()) {
++                    if (param.equals("AddKeyword")) {
++                        for (final String kw : stAb.getParam(param).split(" & ")) {
++                            if (!KEYWORDS_WITHOUT_SPELL_ABILITY.contains(kw.split(":")[0].trim())) {
++                                return true;
++                            }
++                        }
++                    } else if (!STATIC_FRAME_PARAMS.contains(param)) {
++                        return true;
++                    }
++                }
++            }
++        }
++        return false;
++    }
++
+     /**
+      * Cheap pre-check for the ETB replacement lookahead (CR 614.12): could a full static check with {@code lki} (the
+      * card as it would be on the battlefield) substituted for {@code real} (the card where it is now) change
+@@ -1349,6 +1398,41 @@ public class GameAction {
+         game.getTracker().unfreeze();
+     }
+ 
++    /** Parameters of a static ability that only hands out abilities (and a fixed size) to the cards it names. */
++    private static final Set<String> PLAIN_GRANT_PARAMS = Sets.newHashSet("Mode", "Affected", "AffectedZone", "EffectZone", "Description", "Secondary",
++            "AddKeyword", "AddTrigger", "AddAbility", "AddSVar", "AddReplacementEffect", "AddPower", "AddToughness");
++    private static final Set<String> PLAIN_AFFECTED_TERMS = Sets.newHashSet("YouCtrl", "OppCtrl", "YouOwn", "OppOwn", "Other", "Self", "token", "nonToken",
++            "wasCast", "Card", "Permanent");
++    private static final Map<String, Boolean> plainAffected = new java.util.concurrent.ConcurrentHashMap<>();
++
++    /**
++     * "Sliver creatures you control have flying": a static ability that only adds abilities, to cards it picks by card
++     * type and controller (or owner, in whatever zone) alone, with no condition. Giving a card an ability changes neither which cards such an
++     * effect applies to nor whether the effect exists (types and control are settled in earlier layers), so two of
++     * them never depend on each other (CR 613.8a) and the ability layer need not apply one to see what it does to the
++     * other. That test is run for every pair on every state check: with forty Slivers on one side, each with such an
++     * ability, a single trigger on the stack took the better part of a minute.
++     * A granted changeling is left to the full test, since it is read as a creature type.
++     */
++    private static boolean isPlainGrant(final StaticAbility stAb) {
++        if (!PLAIN_GRANT_PARAMS.containsAll(stAb.getMapParams().keySet())) {
++            return false;
++        }
++        final String affected = stAb.getParam("Affected");
++        if (affected == null || stAb.getParamOrDefault("AddKeyword", "").contains("Changeling")) {
++            return false;
++        }
++        return plainAffected.computeIfAbsent(affected, a -> {
++            for (final String term : a.split("[,.+]")) {
++                if (!PLAIN_AFFECTED_TERMS.contains(term) && !forge.card.CardType.isACardType(term)
++                        && !forge.card.CardType.isASubType(term) && !forge.card.CardType.isASupertype(term)) {
++                    return false;
++                }
++            }
++            return true;
++        });
++    }
++
+     private StaticAbility findStaticAbilityToApply(StaticAbilityLayer layer, List<StaticAbility> staticsForLayer, CardCollectionView preList, Map<StaticAbility, CardCollectionView> affectedPerAbility,
+                                                    Table<StaticAbility, StaticAbility, Set<StaticAbilityLayer>> dependencies) {
+         StaticAbility first = staticsForLayer.get(0);
+@@ -1386,6 +1470,9 @@ public class GameAction {
+                 if (stAb == otherStAb) {
+                     continue;
+                 }
++                if (layer == StaticAbilityLayer.ABILITIES && isPlainGrant(stAb) && isPlainGrant(otherStAb)) {
++                    continue; // neither can depend on the other, see isPlainGrant
++                }
+ 
+                 boolean removeFull = true;
+                 CardCollectionView affectedOther = affectedPerAbility.get(otherStAb);
+diff --git a/forge-game/src/main/java/forge/game/GameActionUtil.java b/forge-game/src/main/java/forge/game/GameActionUtil.java
+index ecefa8f1..bf5f21ea 100644
+--- a/forge-game/src/main/java/forge/game/GameActionUtil.java
++++ b/forge-game/src/main/java/forge/game/GameActionUtil.java
+@@ -261,8 +261,9 @@ public final class GameActionUtil {
+                     // The check above only says that some static ability somewhere applies to the stack. Two full static
+                     // checks (this one and the reset below) are only worth it if one of them can affect this very spell.
+                     // An LKI source is the card itself and not a throwaway copy, so keep the full check for that case.
++                    // And only if what it gives could be a way to cast the spell: a keyword like replicate or cascade is none.
+                     checkOnStack = stackCopy == source
+-                            || game.getAction().hasStaticAbilityAffectingCard(ZoneType.Stack, stackCopy);
++                            || game.getAction().canStaticAbilityAddSpellAbility(ZoneType.Stack, stackCopy);
+                 }
+                 if (checkOnStack) {
+                     lkicheck = true;
+diff --git a/forge-game/src/main/java/forge/game/player/PlayerProperty.java b/forge-game/src/main/java/forge/game/player/PlayerProperty.java
+index 426ae0ed..50f027a8 100644
+--- a/forge-game/src/main/java/forge/game/player/PlayerProperty.java
++++ b/forge-game/src/main/java/forge/game/player/PlayerProperty.java
+@@ -14,6 +14,7 @@ import forge.game.spellability.SpellAbility;
+ import forge.game.zone.ZoneType;
+ import forge.util.Expressions;
+ import forge.util.TextUtil;
++import org.apache.commons.lang3.StringUtils;
+ 
+ import java.util.*;
+ import java.util.regex.Matcher;
+@@ -44,7 +45,10 @@ public class PlayerProperty {
+                 }
+             }
+         } else if (property.startsWith("PlayerUID_")) {
+-            if (player.getId() != Integer.parseInt(property.split("PlayerUID_")[1])) {
++            final String uid = property.split("PlayerUID_")[1];
++            // "PlayerUID_ChosenPlayerUID" is a keyword whose player has not been filled in (a pump that is only being
++            // weighed, or nothing chosen yet): it matches nobody. It used to throw a NumberFormatException.
++            if (!StringUtils.isNumeric(uid) || player.getId() != Integer.parseInt(uid)) {
+                 return false;
+             }
+         } else if (property.equals("YourTeam")) {

@@ -1,0 +1,763 @@
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+index 4ad55084..d28bad6f 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+@@ -580,7 +580,8 @@ public class ComputerUtilAbility {
+             final Card host = sa.getHostCard();
+             freeSpellFirst = host != null && host.hasSVar("FreeSpellAI") ? 0 : 1;
+             // a cheap permanent that rewards casting big spells (Up the Beanstalk) goes before the big spell it pays off on (#4278)
+-            enablerFirst = sa.isSpell() && rewardsBigSpellInHand(sa) ? 0 : 1;
++            // and Soul Warden before the creatures it gains life for (docs/open-bugs.md C4.6)
++            enablerFirst = sa.isSpell() && (rewardsBigSpellInHand(sa) || Resources.seesTheRestEnter(sa)) ? 0 : 1;
+ 
+             int s = cmc + getSpellAbilityPriority(sa);
+             // if both are creature spells sort them after
+diff --git a/forge-ai/src/main/java/forge/ai/Resources.java b/forge-ai/src/main/java/forge/ai/Resources.java
+new file mode 100644
+index 00000000..96e96b4f
+--- /dev/null
++++ b/forge-ai/src/main/java/forge/ai/Resources.java
+@@ -0,0 +1,597 @@
++package forge.ai;
++
++import java.util.List;
++
++import forge.game.Game;
++import forge.game.GameActionUtil;
++import forge.game.ability.ApiType;
++import forge.game.card.Card;
++import forge.game.card.CardCollection;
++import forge.game.card.CardLists;
++import forge.game.cost.Cost;
++import forge.game.cost.CostPart;
++import forge.game.cost.CostPayEnergy;
++import forge.game.cost.CostPutCounter;
++import forge.game.phase.PhaseHandler;
++import forge.game.player.Player;
++import forge.game.spellability.OptionalCost;
++import forge.game.spellability.OptionalCostValue;
++import forge.game.spellability.SpellAbility;
++import forge.game.staticability.StaticAbility;
++import forge.game.trigger.Trigger;
++import forge.game.trigger.TriggerType;
++import forge.game.zone.ZoneType;
++
++/**
++ * How the AI spends what it has (docs/open-bugs.md, group C4, and C2.6): mana on an X or a kicker worth the card,
++ * a tutor when its card can be cast, energy on what the turn needs, a board wipe before the card draw when the
++ * boards against it are big, a commander's tax against what the commander will live to give, and the card that
++ * grows the attack before the attack.
++ */
++public final class Resources {
++    private Resources() {
++    }
++
++    // ------------------------------------------------------------------------------------------------ mana
++
++    /** The mana a full turn gives: every permanent with a mana ability, tapped or not, and what floats. */
++    public static int manaPerTurn(final Player ai) {
++        int n = ai.getManaPool().totalMana();
++        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++            if (!c.getManaAbilities().isEmpty() && !(c.isCreature() && c.isSick())) {
++                n++;
++            }
++        }
++        return n;
++    }
++
++    private static boolean inDanger(final Player ai) {
++        try {
++            return ComputerUtil.aiLifeInDanger(ai, false, 0);
++        } catch (final RuntimeException ex) {
++            return false;
++        }
++    }
++
++    private static int manaValueOf(final Cost cost) {
++        return cost == null || cost.getTotalMana() == null ? 0 : cost.getTotalMana().getCMC();
++    }
++
++    /**
++     * A spell cast without its kicker because the mana of this turn has gone elsewhere, when the mana of a whole turn
++     * pays for the kicker: Maddening Cacophony (each opponent mills eight, kicked half their library) was cast for
++     * two after Mind Stone and a cantrip had taken the six lands. It waits for the turn it is cast first.
++     */
++    public static boolean kickerInReach(final Player ai, final SpellAbility sa) {
++        final Card host = sa.getHostCard();
++        if (!sa.isSpell() || sa.isKicked() || host == null || !host.isInZone(ZoneType.Hand)
++                || host.hasSVar("AIKickOnlyWithoutBaseTarget") || sa.getPayCosts() == null) {
++            return false;
++        }
++        int kicked = -1;
++        for (final OptionalCostValue opt : GameActionUtil.getOptionalCostValues(sa)) {
++            if ((opt.getType() == OptionalCost.Kicker1 || opt.getType() == OptionalCost.Kicker2) && opt.getCost().isOnlyManaCost()) {
++                final int with = manaValueOf(sa.getPayCosts()) + manaValueOf(opt.getCost());
++                kicked = kicked < 0 ? with : Math.min(kicked, with);
++            }
++        }
++        if (kicked < 0) {
++            return false;
++        }
++        final int now = ComputerUtilMana.getAvailableManaEstimate(ai, true);
++        return now < kicked && manaPerTurn(ai) >= kicked && !inDanger(ai);
++    }
++
++    private static boolean scalesWithX(final SpellAbility sa) {
++        final Card host = sa.getHostCard();
++        if (host != null && host.isPermanent()) {
++            return true; // a Hydra, Walking Ballista: X is its size
++        }
++        for (SpellAbility ab = sa; ab != null; ab = ab.getSubAbility()) {
++            if (ab.getApi() == ApiType.Counter) {
++                return false; // a counterspell takes the X its target asks for
++            }
++            if (!ab.usesTargeting()) {
++                continue;
++            }
++            // Removal takes the X its target asks for, and so does damage or life loss that puts a player out. A
++            // spell aimed at players only, whose X is cards (Stroke of Genius, a mill for X), is sized like the rest:
++            // that is known once the targets are chosen, so before that it still counts as removal.
++            if (ab.getApi() == ApiType.DealDamage || ab.getApi() == ApiType.LoseLife
++                    || ab.getTargets().isEmpty() || !ab.getTargets().getTargetCards().isEmpty()
++                    || ab.getTargets().getTargetSpells().iterator().hasNext()) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    /**
++     * An X spell about to be cast for a small X out of what the turn's other spells left: Secure the Wastes for one
++     * and two Warriors, Stroke of Genius for one card. X below three waits, and so does an X below half of what a whole
++     * turn's mana would give. Not while the AI's life is in danger (two blockers now are worth more than six later)
++     * and not for a spell whose X is set by its target.
++     */
++    public static boolean smallX(final Player ai, final SpellAbility sa) {
++        if (!ai.isAI() || !sa.isSpell() || !sa.costHasManaX() || sa.getHostCard() == null || !scalesWithX(sa)) {
++            return false;
++        }
++        final Integer x = sa.getRootAbility().getXManaCostPaid();
++        if (x == null || x < 0) {
++            return false;
++        }
++        final int most = manaPerTurn(ai) - manaValueOf(sa.getPayCosts());
++        if (x >= 3 && x * 2 >= most) {
++            return false;
++        }
++        if (x >= most && most >= 3) {
++            return false;
++        }
++        // the hand is full: a small X is better than a discard
++        if (!ai.isUnlimitedHandSize() && ai.getCardsIn(ZoneType.Hand).size() > ai.getMaxHandSize()) {
++            return false;
++        }
++        return !inDanger(ai);
++    }
++
++    // ------------------------------------------------------------------------------------------------ tutors
++
++    /**
++     * A tutor spell for the AI's own library cast turns before the card it finds can be: Mystical Tutor on turn 2 for
++     * a seven-mana sorcery (and Ponder after it), Solve the Equation on turns 3 to 6. The AI takes the most expensive
++     * card the tutor allows, or the card its deck wins by, so that card's cost is known before the tutor is cast: it
++     * waits until the lands are within two of it (within one when the card goes on top of the library).
++     */
++    public static boolean tutorTooEarly(final Player ai, final SpellAbility sa) {
++        final Card host = sa.getHostCard();
++        if (!sa.isSpell() || host == null || sa.getApi() != ApiType.ChangeZone || sa.usesTargeting()
++                || !(host.isInstant() || host.isSorcery()) || !sa.hasParam("ChangeType")
++                || !"Library".equals(sa.getParam("Origin")) || !"You".equals(sa.getParamOrDefault("Defined", "You"))) {
++            return false;
++        }
++        final String to = sa.getParamOrDefault("Destination", "");
++        final boolean toHand = "Hand".equals(to);
++        if (!toHand && !"Library".equals(to)) {
++            return false;
++        }
++        final CardCollection found;
++        try {
++            found = CardLists.getValidCards(ai.getCardsIn(ZoneType.Library), sa.getParam("ChangeType").split(","), ai, host, sa);
++        } catch (final RuntimeException ex) {
++            return false;
++        }
++        final CardCollection spells = CardLists.getNotType(found, "Land");
++        if (spells.isEmpty() || spells.size() < found.size()) {
++            return false; // a tutor that may take a land is ramp
++        }
++        Card pick = toHand ? TableRead.fetchForWin(ai, spells) : null;
++        if (pick == null) {
++            pick = ComputerUtilCard.getBestAI(spells);
++        }
++        if (pick == null) {
++            return false;
++        }
++        return pick.getCMC() > ai.getLandsInPlay().size() + (toHand ? 2 : 1);
++    }
++
++    // ------------------------------------------------------------------------------------------------ commander
++
++    private static int powerThatGetsThrough(final Player ai, final Player opp, final int blockers) {
++        final List<Integer> powers = new java.util.ArrayList<>();
++        for (final Card c : opp.getCreaturesInPlay()) {
++            if (c.getNetPower() > 0 && ComputerUtilCombat.canAttackNextTurn(c, ai)) {
++                powers.add(c.getNetPower());
++            }
++        }
++        powers.sort(java.util.Collections.reverseOrder());
++        int sum = 0;
++        for (int i = blockers; i < powers.size(); i++) {
++            sum += powers.get(i);
++        }
++        return sum;
++    }
++
++    /**
++     * A planeswalker commander cast again for its tax into a board that kills it before the AI's next turn: Elminster
++     * was recast four times in one game and died to an attack each time, while the board wipe waited for the mana.
++     * It stays in the command zone while one opponent's creatures, less one for each creature the AI can block with,
++     * have the power to take all the loyalty it would have after its first ability.
++     */
++    public static boolean commanderWouldNotLive(final Player ai, final SpellAbility sa) {
++        final Card host = sa.getHostCard();
++        if (!sa.isSpell() || host == null || !host.isCommander() || !host.isInZone(ZoneType.Command)
++                || !host.isPlaneswalker() || ai.getCommanderCast(host) < 1) {
++            return false;
++        }
++        int loyalty;
++        try {
++            loyalty = Integer.parseInt(host.getCurrentState().getBaseLoyalty());
++        } catch (final RuntimeException ex) {
++            return false;
++        }
++        int plus = 0;
++        for (final SpellAbility ab : host.getSpellAbilities()) {
++            if (ab.isPwAbility() && ab.getPayCosts() != null) {
++                for (final CostPart part : ab.getPayCosts().getCostParts()) {
++                    if (part instanceof CostPutCounter && part.convertAmount() != null) {
++                        plus = Math.max(plus, part.convertAmount());
++                    }
++                }
++            }
++        }
++        loyalty += plus;
++        int blockers = 0;
++        for (final Card c : ai.getCreaturesInPlay()) {
++            if (!c.hasKeyword("CARDNAME can't block.") && c.getNetToughness() > 0) {
++                blockers++;
++            }
++        }
++        for (final Player opp : ai.getOpponents()) {
++            if (powerThatGetsThrough(ai, opp, blockers) >= loyalty) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * A counterspell from hand at a spell of mana value two or less in a game of more than two players, when that
++     * spell is not aimed at the AI or at what it controls: Negate went at a Sword of Hours. The card is kept for a
++     * spell that matters; one that counters only such spells (Mental Misstep) is still used.
++     */
++    public static boolean counterOnSmallSpell(final Player ai, final SpellAbility sa) {
++        final Game game = ai.getGame();
++        if (!sa.isSpell() || sa.getApi() != ApiType.Counter || game.getStack().isEmpty() || game.getPlayers().size() <= 2
++                || sa.getParamOrDefault("ValidTgts", "").contains("cmc") || sa.hasParam("UnlessCost")) {
++            return false;
++        }
++        final SpellAbility top = ComputerUtilAbility.getTopSpellAbilityOnStack(game, sa);
++        final Card spell = top == null ? null : top.getHostCard();
++        if (top == null || !top.isSpell() || spell == null || spell.getCMC() > 2 || top.costHasManaX()) {
++            return false;
++        }
++        for (SpellAbility ab = top; ab != null; ab = ab.getSubAbility()) {
++            if (!ab.usesTargeting() || ab.getTargets() == null) {
++                continue;
++            }
++            if (com.google.common.collect.Iterables.contains(ab.getTargets().getTargetPlayers(), ai)) {
++                return false;
++            }
++            for (final Card c : ab.getTargets().getTargetCards()) {
++                if (c.getController() == ai) {
++                    return false;
++                }
++            }
++            for (final SpellAbility aimedAt : ab.getTargets().getTargetSpells()) {
++                if (aimedAt.getActivatingPlayer() == ai) {
++                    return false;
++                }
++            }
++        }
++        return true;
++    }
++
++    /**
++     * A creature of a deck that mills whose own "{T}: target player mills" takes more cards than its attack takes
++     * life: Phenax, God of Deception (4/7, mills seven) attacked six times in one game and was removed tapped.
++     */
++    public static boolean millsInstead(final Player ai, final Card attacker) {
++        if (!ai.isAI() || attacker.hasKeyword(forge.game.keyword.Keyword.VIGILANCE) || !TableRead.mills(ai)) {
++            return false;
++        }
++        final int damage = Math.max(0, attacker.getNetCombatDamage());
++        for (final SpellAbility sa : attacker.getSpellAbilities()) {
++            if (!sa.isActivatedAbility() || sa.getApi() != ApiType.Mill || sa.getPayCosts() == null || !sa.getPayCosts().hasTapCost()
++                    || !sa.getPayCosts().hasNoManaCost() || !sa.hasParam("NumCards")) {
++                continue;
++            }
++            final int cards;
++            try {
++                cards = forge.game.ability.AbilityUtils.calculateAmount(attacker, sa.getParam("NumCards"), sa);
++            } catch (final RuntimeException ex) {
++                continue;
++            }
++            if (cards > damage) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /** A play that wastes the card or the mana: asked wherever the AI or its look-ahead is about to approve a play. */
++    public static boolean holdsBack(final Player ai, final SpellAbility sa) {
++        if (sa == null || !ai.isAI() || sa.isTrigger() || sa.getHostCard() == null) {
++            return false;
++        }
++        try {
++            return kickerInReach(ai, sa) || tutorTooEarly(ai, sa) || commanderWouldNotLive(ai, sa) || counterOnSmallSpell(ai, sa);
++        } catch (final RuntimeException ex) {
++            return false; // a card script this does not read is played as before
++        }
++    }
++
++    // ------------------------------------------------------------------------------------------------ the wipe
++
++    /** The power all opponents could send at the AI next turn. */
++    public static int powerAgainst(final Player ai) {
++        int sum = 0;
++        for (final Player opp : ai.getOpponents()) {
++            sum += powerThatGetsThrough(ai, opp, 0);
++        }
++        return sum;
++    }
++
++    /**
++     * The boards against the AI are big and its own is not: the opponents' creatures could take half its life in one
++     * round of attacks and are worth more than twice its own. Then the board wipe in hand is what the mana is for.
++     */
++    public static boolean wipeIsDue(final Player ai) {
++        final int against = powerAgainst(ai);
++        if (against < 6 || against * 2 < ai.getLife()) {
++            return false;
++        }
++        final int mine = ComputerUtilCard.evaluateCreatureList(ai.getCreaturesInPlay());
++        final int theirs = ComputerUtilCard.evaluateCreatureList(ai.getOpponents().getCreaturesInPlay());
++        return mine * 2 < theirs;
++    }
++
++    /**
++     * The play made before anything else in the AI's own main phase: a spell with its kicker while the mana is all
++     * there, and a wipe of all creatures when it is due. The control deck spent those turns on card draw, mana rocks
++     * and its commander, and met the attacks that killed it with the wipe in hand (docs/open-bugs.md C2.6).
++     */
++    public static SpellAbility first(final Player ai, final List<SpellAbility> saList) {
++        final Game game = ai.getGame();
++        final PhaseHandler ph = game.getPhaseHandler();
++        if (!ai.isAI() || !(ai.getController() instanceof PlayerControllerAi) || !ph.isPlayerTurn(ai)
++                || !ph.getPhase().isMain() || !game.getStack().isEmpty()) {
++            return null;
++        }
++        final AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
++        // A kicked spell that takes most of the turn's mana, with a cheaper spell in hand that would take the kicker's
++        // share: the look-ahead cast Preordain and Mind Stone and left Maddening Cacophony unkicked.
++        final int now = ComputerUtilMana.getAvailableManaEstimate(ai, true);
++        for (final SpellAbility plain : saList) {
++            final Card host = plain.getHostCard();
++            if (!plain.isSpell() || host == null || !host.isInZone(ZoneType.Hand) || plain.getPayCosts() == null
++                    || plain.costHasManaX() || host.hasSVar("AIKickOnlyWithoutBaseTarget")) {
++                continue;
++            }
++            SpellAbility sa = plain.isKicked() ? plain : null;
++            if (sa == null) {
++                plain.setActivatingPlayer(ai);
++                for (final OptionalCostValue opt : GameActionUtil.getOptionalCostValues(plain)) {
++                    if ((opt.getType() == OptionalCost.Kicker1 || opt.getType() == OptionalCost.Kicker2) && opt.getCost().isOnlyManaCost()) {
++                        sa = GameActionUtil.addOptionalCosts(plain, com.google.common.collect.Lists.newArrayList(opt));
++                        break;
++                    }
++                }
++            }
++            if (sa == null) {
++                continue;
++            }
++            final int cost = manaValueOf(sa.getPayCosts());
++            boolean crowded = false;
++            for (final Card other : ai.getCardsIn(ZoneType.Hand)) {
++                crowded |= other != host && !other.isLand() && other.getCMC() > 0 && other.getCMC() <= now && now - other.getCMC() < cost;
++            }
++            if (!crowded || cost > now) {
++                continue;
++            }
++            sa.setActivatingPlayer(ai);
++            if (ComputerUtilCost.canPayCost(sa, ai, false) && aic.canPlaySa(sa) == AiPlayDecision.WillPlay) {
++                return sa;
++            }
++        }
++        boolean due = false;
++        boolean asked = false;
++        for (final SpellAbility sa : saList) {
++            final Card host = sa.getHostCard();
++            if (!sa.isSpell() || host == null || host.isPermanent() || sa.getApi() != ApiType.DestroyAll
++                    || sa.usesTargeting() || sa.costHasManaX()) {
++                continue;
++            }
++            final String valid = sa.getParamOrDefault("ValidCards", "");
++            if (!valid.startsWith("Creature") || valid.contains("YouCtrl")) {
++                continue;
++            }
++            if (!asked) {
++                asked = true;
++                due = wipeIsDue(ai);
++            }
++            if (!due) {
++                return null;
++            }
++            sa.setActivatingPlayer(ai);
++            if (ComputerUtilCost.canPayCost(sa, ai, false) && aic.canPlaySa(sa) == AiPlayDecision.WillPlay) {
++                return sa;
++            }
++        }
++        return null;
++    }
++
++    // ------------------------------------------------------------------------------------------------ energy
++
++    private static int fixedEnergy(final SpellAbility ab) {
++        int n = 0;
++        for (SpellAbility s = ab; s != null; s = s.getSubAbility()) {
++            final Cost cost = s.getPayCosts();
++            final CostPayEnergy pay = cost == null ? null : cost.getCostEnergy();
++            if (pay != null && pay.convertAmount() != null) {
++                n += pay.convertAmount();
++            }
++            final String unless = s.getParamOrDefault("UnlessCost", "");
++            final int at = unless.indexOf("PayEnergy<");
++            if (at >= 0) {
++                final String amount = unless.substring(at + 10, unless.indexOf('>', at));
++                if (amount.matches("\\d+")) {
++                    n += Integer.parseInt(amount);
++                }
++            }
++        }
++        return n;
++    }
++
++    /**
++     * The energy the triggers of the AI's other permanents will ask for: "at the beginning of combat you may pay
++     * {E}{E}" (Voltstorm Angel), "sacrifice it unless you pay {E}" (Static Prison). Aether Refinery took all ten and
++     * the Angels beside it got nothing.
++     */
++    public static int energyReserve(final Player ai, final Card except) {
++        int n = 0;
++        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++            if (c == except) {
++                continue;
++            }
++            for (final Trigger t : c.getTriggers()) {
++                try {
++                    n += fixedEnergy(t.ensureAbility());
++                } catch (final RuntimeException ex) {
++                    // a trigger without an ability of its own asks for none
++                }
++            }
++        }
++        return n;
++    }
++
++    /**
++     * "You may pay one or more {E}" with a result that grows with the number (Aether Refinery's X/X token): all but
++     * what the other permanents' triggers need. -1 when the choice is not of that kind.
++     */
++    public static int energyToPay(final Player ai, final SpellAbility sa, final int min, final int max) {
++        if (!ai.isAI() || sa.getApi() != ApiType.ChooseNumber || sa.hasSVar("EnergyToPay") || sa.hasParam("AILogic")
++                || !sa.getParamOrDefault("Max", "").contains("YourCountersEnergy")) {
++            return -1;
++        }
++        boolean token = false;
++        for (SpellAbility s = sa.getSubAbility(); s != null; s = s.getSubAbility()) {
++            token |= s.getApi() == ApiType.Token && s.getParamOrDefault("UnlessCost", "").contains("PayEnergy");
++        }
++        if (!token) {
++            return -1;
++        }
++        return Math.max(min, Math.min(max, max - energyReserve(ai, sa.getHostCard())));
++    }
++
++    /**
++     * An optional trigger of the AI's own turn that costs only energy, when the energy is there: "at the beginning of
++     * combat on your turn, you may pay {E}{E}". With the look-ahead the AI paid one of two Voltstorm Angels and kept
++     * the rest; it died with 36 energy.
++     */
++    public static boolean energyToSpare(final Player ai, final SpellAbility sa) {
++        final Cost cost = sa.getPayCosts();
++        if (!ai.isAI() || cost == null || !cost.hasOnlySpecificCostType(CostPayEnergy.class) || cost.getCostEnergy() == null
++                || !ai.getGame().getPhaseHandler().isPlayerTurn(ai)) {
++            return false;
++        }
++        final Integer n = cost.getCostEnergy().convertAmount();
++        return n != null && ai.getCounters(forge.game.card.CounterEnumType.ENERGY) >= n;
++    }
++
++    // ------------------------------------------------------------------------------------------------ order
++
++    private static boolean growsTheTeam(final Card host, final SpellAbility ab) {
++        for (SpellAbility s = ab; s != null; s = s.getSubAbility()) {
++            if (s.getApi() == ApiType.PutCounterAll || s.getApi() == ApiType.PumpAll) {
++                final String valid = s.getParamOrDefault("ValidCards", "");
++                if (valid.contains("YouCtrl") && !"M1M1".equals(s.getParam("CounterType"))) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    /** A trigger of this card that makes the AI's creatures bigger: Archangel of Thune's counters for each life gain. */
++    private static boolean hasTeamTrigger(final Card c) {
++        for (final Trigger t : c.getTriggers()) {
++            try {
++                if (growsTheTeam(c, t.ensureAbility())) {
++                    return true;
++                }
++            } catch (final RuntimeException ex) {
++                // no ability to read
++            }
++        }
++        return false;
++    }
++
++    private static boolean isAnthem(final Card c) {
++        for (final StaticAbility st : c.getStaticAbilities()) {
++            final String affected = st.getParamOrDefault("Affected", "");
++            final String power = st.getParamOrDefault("AddPower", "");
++            if (affected.contains("Creature") && affected.contains("YouCtrl") && !power.isEmpty() && !power.startsWith("-")) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * A permanent that belongs on the table before the attack: one that makes the AI's creatures bigger itself (an
++     * anthem, Archangel of Thune), or any creature or planeswalker while the AI controls a card that grows its team
++     * whenever something happens (Elspeth's three Soldiers, three Soul Warden triggers and three rounds of the
++     * Archangel's counters came after combat, in a turn where they made the attack lethal). Only when it has a
++     * creature to attack with.
++     */
++    public static boolean beforeCombat(final Player ai, final SpellAbility sa) {
++        final Card host = sa.getHostCard();
++        if (host == null || !host.isPermanent() || host.isLand()) {
++            return false;
++        }
++        if (!hasAttacker(ai)) {
++            return false;
++        }
++        return isAnthem(host) || hasTeamTrigger(host) || ((host.isCreature() || host.isPlaneswalker()) && arrivalsGrowTheAttack(ai));
++    }
++
++    private static boolean hasAttacker(final Player ai) {
++        for (final Card c : ai.getCreaturesInPlay()) {
++            if (!c.isTapped() && !c.isSick() && !c.hasKeyword(forge.game.keyword.Keyword.DEFENDER)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /** The AI has a creature to attack with and a permanent whose trigger grows its creatures: what enters now counts. */
++    public static boolean arrivalsGrowTheAttack(final Player ai) {
++        if (!ai.isAI() || !hasAttacker(ai)) {
++            return false;
++        }
++        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++            if (hasTeamTrigger(c)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * A creature that has a trigger for every other creature entering (Soul Warden) while another creature in hand
++     * can be cast after it with the mana that is left: it goes first, to see the others arrive.
++     */
++    public static boolean seesTheRestEnter(final SpellAbility sa) {
++        final Card host = sa.getHostCard();
++        if (!sa.isSpell() || host == null || !host.isCreature() || !host.isInZone(ZoneType.Hand)) {
++            return false;
++        }
++        final Player ai = host.getController();
++        boolean watches = false;
++        for (final Trigger t : host.getTriggers()) {
++            final String valid = t.getParamOrDefault("ValidCard", "");
++            watches |= t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Destination"))
++                    && valid.contains("Creature") && !valid.contains("Self") && !valid.contains("OppCtrl");
++        }
++        if (!watches || ai == null) {
++            return false;
++        }
++        final int left = ComputerUtilMana.getAvailableManaEstimate(ai, true) - host.getCMC();
++        for (final Card other : ai.getCardsIn(ZoneType.Hand)) {
++            if (other != host && other.isCreature() && other.getCMC() <= left && !other.getName().equals(host.getName())) {
++                return true;
++            }
++        }
++        return false;
++    }
++}
+diff --git a/forge-ai/src/main/java/forge/ai/ability/DamageAiBase.java b/forge-ai/src/main/java/forge/ai/ability/DamageAiBase.java
+index f4053201..86a689b6 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/DamageAiBase.java
++++ b/forge-ai/src/main/java/forge/ai/ability/DamageAiBase.java
+@@ -75,7 +75,12 @@ public abstract class DamageAiBase extends SpellAbilityAi {
+     protected boolean shouldTgtP(final Player comp, final SpellAbility sa, final int d, final boolean noPrevention) {
+         int restDamage = d;
+         final Game game = comp.getGame();
+-        Player enemy = comp.getWeakestOpponent();
++        // the player this damage puts out, or the one closest to going, a player near a card's win counting as lower
++        // (TableRead, docs/open-bugs.md C3); it was the lowest life total alone
++        Player enemy = forge.ai.TableRead.lifeLossTarget(comp, comp.getOpponents(), d);
++        if (enemy == null) {
++            enemy = comp.getWeakestOpponent();
++        }
+         boolean dmgByCardsInHand = false;
+         Card hostcard = sa.getHostCard();
+ 
+diff --git a/forge-ai/src/main/java/forge/ai/ability/DamageDealAi.java b/forge-ai/src/main/java/forge/ai/ability/DamageDealAi.java
+index ac3db76d..58b955f0 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/DamageDealAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/DamageDealAi.java
+@@ -558,7 +558,11 @@ public class DamageDealAi extends DamageAiBase {
+         final String logic = sa.getParamOrDefault("AILogic", "");
+ 
+         PlayerCollection targetableOpps = ai.getOpponents().filter(PlayerPredicates.isTargetableBy(sa));
+-        Player enemy = targetableOpps.min(PlayerPredicates.compareByLife());
++        // the same choice as a drain makes (TableRead, docs/open-bugs.md C3); it was the lowest life total alone
++        Player enemy = forge.ai.TableRead.lifeLossTarget(ai, targetableOpps, dmg);
++        if (enemy == null) {
++            enemy = targetableOpps.min(PlayerPredicates.compareByLife());
++        }
+         if (enemy == null) {
+             enemy = ai.getWeakestOpponent();
+         }
+diff --git a/forge-ai/src/main/java/forge/ai/ability/DestroyAllAi.java b/forge-ai/src/main/java/forge/ai/ability/DestroyAllAi.java
+index 6dc9a8c7..ca22b03e 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/DestroyAllAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/DestroyAllAi.java
+@@ -67,8 +67,13 @@ public class DestroyAllAi extends SpellAbilityAi {
+         }
+ 
+         // TODO should probably sort results when targeted to use on biggest threat instead of first match
++        // A wipe of the whole table is judged against every opponent's board together. It used to be judged against
++        // the first opponent in seat order alone: with no creature there it was never cast, whatever the other two
++        // had (docs/open-bugs.md C2.6).
++        final boolean pooled = !sa.usesTargeting();
+         for (Player opponent: ai.getOpponents()) {
+-            CardCollection opplist = CardLists.getValidCards(opponent.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
++            CardCollection opplist = CardLists.getValidCards(pooled ? ai.getOpponents().getCardsIn(ZoneType.Battlefield) : opponent.getCardsIn(ZoneType.Battlefield),
++                    valid, source.getController(), source, sa);
+             CardCollection ailist = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
+ 
+             opplist = CardLists.filter(opplist, predicate);
+@@ -131,22 +136,28 @@ public class DestroyAllAi extends SpellAbilityAi {
+                     return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
+                 }
+ 
+-                // test whether the human can kill the ai next turn
+-                Combat combat = new Combat(opponent);
+-                boolean containsAttacker = false;
+-                for (Card att : opponent.getCreaturesInPlay()) {
+-                    if (ComputerUtilCombat.canAttackNextTurn(att, ai)) {
+-                        combat.addAttacker(att, ai);
+-                        containsAttacker = containsAttacker || opplist.contains(att);
++                // test whether an opponent can kill the ai next turn
++                for (final Player attacking : pooled ? ai.getOpponents() : java.util.List.of(opponent)) {
++                    Combat combat = new Combat(attacking);
++                    boolean containsAttacker = false;
++                    for (Card att : attacking.getCreaturesInPlay()) {
++                        if (ComputerUtilCombat.canAttackNextTurn(att, ai)) {
++                            combat.addAttacker(att, ai);
++                            containsAttacker = containsAttacker || opplist.contains(att);
++                        }
+                     }
+-                }
+-                if (!containsAttacker) {
+-                    return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+-                }
+-                AiBlockController block = new AiBlockController(ai, false);
+-                block.assignBlockersForCombat(combat);
++                    if (!containsAttacker) {
++                        continue;
++                    }
++                    AiBlockController block = new AiBlockController(ai, false);
++                    block.assignBlockersForCombat(combat);
+ 
+-                if (ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
++                    if (ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
++                        return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
++                    }
++                }
++                // the boards together could take half its life in a round and are worth twice its own
++                if (pooled && forge.ai.Resources.wipeIsDue(ai)) {
+                     return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+                 }
+                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+diff --git a/forge-ai/src/main/java/forge/ai/ability/DiscardAi.java b/forge-ai/src/main/java/forge/ai/ability/DiscardAi.java
+index 2dd93294..7f69b66e 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/DiscardAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/DiscardAi.java
+@@ -150,6 +150,8 @@ public class DiscardAi extends SpellAbilityAi {
+         }
+         final PlayerCollection opps = ai.getOpponents();
+         Collections.shuffle(opps, MyRandom.getRandom());
++        // the player closest to winning by a card first, then the fullest hand (docs/open-bugs.md C3)
++        forge.ai.TableRead.sortForDiscard(ai, opps);
+         for (Player opp : opps) {
+             if (opp.getCardsIn(ZoneType.Hand).isEmpty() && !ComputerUtil.activateForCost(sa, ai)) {
+                 continue;
+diff --git a/forge-ai/src/main/java/forge/ai/ability/ImmediateTriggerAi.java b/forge-ai/src/main/java/forge/ai/ability/ImmediateTriggerAi.java
+index f6bb878f..74b179e9 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/ImmediateTriggerAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/ImmediateTriggerAi.java
+@@ -50,7 +50,15 @@ public class ImmediateTriggerAi extends SpellAbilityAi {
+         AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
+         trigsa.setActivatingPlayer(ai);
+ 
+-        return aic.doTrigger(trigsa, !"You".equals(sa.getParamOrDefault("OptionalDecider", "You"))) ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
++        if (aic.doTrigger(trigsa, !"You".equals(sa.getParamOrDefault("OptionalDecider", "You")))) {
++            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
++        }
++        // "you may pay {E}{E}. When you do, ..." on its own turn with the energy there: the better of its results is
++        // taken, where the AI paid one of two Voltstorm Angels and died with 36 energy (docs/open-bugs.md C4.3)
++        if (forge.ai.Resources.energyToSpare(ai, sa) && aic.doTrigger(trigsa, true)) {
++            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
++        }
++        return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+     }
+ 
+     @Override
+diff --git a/forge-ai/src/main/java/forge/ai/ability/TokenAi.java b/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
+index 5038190f..945aadc1 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
+@@ -130,6 +130,10 @@ public class TokenAi extends SpellAbilityAi {
+                     buff = true;
+                 }
+             }
++            // each creature that enters makes the attackers bigger (Soul Warden beside Archangel of Thune)
++            if (isCreature && forge.ai.Resources.arrivalsGrowTheAttack(ai)) {
++                buff = true;
++            }
+             if (!buff && !pwMinus) {
+                 return false;
+             }

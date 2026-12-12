@@ -1,0 +1,763 @@
+diff --git a/forge-ai/src/main/java/forge/ai/TableRead.java b/forge-ai/src/main/java/forge/ai/TableRead.java
+new file mode 100644
+index 00000000..0009ccf1
+--- /dev/null
++++ b/forge-ai/src/main/java/forge/ai/TableRead.java
+@@ -0,0 +1,636 @@
++package forge.ai;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Comparator;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++
++import org.apache.commons.lang3.StringUtils;
++
++import forge.game.ability.AbilityUtils;
++import forge.game.ability.ApiType;
++import forge.game.card.Card;
++import forge.game.card.CardCollection;
++import forge.game.card.CardLists;
++import forge.game.combat.Combat;
++import forge.game.combat.CombatUtil;
++import forge.game.keyword.Keyword;
++import forge.game.player.GameLossReason;
++import forge.game.player.Player;
++import forge.game.spellability.SpellAbility;
++import forge.game.trigger.Trigger;
++import forge.game.zone.ZoneType;
++
++/**
++ * How the table stands, in one place: how close each player is to losing (life, poison counters, cards left in the
++ * library, commander damage) and how close to winning by a card that says so (Gates for Maze's End, creatures named
++ * Biovisionary, Treasures for Revel in Riches, life for Felidar Sovereign). Every number runs from 0, nothing has
++ * happened, to 100, the player is out or has won.
++ *
++ * The AI's choices that depend on it ask here instead of each keeping a rule of its own: whom to attack
++ * (AiAttackController), whom to drain (LifeLoseAi) or mill (MillAi), whose creature a removal spell that gives life
++ * takes (ChangeZoneAi), what a clone copies (CloneAi, CopyPermanentAi) and what a tutor fetches (ChangeZoneAi).
++ * docs/open-bugs.md, group C3.
++ */
++public final class TableRead {
++    private TableRead() {
++    }
++
++    /** From here on a player counts as about to go: 16 life of 40, six poison counters, twelve cards in the library. */
++    public static final int NEAR = 60;
++    /** A library of this size or more says nothing yet. */
++    private static final int LIBRARY_SAFE = 30;
++    private static final int COMMANDER_DAMAGE = 21;
++
++    private static int percent(final int have, final int of) {
++        return of <= 0 ? 0 : Math.max(0, Math.min(100, 100 * have / of));
++    }
++
++    // ------------------------------------------------------------------------------------------ close to losing
++
++    public static int byLife(final Player p) {
++        if (!p.canLoseLife() || p.cantLoseForZeroOrLessLife()) {
++            return 0;
++        }
++        final int start = Math.max(1, p.getStartingLife());
++        return percent(start - p.getLife(), start);
++    }
++
++    public static int byPoison(final Player p) {
++        if (p.cantLoseCheck(GameLossReason.Poisoned)) {
++            return 0;
++        }
++        return percent(p.getPoisonCounters(), p.getGame().getRules().getPoisonCountersToLose());
++    }
++
++    public static int byLibrary(final Player p) {
++        if (p.cantLoseCheck(GameLossReason.Milled)) {
++            return 0;
++        }
++        return percent(LIBRARY_SAFE - p.getCardsIn(ZoneType.Library).size(), LIBRARY_SAFE);
++    }
++
++    /** Commander damage taken from the commanders of {@code from}, or from anybody's when that is null. */
++    public static int byCommanderDamage(final Player p, final Player from) {
++        if (p.cantLoseCheck(GameLossReason.CommanderDamage)) {
++            return 0;
++        }
++        int most = 0;
++        for (final Player other : p.getGame().getPlayers()) {
++            if (other == p || (from != null && other != from)) {
++                continue;
++            }
++            for (final Card commander : other.getCommanders()) {
++                most = Math.max(most, p.getCommanderDamage(commander));
++            }
++        }
++        return percent(most, COMMANDER_DAMAGE);
++    }
++
++    /** How close a player is to losing, by whichever way is furthest along. */
++    public static int closeToLosing(final Player p) {
++        if (p.cantLose()) {
++            return 0;
++        }
++        return Math.max(Math.max(byLife(p), byPoison(p)), Math.max(byLibrary(p), byCommanderDamage(p, null)));
++    }
++
++    // ------------------------------------------------------------------------------------------ close to winning
++
++    /**
++     * One "you win the game" condition as a card's script states it: a number of permanents (IsPresent, or an SVar that
++     * counts valid cards, with or without "different names"), a life total, or an SVar this class cannot take apart.
++     */
++    public static final class WinPlan {
++        public final Card source;
++        /** What is counted, as a Forge restriction ("Gate.YouCtrl"); null when it is life or an opaque SVar. */
++        public final String valid;
++        public final boolean differentNames;
++        public final boolean life;
++        public final int need;
++        private final String svar;
++
++        private WinPlan(final Card source, final String valid, final boolean differentNames, final boolean life,
++                final String svar, final int need) {
++            this.source = source;
++            this.valid = valid;
++            this.differentNames = differentNames;
++            this.life = life;
++            this.svar = svar;
++            this.need = need;
++        }
++
++        public CardCollection pieces(final Player p) {
++            if (valid == null) {
++                return new CardCollection();
++            }
++            return CardLists.getValidCards(p.getGame().getCardsIn(ZoneType.Battlefield), valid, p, source, null);
++        }
++
++        public int have(final Player p) {
++            if (life) {
++                return p.getLife();
++            }
++            if (valid != null) {
++                final CardCollection pieces = pieces(p);
++                return differentNames ? CardLists.getDifferentNamesCount(pieces) : pieces.size();
++            }
++            return source.isInPlay() ? AbilityUtils.calculateAmount(source, svar, null) : 0;
++        }
++
++        public int progress(final Player p) {
++            return percent(have(p), need);
++        }
++
++        /** The copies of one named card are what is counted (Biovisionary). */
++        public boolean countsCopies() {
++            return valid != null && !differentNames && valid.contains("named");
++        }
++
++        /** Would this card, under the control of {@code p}, be one of the permanents counted? */
++        public boolean wouldCount(final Card c, final Player p) {
++            return valid != null && c.isValid(withoutController(valid).split(","), p, source, null);
++        }
++    }
++
++    /** "Creature.YouCtrl+namedBiovisionary" as "Creature.namedBiovisionary": who controls the card is left open. */
++    private static String withoutController(final String valid) {
++        final List<String> out = new ArrayList<>();
++        for (final String one : valid.split(",")) {
++            final String[] parts = one.split("\\.", 2);
++            if (parts.length < 2) {
++                out.add(one);
++                continue;
++            }
++            final List<String> keep = new ArrayList<>();
++            for (final String r : parts[1].split("\\+")) {
++                if (!r.equals("YouCtrl") && !r.equals("YouOwn")) {
++                    keep.add(r);
++                }
++            }
++            out.add(keep.isEmpty() ? parts[0] : parts[0] + "." + String.join("+", keep));
++        }
++        return String.join(",", out);
++    }
++
++    private static int atLeast(final String compare) {
++        if (compare == null || !compare.startsWith("GE") || !StringUtils.isNumeric(compare.substring(2))) {
++            return -1;
++        }
++        return Integer.parseInt(compare.substring(2));
++    }
++
++    private static WinPlan fromSVar(final Card c, final String name, final int need) {
++        final String text = c.getSVar(name);
++        if (need <= 0 || text == null || text.isEmpty()) {
++            return null;
++        }
++        if (text.equals("Count$YourLifeTotal")) {
++            return new WinPlan(c, null, false, true, null, need);
++        }
++        if (text.startsWith("Count$Valid ")) {
++            final String[] parts = text.substring("Count$Valid ".length()).split("\\$");
++            if (parts.length == 1) {
++                return new WinPlan(c, parts[0], false, false, null, need);
++            }
++            if (parts.length == 2 && parts[1].equals("DifferentCardNames")) {
++                return new WinPlan(c, parts[0], true, false, null, need);
++            }
++        }
++        return new WinPlan(c, null, false, false, name, need);
++    }
++
++    /** The win conditions written on one card: triggers that execute WinsGame, and abilities that end in it. */
++    public static List<WinPlan> plans(final Card c) {
++        final List<WinPlan> found = new ArrayList<>();
++        for (final Trigger t : c.getTriggers()) {
++            if (!t.hasParam("Execute") || !c.getSVar(t.getParam("Execute")).contains("WinsGame")) {
++                continue;
++            }
++            WinPlan plan = null;
++            if (t.hasParam("IsPresent") && "Battlefield".equals(t.getParamOrDefault("PresentZone", "Battlefield"))) {
++                final int need = atLeast(t.getParamOrDefault("PresentCompare", "GE1"));
++                if (need > 0) {
++                    plan = new WinPlan(c, t.getParam("IsPresent"), false, false, null, need);
++                }
++            } else if (t.hasParam("CheckSVar")) {
++                plan = fromSVar(c, t.getParam("CheckSVar"), atLeast(t.getParamOrDefault("SVarCompare", "GE1")));
++            } else if ("You".equals(t.getParam("LifeTotal"))) {
++                final int need = atLeast(t.getParam("LifeAmount"));
++                if (need > 0) {
++                    plan = new WinPlan(c, null, false, true, null, need);
++                }
++            }
++            if (plan != null) {
++                found.add(plan);
++            }
++        }
++        for (final SpellAbility root : c.getSpellAbilities()) {
++            for (SpellAbility sa = root; sa != null; sa = sa.getSubAbility()) {
++                if (sa.getApi() != ApiType.WinsGame) {
++                    continue;
++                }
++                WinPlan plan = null;
++                if (sa.hasParam("ConditionCheckSVar")) {
++                    plan = fromSVar(c, sa.getParam("ConditionCheckSVar"), atLeast(sa.getParamOrDefault("ConditionSVarCompare", "GE1")));
++                } else if (sa.hasParam("ConditionPresent")) {
++                    final int need = atLeast(sa.getParamOrDefault("ConditionCompare", "GE1"));
++                    if (need > 0) {
++                        plan = new WinPlan(c, sa.getParam("ConditionPresent"), false, false, null, need);
++                    }
++                }
++                if (plan != null) {
++                    found.add(plan);
++                }
++            }
++        }
++        return found;
++    }
++
++    /**
++     * How close a player is to winning by a card, from what everybody can see: the furthest along of the win
++     * conditions on the permanents they control. Gates count without Maze's End too, which is back in its owner's
++     * hand after every use: four or more differently named Gates are a Maze's End deck.
++     */
++    public static int closeToWinning(final Player p) {
++        int most = 0;
++        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
++            for (final WinPlan plan : plans(c)) {
++                most = Math.max(most, plan.progress(p));
++            }
++        }
++        final int gates = CardLists.getDifferentNamesCount(CardLists.getType(p.getCardsIn(ZoneType.Battlefield), "Gate"));
++        if (gates >= 4) {
++            most = Math.max(most, percent(gates, 10) * 4 / 5);
++        }
++        return most;
++    }
++
++    private static boolean hasApi(final Card c, final ApiType api, final boolean aimedAtOthers) {
++        final List<SpellAbility> all = new ArrayList<>();
++        for (final SpellAbility sa : c.getSpellAbilities()) {
++            all.add(sa);
++        }
++        for (final Trigger t : c.getTriggers()) {
++            final SpellAbility sa = t.ensureAbility();
++            if (sa != null) {
++                all.add(sa);
++            }
++        }
++        for (final SpellAbility root : all) {
++            for (SpellAbility sa = root; sa != null; sa = sa.getSubAbility()) {
++                if (sa.getApi() == api && (!aimedAtOthers || sa.usesTargeting()
++                        || StringUtils.containsAny(sa.getParamOrDefault("Defined", "You"), "Opp", "Player", "Targeted"))) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    /** Does this player have something in play that gives poison counters (infect, toxic, proliferate)? */
++    public static boolean givesPoison(final Player p) {
++        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
++            if (c.hasKeyword(Keyword.INFECT) || c.hasKeyword(Keyword.TOXIC) || c.hasKeyword(Keyword.POISONOUS)
++                    || hasApi(c, ApiType.Poison, false) || hasApi(c, ApiType.Proliferate, false)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /** Does this player have something in play that mills other players? */
++    public static boolean mills(final Player p) {
++        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
++            if (hasApi(c, ApiType.Mill, true)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * How close {@code opp} is to ending the game for {@code ai}: its progress towards a card's win, and, for a deck
++     * that poisons or mills, how far that has come: in full where the AI itself is the one poisoned or milled, by half
++     * for the other players (they go first, the AI after them).
++     */
++    public static int threatTo(final Player ai, final Player opp) {
++        int threat = closeToWinning(opp);
++        final boolean poison = givesPoison(opp);
++        final boolean mill = mills(opp);
++        if (poison || mill) {
++            for (final Player victim : opp.getOpponents()) {
++                final int share = victim == ai ? 1 : 2;
++                if (poison) {
++                    threat = Math.max(threat, byPoison(victim) / share);
++                }
++                if (mill) {
++                    threat = Math.max(threat, byLibrary(victim) / share);
++                }
++            }
++        }
++        return threat;
++    }
++
++    // ------------------------------------------------------------------------------------------ whom to attack
++
++    /**
++     * How close an attack by {@code ai} can bring {@code opp} to losing: by life, by the damage of the AI's own
++     * commander, and by poison if the AI has creatures that give it. Poison counts for half as much again, because
++     * unlike life it never comes back. Halved when the opponent has a blocker for every attacker: since the defence
++     * fix (C2) a player low on life is predicted to chump block and trade, so being low does not make them a quick kill.
++     */
++    public static int reachByAttack(final Player ai, final Player opp) {
++        if (opp.cantLose()) {
++            return 0;
++        }
++        final List<Card> attackers = new ArrayList<>();
++        boolean poison = false;
++        for (final Card c : ai.getCreaturesInPlay()) {
++            poison |= ComputerUtilCombat.poisonIfUnblocked(c, opp) > 0;
++            if (CombatUtil.canAttack(c, opp)) {
++                attackers.add(c);
++            }
++        }
++        int reach = Math.max(byLife(opp), byCommanderDamage(opp, ai));
++        if (poison) {
++            reach = Math.max(reach, Math.min(100, byPoison(opp) * 3 / 2));
++        }
++        if (reach > 0 && !attackers.isEmpty()) {
++            int blockers = 0;
++            for (final Card b : opp.getCreaturesInPlay()) {
++                if (!b.isTapped() && attackers.stream().anyMatch(a -> CombatUtil.canBlock(a, b))) {
++                    blockers++;
++                }
++            }
++            if (blockers >= attackers.size()) {
++                reach /= 2;
++            }
++        }
++        return reach;
++    }
++
++    /**
++     * What is added to an opponent's score when the AI picks the player to attack, on the scale of the biggest board
++     * at the table ({@code scale}): a player at 60 threat counts like that board again, at 80 nearly twice; a player
++     * the attack brings close to going counts a little less (65 like the biggest board).
++     */
++    public static int attackWeight(final Player ai, final Player opp, final int scale, final boolean forCombat) {
++        if (opp.cantLose()) {
++            return 0;
++        }
++        final int threat = threatTo(ai, opp);
++        final int reach = forCombat ? reachByAttack(ai, opp) : 0;
++        return scale * threat * threat / (NEAR * NEAR) + scale * reach * reach / (65 * 65) * reachPercent / 100;
++    }
++
++    /** How strongly the reach term pulls attacks to the player closest to losing, in percent: 100 as measured, 0 off. */
++    private static volatile int reachPercent = 100;
++
++    /** Sets the reach term's weight for every AI (docs/ai-skill-todo.md S3a), clamped to 0..200; 100 is the default. */
++    public static void setReachPercent(final int percent) {
++        reachPercent = Math.max(0, Math.min(200, percent));
++    }
++
++    public static int getReachPercent() {
++        return reachPercent;
++    }
++
++    /** A creature that gives poison goes at the player, not at their planeswalker or battle, where it gives none. */
++    public static boolean keepsToThePlayer(final Card attacker, final Object defender, final Player defendingPlayer) {
++        return defender instanceof Card && defendingPlayer != null && !defendingPlayer.cantLoseCheck(GameLossReason.Poisoned)
++                && ComputerUtilCombat.poisonIfUnblocked(attacker, defendingPlayer) > 0;
++    }
++
++    // ------------------------------------------------------------------------------------------ whom to drain, mill, give life
++
++    /**
++     * Whom a loss of {@code amount} life goes at: a player it puts out (of several, the most dangerous one), otherwise
++     * the player closest to going by life; a player close to winning by a card counts as lower than they are.
++     */
++    public static Player lifeLossTarget(final Player ai, final Iterable<Player> options, final int amount) {
++        Player best = null;
++        int bestScore = Integer.MIN_VALUE;
++        for (final Player p : options) {
++            if (!p.canLoseLife() || p.cantLoseForZeroOrLessLife() || p.cantLose()) {
++                continue;
++            }
++            final int threat = threatTo(ai, p);
++            int score = byLife(p) + threat * threat / 100;
++            if (amount > 0 && p.getLife() <= amount) {
++                score += 1000;
++            }
++            if (score > bestScore) {
++                bestScore = score;
++                best = p;
++            }
++        }
++        return best;
++    }
++
++    /**
++     * The order in which a "target player discards" looks at the opponents: the one closest to winning by a card
++     * first, then the fullest hand. It used to be a shuffle.
++     */
++    public static void sortForDiscard(final Player ai, final List<Player> opps) {
++        opps.sort(Comparator.comparingInt((Player p) -> -(threatTo(ai, p) + 10 * Math.min(7, p.getCardsIn(ZoneType.Hand).size()))));
++    }
++
++    /**
++     * What Door to Nothingness and the like add to their own score of a player: the one about to win by a card, by
++     * poison or by milling is taken out before the one with the most on the table.
++     */
++    public static int mustGoFirst(final Player ai, final Player opp) {
++        final int threat = threatTo(ai, opp);
++        return threat >= NEAR ? threat * 10000 : 0;
++    }
++
++    /** Whom a mill goes at when it takes one player: the smallest library that is not empty yet. */
++    public static Player millTarget(final Iterable<Player> options) {
++        Player best = null;
++        for (final Player p : options) {
++            final int size = p.getCardsIn(ZoneType.Library).size();
++            if (size > 0 && !p.cantLoseCheck(GameLossReason.Milled)
++                    && (best == null || size < best.getCardsIn(ZoneType.Library).size())) {
++                best = p;
++            }
++        }
++        return best;
++    }
++
++    private static boolean givesLifeToController(final SpellAbility root) {
++        for (SpellAbility sa = root.getSubAbility(); sa != null; sa = sa.getSubAbility()) {
++            if (sa.getApi() == ApiType.GainLife && "TargetedController".equals(sa.getParam("Defined"))) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * Removal that gives the creature's controller life (Swords to Plowshares) is not aimed at a creature of an
++     * opponent who is close to going by life: the life is what they survive on. The creature that is attacking the AI
++     * while its own life is in danger is taken all the same.
++     */
++    public static CardCollection withoutLifeForTheDying(final Player ai, final SpellAbility sa, final CardCollection list) {
++        if (!givesLifeToController(sa)) {
++            return list;
++        }
++        final Combat combat = ai.getGame().getCombat();
++        return CardLists.filter(list, c -> {
++            final Player p = c.getController();
++            if (!p.isOpponentOf(ai) || byLife(p) < NEAR || c.getNetPower() <= 0) {
++                return true;
++            }
++            return combat != null && combat.isAttacking(c) && ai.equals(combat.getDefenderPlayerByAttacker(c))
++                    && ComputerUtilCombat.lifeInDanger(ai, combat);
++        });
++    }
++
++    /**
++     * The same question for a play whose targets are chosen: asked once more before it goes on the stack, because the
++     * look-ahead aims some of its candidates itself (docs/open-bugs.md C3.3b: Swords to Plowshares at the 6/6 of a
++     * player at 10 life, on the AI's own turn at 37).
++     */
++    public static boolean feedsTheDying(final Player ai, final SpellAbility sa) {
++        if (!sa.usesTargeting() || !givesLifeToController(sa) || sa.getTargets() == null) {
++            return false;
++        }
++        final CardCollection targets = new CardCollection(sa.getTargets().getTargetCards());
++        return !targets.isEmpty() && withoutLifeForTheDying(ai, sa, targets).size() < targets.size();
++    }
++
++    // ------------------------------------------------------------------------------------------ the AI's own win
++
++    /** The win conditions of the AI's own cards in the given zones, one per card name. */
++    private static List<WinPlan> ownPlans(final Player ai, final ZoneType... zones) {
++        final List<WinPlan> found = new ArrayList<>();
++        final Set<String> seen = new HashSet<>();
++        for (final Card c : ai.getCardsIn(Arrays.asList(zones))) {
++            if (c.getOwner() == ai && seen.add(c.getName())) {
++                found.addAll(plans(c));
++            }
++        }
++        return found;
++    }
++
++    private static boolean hasNamed(final Player ai, final String name, final ZoneType... zones) {
++        for (final Card c : ai.getCardsIn(Arrays.asList(zones))) {
++            if (c.getName().equals(name)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * What a search of the AI's own library takes for its win, or null when the search has nothing for it: the card
++     * that wins by counting permanents when it is neither in play nor in hand (Maze's End, by any tutor that finds a
++     * land), otherwise a permanent it counts that the AI does not have yet (a Gate with a new name).
++     */
++    public static Card fetchForWin(final Player ai, final Iterable<Card> options) {
++        final List<WinPlan> plans = ownPlans(ai, ZoneType.Battlefield, ZoneType.Hand, ZoneType.Library);
++        for (final WinPlan plan : plans) {
++            if (plan.valid == null || hasNamed(ai, plan.source.getName(), ZoneType.Battlefield, ZoneType.Hand)) {
++                continue;
++            }
++            for (final Card c : options) {
++                if (c.getName().equals(plan.source.getName())) {
++                    return c;
++                }
++            }
++        }
++        for (final WinPlan plan : plans) {
++            if (plan.valid == null) {
++                continue;
++            }
++            final Set<String> have = new HashSet<>();
++            for (final Card c : ai.getCardsIn(Arrays.asList(ZoneType.Battlefield, ZoneType.Hand))) {
++                if (plan.wouldCount(c, ai)) {
++                    have.add(c.getName());
++                }
++            }
++            for (final Card c : options) {
++                if (plan.wouldCount(c, ai) && (!plan.differentNames || !have.contains(c.getName()))) {
++                    return c;
++                }
++            }
++        }
++        return null;
++    }
++
++    /**
++     * The land to play for its win, or null: one that a card of the AI's counts and that is not in play under that
++     * name yet (a Gate with a new name while Maze's End is the plan). A Gate fetched by Open the Gates stayed in hand
++     * while an Island drawn afterwards was played.
++     */
++    public static Card landDropForWin(final Player ai, final Iterable<Card> lands) {
++        for (final WinPlan plan : ownPlans(ai, ZoneType.Battlefield, ZoneType.Hand, ZoneType.Library)) {
++            if (plan.valid == null) {
++                continue;
++            }
++            final Set<String> inPlay = new HashSet<>();
++            for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++                if (plan.wouldCount(c, ai)) {
++                    inPlay.add(c.getName());
++                }
++            }
++            for (final Card c : lands) {
++                if (plan.wouldCount(c, ai) && (!plan.differentNames || !inPlay.contains(c.getName()))) {
++                    return c;
++                }
++            }
++        }
++        return null;
++    }
++
++    /**
++     * What a copy effect of the AI's copies for its win, or null: a permanent whose copies are what one of the AI's
++     * cards in play or in hand counts ("four or more creatures named Biovisionary").
++     */
++    public static Card copyForWin(final Player ai, final Iterable<Card> options) {
++        for (final WinPlan plan : ownPlans(ai, ZoneType.Battlefield, ZoneType.Hand)) {
++            if (!plan.countsCopies()) {
++                continue;
++            }
++            for (final Card c : options) {
++                if (plan.wouldCount(c, ai)) {
++                    return c;
++                }
++            }
++        }
++        return null;
++    }
++
++    private static boolean isCopier(final Card c) {
++        for (final SpellAbility sa : c.getSpellAbilities()) {
++            if (sa.getApi() == ApiType.CopyPermanent || sa.getApi() == ApiType.Clone) {
++                return true;
++            }
++        }
++        for (final String script : c.getSVars().values()) {
++            if (script.contains("DB$ Clone") || script.contains("DB$ CopyPermanent")) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * A clone stays in hand while the card whose copies win the game is in hand too and not in play yet: cast before
++     * it, the clone goes on whatever is biggest and is gone when Biovisionary arrives.
++     */
++    public static boolean cloneWaits(final Player ai, final Card clone) {
++        if (!isCopier(clone)) {
++            return false;
++        }
++        for (final WinPlan plan : ownPlans(ai, ZoneType.Hand)) {
++            if (plan.countsCopies() && plan.source != clone && plan.have(ai) == 0) {
++                return true;
++            }
++        }
++        return false;
++    }
++}
+diff --git a/forge-ai/src/main/java/forge/ai/ability/CloneAi.java b/forge-ai/src/main/java/forge/ai/ability/CloneAi.java
+index f19d67f0..3d8bd48c 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/CloneAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/CloneAi.java
+@@ -232,6 +232,14 @@ public class CloneAi extends SpellAbilityAi {
+             options = CardLists.filter(options, CardPredicates.sharesNameWith(host).negate());
+         }
+ 
++        // the card whose copies win the game (Biovisionary) before whatever is biggest (docs/open-bugs.md C3.4)
++        if (!isOpp) {
++            final Card forWin = forge.ai.TableRead.copyForWin(ai, options);
++            if (forWin != null) {
++                return forWin;
++            }
++        }
++
+         if (copyIsNoCreature(sa)) {
+             Card best = null;
+             int bestValue = 0;
+diff --git a/forge-ai/src/main/java/forge/ai/ability/CopyPermanentAi.java b/forge-ai/src/main/java/forge/ai/ability/CopyPermanentAi.java
+index c03f8a17..3574e30c 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/CopyPermanentAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/CopyPermanentAi.java
+@@ -176,7 +176,11 @@ public class CopyPermanentAi extends SpellAbilityAi {
+                 }
+ 
+                 Card choice;
+-                if (list.stream().anyMatch(CardPredicates.CREATURES)) {
++                // the card whose copies win the game (Biovisionary) before whatever is biggest (docs/open-bugs.md C3.4)
++                final Card forWin = sa.hasParam("TargetingPlayer") ? null : forge.ai.TableRead.copyForWin(aiPlayer, list);
++                if (forWin != null) {
++                    choice = forWin;
++                } else if (list.stream().anyMatch(CardPredicates.CREATURES)) {
+                     if (sa.hasParam("TargetingPlayer")) {
+                         choice = ComputerUtilCard.getWorstCreatureAI(list);
+                     } else {
+@@ -240,6 +244,10 @@ public class CopyPermanentAi extends SpellAbilityAi {
+     @Override
+     public Card chooseSingleCard(Player ai, SpellAbility sa, Iterable<Card> options, boolean isOptional, Player targetedPlayer, Map<String, Object> params) {
+         // Select a card to attach to
++        final Card forWin = forge.ai.TableRead.copyForWin(ai, options);
++        if (forWin != null) {
++            return forWin;
++        }
+         CardCollection betterOptions = getBetterOptions(ai, sa, options, isOptional);
+         if (!betterOptions.isEmpty()) {
+             options = betterOptions;
+diff --git a/forge-ai/src/main/java/forge/ai/ability/LifeLoseAi.java b/forge-ai/src/main/java/forge/ai/ability/LifeLoseAi.java
+index 6a2492e4..bc068dfa 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/LifeLoseAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/LifeLoseAi.java
+@@ -262,13 +262,20 @@ public class LifeLoseAi extends SpellAbilityAi {
+     protected boolean doTgt(Player ai, SpellAbility sa, boolean mandatory) {
+         sa.resetTargets();
+         PlayerCollection opps = ai.getOpponents().filter(PlayerPredicates.isTargetableBy(sa));
+-        // try first to find Opponent that can lose life and lose the game
++        // An opponent who can lose life and lose the game: the one this loss puts out, otherwise the one closest to
++        // going. It used to be the first in seat order, so Vito and Sanguine Bond stayed on one player whatever the
++        // life totals were (docs/open-bugs.md C3.2).
+         if (!opps.isEmpty()) {
+-            for (Player opp : opps) {
+-                if (opp.canLoseLife() && !opp.cantLoseForZeroOrLessLife()) {
+-                    sa.getTargets().add(opp);
+-                    return true;
+-                }
++            int amount = 0;
++            try {
++                amount = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("LifeAmount", "0"), sa);
++            } catch (final RuntimeException ex) {
++                // an amount that is not known before the cost is paid: the life totals decide
++            }
++            final Player opp = forge.ai.TableRead.lifeLossTarget(ai, opps, amount);
++            if (opp != null) {
++                sa.getTargets().add(opp);
++                return true;
+             }
+         }
+ 
+diff --git a/forge-ai/src/main/java/forge/ai/ability/MillAi.java b/forge-ai/src/main/java/forge/ai/ability/MillAi.java
+index 889b79e5..65e2a5b1 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/MillAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/MillAi.java
+@@ -129,7 +129,7 @@ public class MillAi extends SpellAbilityAi {
+                 }
+ 
+                 // if that player can be milled, select this one.
+-                if (numCards >= pLibrary.size()) {
++                if (numCards >= pLibrary.size() && sa.getMaxTargets() <= 1) {
+                     sa.getTargets().add(o);
+                     return true;
+                 }
+@@ -148,10 +148,26 @@ public class MillAi extends SpellAbilityAi {
+                 return sa.isTargetNumberValid();
+             }
+ 
+-            // select Player which would cause the most damage
+-            Map.Entry<Player, Integer> max = Collections.max(list.entrySet(), Map.Entry.comparingByValue());
++            // "any number of target players" (Court of Cunning): every opponent, not one of them (docs/open-bugs.md C3.2)
++            if (sa.getMaxTargets() > 1) {
++                for (final Player o : ai.getOpponents()) {
++                    if (list.containsKey(o) && sa.canAddMoreTarget()) {
++                        sa.getTargets().add(o);
++                    }
++                }
++                return true;
++            }
+ 
+-            sa.getTargets().add(max.getKey());
++            // the player it mills the most cards from; of those, the one with the fewest cards left
++            final int most = Collections.max(list.values());
++            final List<Player> best = Lists.newArrayList();
++            for (final Player o : ai.getOpponents()) {
++                if (list.containsKey(o) && list.get(o) == most) {
++                    best.add(o);
++                }
++            }
++            final Player pick = forge.ai.TableRead.millTarget(best);
++            sa.getTargets().add(pick != null ? pick : best.get(0));
+         }
+         return true;
+     }

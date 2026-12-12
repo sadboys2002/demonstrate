@@ -101,19 +101,165 @@ final class BridgeGui extends AbstractGuiGame {
             return;
         }
         synchronized (flushLock) {
+            if (settingUp) {
+                return;   // half a board; the setup sends the whole one itself when it is in place
+            }
             for (int attempt = 0; attempt < 4; attempt++) {
                 try {
-                    JsonObject state = writer.game(gv, me, logSent);
-                    state.addProperty("t", "state");
-                    state.add("prompt", prompt());
-                    logSent = state.get("logSize").getAsInt();
-                    out(state);
+                    writeState(gv);
                     return;
                 } catch (RuntimeException ex) {
                     // most likely a concurrent modification while the engine is mid-update
                 }
             }
             touch(); // try again shortly
+        }
+    }
+
+    /** Call with flushLock held. */
+    private void writeState(GameView gv) {
+        // A run of repeated log lines ends when the stack is empty, but only at a moment the game itself stands
+        // still: waiting for the local player, or over. A snapshot is built on its own thread 20 ms after the last
+        // change, and on a busy machine one fell between a trigger resolving and the trigger it sets off going on
+        // the stack. The stack was empty for that instant, the run was closed there, and the rest of the same
+        // triggers was written out in full: 28 log lines for a turn that takes 23 (docs/open-bugs.md A11).
+        writer.holdRun = loopCount >= 2 || !(gv.isGameOver() || waitingForPlayer());
+        JsonObject state = writer.game(gv, me, logSent);
+        state.addProperty("t", "state");
+        watchForLoop(gv);
+        keepResolving(gv);
+        state.add("prompt", prompt());
+        logSent = state.get("logSize").getAsInt();
+        out(state);
+    }
+
+    // A trigger that comes straight back each time it resolves, with nothing else on the stack: Transcendence at 20
+    // life or more beside Platinum Angel ("you lose the game", "you can't lose the game"). Forge calls the game a
+    // draw after 50 repeats (MagicStack.isRepeatingTrigger), but hands the local player priority on every one of
+    // them, which is 50 presses of OK on a stack that never changes. From the fourth repeat on we pass for them.
+    private static final int LOOP_REPEATS = 4;
+    private int loopItem = -1;
+    private int loopPassed = -1;
+    private int loopCount;
+    private String loopKey = "";
+    /** While we are passing for the player: what to tell them instead of "Priority: You". */
+    private String loopNote;
+
+    private void watchForLoop(GameView gv) {
+        loopNote = null;
+        forge.util.collect.FCollectionView<StackItemView> stack = gv.getStack();
+        if (gv.isGameOver() || stack == null || stack.isEmpty()) {
+            return;   // between two repeats the stack is empty for a moment: keep the count
+        }
+        StackItemView top = stack.getFirst();
+        if (stack.size() != 1 || !top.isTrigger() || top.isOptionalTrigger() || top.getSourceCard() == null) {
+            loopCount = 0;
+            loopKey = "";
+            return;
+        }
+        // the same trigger of the same card, in the same step of the same turn
+        String key = gv.getTurn() + "|" + gv.getPhase() + "|" + top.getSourceCard().getId() + "|" + top.getText();
+        if (top.getId() != loopItem) {
+            loopCount = key.equals(loopKey) ? loopCount + 1 : 1;
+            loopKey = key;
+            loopItem = top.getId();
+        }
+        // (parkedAtPriority: the prompt fields are those of my last priority and stay as they were while the
+        // opponents hold theirs. A pass sent then went nowhere, it was not sent again for the same trigger, and the
+        // game stood still with the note on screen and OK off: Ayli g201 in phase 8, twice in three runs, on The
+        // Gitrog Monster's and Moraug's triggers. The prompt that parks the game thread brings the next snapshot.)
+        if (loopCount >= LOOP_REPEATS && okEnabled && promptMessage.startsWith("Priority") && !parkedAtPriority()
+                && loopPassed != top.getId()) {
+            // not parked yet (the prompt is written before the input is queued), or the prompt is an old one: look
+            // again shortly, because nothing else may bring another snapshot
+            flusher.schedule(this::touch, 100, TimeUnit.MILLISECONDS);
+            return;
+        }
+        if (loopCount >= LOOP_REPEATS && okEnabled && promptMessage.startsWith("Priority")) {
+            loopNote = top.getSourceCard().getName() + "'s trigger comes back every time it resolves and nothing changes (repeat "
+                    + loopCount + "). Passing for you: if nobody breaks the loop, the game is a draw after 50 repeats.";
+            if (loopPassed != top.getId()) {
+                loopPassed = top.getId();
+                HeadlessGui.later(() -> {
+                    IGameController gc = getGameController();
+                    if (gc != null && !settingUp) {
+                        gc.selectButtonOk();
+                    }
+                });
+            }
+        }
+    }
+
+    // "Always yes" on a pair of "you may" triggers that set each other off (two Enduring Scalelords: a counter on one
+    // is the other's reason to ask) never ends: Forge answers each one from its store without a question, and its
+    // repeat guard counts mandatory triggers only. So the answer is held back for a trigger that has come back more
+    // than ASK_AFTER times in a row, and the player is asked again with the count. "In a row" is a chain: each trigger
+    // was put on the stack by the one that resolved just before it. Six Suture Priest triggers from six creatures
+    // entering together are six first links, not a chain of six. The answer stays held back until the stack is
+    // empty: the loop usually has a second way in (the other Scalelord's first trigger is still under it), and a No
+    // followed by ten more silent repeats would be no answer at all.
+    private static final int ASK_AFTER = 10;
+    /** "Always yes" answers held back, by the key Forge stores them under: how often the trigger has come back. */
+    private final Map<String, Integer> heldBack = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String storedKey(IGameController gc, String key) {
+        return gc.getYieldController().isAbilityScope() ? forge.player.AutoYieldStore.abilitySuffix(key) : key;
+    }
+
+    /** Counts the chains; Forge posts its events on the game thread. */
+    public final class Repeats {
+        private final forge.game.Game game;
+        /** Stack item id: how many times each optional trigger is in the chain that ends with this item. */
+        private final Map<Integer, Map<String, Integer>> chainOf = new HashMap<>();
+        private Map<String, Integer> resolved = Map.of();
+
+        Repeats(forge.game.Game game) {
+            this.game = game;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPriority(forge.game.event.GameEventPlayerPriority ev) {
+            if (game.getStack().isEmpty()) {   // nothing came back: every chain is over, "Always yes" holds again
+                resolved = Map.of();
+                chainOf.clear();
+                IGameController gc = getGameController();
+                for (String stored : new ArrayList<>(heldBack.keySet())) {
+                    heldBack.remove(stored);
+                    if (gc != null) {
+                        gc.getYieldController().setTriggerDecision(stored, forge.player.AutoYieldStore.TriggerDecision.ACCEPT, false);
+                    }
+                }
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onResolved(forge.game.event.GameEventSpellResolved ev) {
+            forge.game.spellability.SpellAbilityStackInstance top = game.getStack().peek();   // still there
+            Map<String, Integer> chain = top == null ? null : chainOf.remove(top.getId());
+            resolved = chain == null ? Map.of() : chain;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onCast(forge.game.event.GameEventSpellAbilityCast ev) {
+            StackItemView si = ev.si();
+            if (si == null || !si.isTrigger()) {
+                resolved = Map.of();   // a player did something: what follows is a new chain
+                return;
+            }
+            Map<String, Integer> chain = new HashMap<>(resolved);
+            IGameController gc = getGameController();
+            String key = si.getKey();
+            if (si.isOptionalTrigger() && key != null && !key.isEmpty() && gc != null) {
+                // counted by what the ability says, so that a loop through ever new tokens is one loop
+                int times = chain.merge(forge.player.AutoYieldStore.abilitySuffix(key), 1, Integer::sum);
+                String stored = storedKey(gc, key);
+                if (times > ASK_AFTER && (heldBack.containsKey(stored)
+                        || gc.getTriggerDecision(key) == forge.player.AutoYieldStore.TriggerDecision.ACCEPT)) {
+                    heldBack.merge(stored, times - 1, Math::max);
+                    gc.getYieldController().setTriggerDecision(stored, forge.player.AutoYieldStore.TriggerDecision.ASK, false);
+                }
+            }
+            chainOf.put(si.getId(), chain);
         }
     }
 
@@ -246,6 +392,271 @@ final class BridgeGui extends AbstractGuiGame {
         }
     }
 
+    /**
+     * Listens to the game on its own thread (Forge posts its events there), for what a snapshot taken from another
+     * thread cannot know:
+     *  - the moments at which every mana pool is what it really is, see StateWriter.settle;
+     *  - who put each spell or ability on the stack, for "you lost the game to Estrid's Door to Nothingness";
+     *  - cards that went from a library to a graveyard with no log line. Forge logs a mill ("X milled A, B and C") but
+     *    not the cards of "reveal until you reveal a land, put them all into your graveyard" (Mind Grind, Consuming
+     *    Aberration, Mirko Vosk), so a library shrank by twenty cards with nothing said. They get one line per player.
+     */
+    public static final class Watch {
+        private final forge.game.Game game;
+        private final StateWriter writer;
+        /** Library-to-graveyard moves nothing has been logged for yet: the owner's name, then the cards in order. */
+        private final Map<String, List<String>> unlogged = new java.util.LinkedHashMap<>();
+
+        Watch(forge.game.Game game, StateWriter writer) {
+            this.game = game;
+            this.writer = writer;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPriority(forge.game.event.GameEventPlayerPriority ev) {
+            sayUnlogged(null);
+            writer.settle(game);
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPhase(forge.game.event.GameEventTurnPhase ev) {
+            writer.settle(game);
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onCast(forge.game.event.GameEventSpellAbilityCast ev) {
+            writer.settle(game);
+            StackItemView si = ev.si();
+            if (si != null && si.getSourceCard() != null && si.getActivatingPlayer() != null) {
+                writer.usedBy(si.getSourceCard().getName(), si.getActivatingPlayer().getId());
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onResolved(forge.game.event.GameEventSpellResolved ev) {
+            CardView host = ev.spell() == null ? null : ev.spell().getHostCard();
+            sayUnlogged(host == null ? null : host.getName());
+            writer.settle(game);
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onMove(forge.game.event.GameEventCardChangeZone ev) {
+            if (ev.card() != null && ev.from() != null && ev.to() != null && ev.from().zoneType() == ZoneType.Library
+                    && ev.to().zoneType() == ZoneType.Graveyard && ev.from().player() != null) {
+                unlogged.computeIfAbsent(ev.from().player().getName(), k -> new ArrayList<>()).add(ev.card().getName());
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onLog(forge.game.event.GameEventAddLog ev) {
+            if (ev.message() != null && ev.message().contains(" milled ")) {
+                unlogged.clear();   // Forge has named them itself
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onSurveil(forge.game.event.GameEventSurveil ev) {
+            unlogged.clear();   // logged as a count; what went to the graveyard is that player's own business to announce
+        }
+
+        private void sayUnlogged(String source) {
+            if (unlogged.isEmpty()) {
+                return;
+            }
+            unlogged.forEach((who, cards) -> game.getGameLog().add(forge.game.GameLogEntryType.ZONE_CHANGE,
+                    (source == null ? "" : source + ": ") + who + " put " + cards.size() + (cards.size() == 1 ? " card" : " cards")
+                    + " from library into graveyard: " + String.join(", ", cards) + "."));
+            unlogged.clear();
+        }
+    }
+
+    private boolean watching;
+
+    // ---- the "setup" test hook
+    //
+    // The board is replaced on a second engine thread, which is only safe while the game's own thread stands still:
+    // parked in the local player's "pass priority?" prompt, with nothing on its way that would release it. Three
+    // things used to get in between (docs/open-bugs.md, A12):
+    //  - a command read just before the setup ("ok" from a test that passes until its turn comes) was still queued
+    //    for the UI thread when the setup started on its own thread, and set the game going under it;
+    //  - a snapshot built in the middle of the setup (new life totals, old turn) could be written after "setupDone",
+    //    and a test that pressed OK on it passed priority on the new board before any snapshot had shown that board:
+    //    it waited for turn 5 while the game ran on to turn 77;
+    //  - the snapshot thread read zones the setup was emptying.
+    // So the setup takes its turn on the UI thread behind every earlier command, starts only when the game thread is
+    // parked at priority, and from then until "setupDone" commands are dropped, the automatic passes hold off and no
+    // snapshot is sent. The last thing before "setupDone" is the snapshot of the finished board with its prompt.
+
+    private volatile boolean settingUp;
+
+    /** The game thread is waiting for the local player in some prompt: nothing changes until they answer. */
+    private boolean waitingForPlayer() {
+        return getGameController() instanceof forge.player.PlayerControllerHuman pch && pch.getInputQueue().getInput() != null;
+    }
+
+    /** The game thread is waiting in the local player's "pass priority?" prompt (the input is taken off before the thread is released). */
+    private boolean parkedAtPriority() {
+        return getGameController() instanceof forge.player.PlayerControllerHuman pch
+                && pch.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputPassPriority;
+    }
+
+    /**
+     * Runs `replace` once the game thread stands still at the local player's priority; `setupOver` must follow it.
+     * Gives up through `fail` when that has not come about in twenty seconds (a question is up, or it is nobody's
+     * turn to act but an opponent's).
+     */
+    void setupWhenParked(Runnable replace, java.util.function.Consumer<String> fail) {
+        setupWhenParked(replace, fail, System.nanoTime() + TimeUnit.SECONDS.toNanos(20));
+    }
+
+    private void setupWhenParked(Runnable replace, java.util.function.Consumer<String> fail, long deadline) {
+        HeadlessGui.later(() -> {
+            if (retired) {
+                fail.accept("that game is over");
+            } else if (parkedAtPriority()) {
+                synchronized (flushLock) {   // a snapshot being built is written out first
+                    settingUp = true;
+                }
+                replace.run();
+            } else if (System.nanoTime() > deadline) {
+                fail.accept("the player does not hold priority");
+            } else {
+                flusher.schedule(() -> setupWhenParked(replace, fail, deadline), 10, TimeUnit.MILLISECONDS);
+            }
+        });
+    }
+
+    /**
+     * The board has been replaced by the "setup" test hook; called on a game thread once it is in place. Forge's dev
+     * mode sets the turn number without telling the view (the app said "Turn 1" until the next turn began), and the
+     * prompt that was up keeps the marks worked out for the old board (no card was highlighted as playable until
+     * something was done). So: the turn goes to the view, the pools of the new board are taken as settled, the
+     * "pass priority?" prompt is shown again, which works its marks out afresh, and the new board is sent.
+     */
+    void afterSetup(forge.game.Game game) {
+        game.updateTurnForView();
+        writer.forget();
+        writer.settle(game);
+        // the snapshot below waits for this (two seconds at most), so that it carries the new prompt
+        java.util.concurrent.CountDownLatch shown = new java.util.concurrent.CountDownLatch(1);
+        HeadlessGui.later(() -> {
+          try {
+            if (getGameController() instanceof forge.player.PlayerControllerHuman pch
+                    && pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPassPriority waiting) {
+                try {
+                    // the playable cards are worked out once, as priority is given, and kept: drop the old board's
+                    java.lang.reflect.Field kept = forge.player.PlayerControllerHuman.class.getDeclaredField("cachedActionableCards");
+                    kept.setAccessible(true);
+                    kept.set(pch, null);
+                } catch (ReflectiveOperationException | RuntimeException ex) {
+                    System.err.println("[bridge] setup: could not drop the playable cards of the old board: " + ex);
+                }
+                waiting.showMessageInitial();
+            }
+          } finally {
+            shown.countDown();
+          }
+        });
+        try {
+            shown.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+        GameView gv = getGameView();
+        synchronized (flushLock) {
+            for (int attempt = 0; gv != null && attempt < 100; attempt++) {
+                try {
+                    writeState(gv);
+                    return;
+                } catch (RuntimeException ex) {
+                    try {
+                        Thread.sleep(10);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+        }
+        System.err.println("[bridge] setup: the new board could not be sent before \"setupDone\"");
+    }
+
+    /** The setup has ended, whether or not it worked: commands and snapshots go their usual way again. */
+    void setupOver() {
+        settingUp = false;
+        touch();
+    }
+
+    // Auto on a cost that what is floating and what can still be tapped cannot finish ({1}{G} with four colorless):
+    // Forge disables the button, but a press that arrives anyway (Return, a script, a click that was already on its
+    // way) was carried out, and the AI's payment routine took the part it could find mana for off the cost and then
+    // gave up, leaving "Pay Mana Cost: {G}" beside a pool that still showed all its mana. Such a press is refused
+    // here, and the prompt says why the button is off.
+    private static java.lang.reflect.Field payField(String name) {
+        try {
+            java.lang.reflect.Field f = forge.gamemodes.match.input.InputPayMana.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f;
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            System.err.println("[bridge] InputPayMana." + name + " is not there: " + ex);
+            return null;
+        }
+    }
+
+    private static final java.lang.reflect.Field AUTO_KNOWN = payField("autoPayManaSourcesKnown");
+    private static final java.lang.reflect.Field AUTO_SOURCES = payField("autoPayManaSources");
+    private static final java.lang.reflect.Field COST_LEFT = payField("manaCost");
+
+    /** Why Auto cannot pay the cost that is being asked for, or null when it can (or nothing is being paid). */
+    private String autoPayBlocked() {
+        try {
+            if (AUTO_KNOWN == null || AUTO_SOURCES == null || !(getGameController() instanceof forge.player.PlayerControllerHuman pch)
+                    || !(pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPayMana paying)
+                    || !Localizer.getInstance().getMessage("lblAuto").equals(okLabel)
+                    || !AUTO_KNOWN.getBoolean(paying) || AUTO_SOURCES.get(paying) != null) {
+                return null;
+            }
+            Object left = COST_LEFT == null ? null : COST_LEFT.get(paying);
+            return "Auto can't pay " + (left == null ? "this" : left) + ": your floating mana and what you can still tap don't cover it. "
+                    + "Pay what you can by hand, or cancel.";
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * A15: in a mana payment the sources to tap come only as Forge's highlights, worked out on the pooled game thread
+     * that has just tapped the last source. Now and then (six suite runs in many, always right after the first tap)
+     * that list came out empty while untapped lands of the right color were there, and nothing changed afterwards to
+     * work it out again: no land was marked until the payment ended (clicking one still paid). When a payment shows no
+     * source and is not in the middle of a tap, the bridge works the list out itself as the snapshot is built, and
+     * looks once more a moment later for the same prompt.
+     */
+    private void paymentSources(JsonArray actionable) {
+        if (!actionable.isEmpty() || !(getGameController() instanceof forge.player.PlayerControllerHuman pch)
+                || !(pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPayMana paying)
+                || paying.isActivatingManaAbility()) {
+            return;
+        }
+        try {
+            for (CardView c : pch.getActionableCards(true, null)) {
+                actionable.add(c.getId());
+            }
+            if (!actionable.isEmpty()) {
+                System.err.println("[bridge] payment prompt came with no source to tap; worked out again: " + actionable.size());
+            }
+        } catch (RuntimeException ex) {
+            System.err.println("[bridge] payment sources: " + ex);
+        }
+        if (actionable.isEmpty() && rechecked != paying) {
+            rechecked = paying;
+            flusher.schedule(this::touch, 150, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /** The payment prompt whose empty sources were looked at again (paymentSources), so it is done once each. */
+    private volatile Object rechecked;
+
     private JsonObject prompt() {
         releaseInputsForPendingConcede();
         JsonObject p = new JsonObject();
@@ -263,11 +674,49 @@ final class BridgeGui extends AbstractGuiGame {
             }
             return p;
         }
-        p.addProperty("message", tidy(promptMessage));
+        String looping = loopNote;
+        p.addProperty("message", looping != null ? looping : energyQuestion(tidy(promptMessage)));
         p.addProperty("okLabel", okLabel);
-        p.addProperty("cancelLabel", cancelLabel);
-        p.addProperty("okEnabled", okEnabled);
-        p.addProperty("cancelEnabled", cancelEnabled);
+        // Proliferate turns Cancel into a button that selects in turns everything of mine, everything, nothing;
+        // Forge labels it with the bare word for what the next press selects.
+        String cancelWords = cancelLabel;
+        if (promptMessage != null && promptMessage.contains("for proliferate") && cancelWords != null) {
+            cancelWords = switch (cancelWords.toLowerCase(java.util.Locale.ROOT)) {
+                case "mine" -> "Select mine";
+                case "all" -> "Select all";
+                case "none", "clear all" -> "Clear";
+                default -> cancelWords;
+            };
+        }
+        p.addProperty("cancelLabel", cancelWords);
+        String noAuto = looping == null ? autoPayBlocked() : null;
+        if (noAuto != null) {
+            p.addProperty("autoWhy", noAuto);
+        }
+        p.addProperty("okEnabled", okEnabled && looping == null && noAuto == null);
+        p.addProperty("cancelEnabled", cancelEnabled && looping == null);
+        IGameController controller = getGameController();
+        GameView view = getGameView();
+        if (controller instanceof forge.player.PlayerControllerHuman pch && view != null && looping == null) {
+            StackItemView top = view.peekStack();
+            if (top != null && top.isOptionalTrigger() && pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputConfirm) {
+                Integer repeats = top.getKey() == null ? null : heldBack.get(storedKey(controller, top.getKey()));
+                if (repeats == null) {
+                    p.addProperty("optionalTrigger", true);   // "Always yes" can be offered beside Yes and No
+                } else {
+                    // "Always yes" was the answer until now: say why the question is back (see Repeats)
+                    p.addProperty("repeats", repeats);
+                    p.addProperty("message", p.get("message").getAsString() + "\nThis has repeated " + repeats + " times.");
+                }
+            }
+            int kept = heldBack.size();
+            for (var e : controller.getYieldController().getAutoTriggers()) {
+                kept += e.getValue() == forge.player.AutoYieldStore.TriggerDecision.ASK ? 0 : 1;
+            }
+            if (kept > 0) {
+                p.addProperty("autoAnswers", kept);
+            }
+        }
         CardView about = promptCard;
         if (about != null) {
             p.add("card", writer.card(about));
@@ -313,6 +762,7 @@ final class BridgeGui extends AbstractGuiGame {
                 selectable.add(c.getId());
             }
         }
+        paymentSources(actionable);
         p.add("selectableCards", selectable);
         p.add("actionableCards", actionable);
         p.add("selectablePlayers", players);
@@ -346,6 +796,64 @@ final class BridgeGui extends AbstractGuiGame {
         }
     }
 
+    // "Resolve all": Forge's own yield until the stack is empty. Set in the moment the engine is putting up its next
+    // "pass priority?" prompt, the yield is on but nothing answers that prompt. So the request is kept here until the
+    // stack is empty or Forge interrupts it (an opponent's spell, an attack), and a prompt left waiting is answered.
+    private volatile boolean resolvingStack;
+
+    @Override
+    public void applyYieldUpdate(forge.gamemodes.match.YieldUpdate update) {
+        if (update instanceof forge.gamemodes.match.YieldUpdate.StackYield u && !u.active()) {
+            stopResolving();   // interrupted
+        }
+        super.applyYieldUpdate(update);
+    }
+
+    private void keepResolving(GameView gv) {
+        if (!resolvingStack) {
+            return;
+        }
+        if (gv.isGameOver() || gv.peekStack() == null) {
+            stopResolving();
+            return;
+        }
+        IGameController gc = getGameController();
+        if (gc == null || me == null || !okEnabled || !promptMessage.startsWith("Priority")) {
+            return;
+        }
+        int top = gv.peekStack().getId();
+        HeadlessGui.later(() -> {
+            if (!resolvingStack || settingUp) {
+                return;
+            }
+            if (!gc.getYieldController().autoPassUntilStackEmpty()) {
+                gc.sendYieldUpdate(new forge.gamemodes.match.YieldUpdate.StackYield(me, true, true));
+            } else if (gc instanceof forge.player.PlayerControllerHuman pch
+                    && pch.getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPassPriority) {
+                // the yield is set, but this prompt was put up just before it was: answer it, once
+                if (nudged != top) {
+                    nudged = top;
+                    gc.selectButtonOk();
+                }
+            } else {
+                touch();   // the engine is still busy: look again
+            }
+        });
+    }
+
+    private int nudged = -1;
+
+    /** Forge waits 0.4 s before each automatic pass so that a resolving spell can be seen: 14 s for 36 triggers. */
+    private static final int FAST_FROM = 6;
+
+    private void stopResolving() {
+        resolvingStack = false;
+        IGameController gc = getGameController();
+        if (gc != null) {
+            gc.getYieldController().setPref(forge.localinstance.properties.ForgePreferences.FPref.YIELD_SKIP_RESOLVE_DELAY, "false");
+        }
+    }
+
     /** Runs on the bridge's EDT thread. */
     void act(JsonObject cmd) {
         IGameController gc = getGameController();
@@ -354,8 +862,19 @@ final class BridgeGui extends AbstractGuiGame {
             return;
         }
         String type = cmd.get("t").getAsString();
+        if (settingUp) {
+            // meant for the board that is being taken away; on the new one it would be a press nobody made
+            System.err.println("[bridge] setup: \"" + type + "\" arrived while the board was being replaced and was dropped");
+            return;
+        }
         switch (type) {
-            case "ok" -> gc.selectButtonOk();
+            case "ok" -> {
+                if (autoPayBlocked() != null) {
+                    flashIncorrectAction();   // the cost and the pool stay as they are; the prompt says why
+                } else {
+                    gc.selectButtonOk();
+                }
+            }
             case "cancel" -> gc.selectButtonCancel();
             case "card" -> {
                 CardView c = gv.getTracker().getObj(TrackableTypes.CardViewType, cmd.get("id").getAsInt());
@@ -379,6 +898,32 @@ final class BridgeGui extends AbstractGuiGame {
             case "mana" -> gc.useMana(manaByte(cmd.get("color").getAsString()));
             case "undo" -> gc.undoLastAction();
             case "attackAll" -> gc.alphaStrike();
+            case "resolveStack" -> {
+                // pass priority for me until the stack is empty; an opponent's spell or attack stops it (Forge's
+                // YIELD_INTERRUPT_* settings), and so does any question the engine has for me
+                if (me != null && gv.peekStack() != null) {
+                    resolvingStack = true;
+                    gc.getYieldController().setPref(forge.localinstance.properties.ForgePreferences.FPref.YIELD_SKIP_RESOLVE_DELAY, String.valueOf(gv.getStack().size() >= FAST_FROM));
+                    gc.sendYieldUpdate(new forge.gamemodes.match.YieldUpdate.StackYield(me, true, true));
+                }
+            }
+            case "alwaysYes" -> {
+                // Forge's "Always Yes" for the optional trigger being asked about (Soul's Attendant's "you may gain
+                // 1 life"): the ability is used without a question for the rest of the game. Forge answers the
+                // question that is up as well.
+                StackItemView top = gv.peekStack();
+                if (top != null && top.isOptionalTrigger() && top.getKey() != null) {
+                    gc.setTriggerDecision(top.getKey(), forge.player.AutoYieldStore.TriggerDecision.ACCEPT, gc.getYieldController().isAbilityScope());
+                }
+            }
+            case "askAgain" -> {
+                heldBack.clear();
+                List<String> keys = new ArrayList<>();
+                gc.getYieldController().getAutoTriggers().forEach(e -> keys.add(e.getKey()));
+                for (String key : keys) {
+                    gc.setTriggerDecision(key, forge.player.AutoYieldStore.TriggerDecision.ASK, false);
+                }
+            }
             case "endTurn" -> {
                 if (me != null) {
                     YieldController.endTurn(gc, me);
@@ -421,7 +966,7 @@ final class BridgeGui extends AbstractGuiGame {
             case "B" -> forge.card.MagicColor.BLACK;
             case "R" -> forge.card.MagicColor.RED;
             case "G" -> forge.card.MagicColor.GREEN;
-            default -> forge.card.MagicColor.COLORLESS;
+            default -> (byte) forge.card.mana.ManaAtom.COLORLESS;   // a mana type, not MagicColor's 0
         };
     }
 
@@ -539,9 +1084,17 @@ final class BridgeGui extends AbstractGuiGame {
         if (destChoices != null) {
             all.addAll(destChoices);
         }
+        if (title != null && title.contains("simultaneous abilities") && interchangeable(all)) {
+            // Soul Warden three times over and six creatures entering: eighteen abilities that say the same thing.
+            // Whatever order they go on the stack, the result is the same, so nobody is asked.
+            return new OrderResult<>(all, false);
+        }
         JsonObject req = new JsonObject();
         req.addProperty("kind", "order");
         req.addProperty("title", title);
+        if (showRememberCheckbox) {
+            req.addProperty("canRemember", true);
+        }
         req.addProperty("top", top);
         req.addProperty("sourceCount", sourceCount);
         req.addProperty("remainingMin", remainingObjectsMin);
@@ -551,6 +1104,13 @@ final class BridgeGui extends AbstractGuiGame {
             req.add("card", writer.card(referenceCard));
         }
         JsonElement answer = ask(req);
+        // {"order": [...], "remember": true}: the same abilities triggering together again are put in this order unasked
+        boolean remember = false;
+        if (answer != null && answer.isJsonObject()) {
+            JsonObject a = answer.getAsJsonObject();
+            remember = showRememberCheckbox && a.has("remember") && a.get("remember").getAsBoolean();
+            answer = a.get("order");
+        }
         List<T> ordered = new ArrayList<>();
         if (answer != null && answer.isJsonArray()) {
             for (int i : indices(answer, all.size())) {
@@ -566,7 +1126,36 @@ final class BridgeGui extends AbstractGuiGame {
                 ordered.add(all.get(i));
             }
         }
-        return new OrderResult<>(ordered, false);
+        return new OrderResult<>(ordered, remember);
+    }
+
+    /**
+     * Simultaneous abilities whose order cannot matter: the same words from cards of the same name, none of them
+     * with a target. Forge only skips its question when the triggering object is the same too, which is never the
+     * case for "whenever another creature enters" and several creatures.
+     */
+    private static <T> boolean interchangeable(List<T> abilities) {
+        if (abilities == null || abilities.size() < 2) {
+            return false;
+        }
+        String first = null;
+        for (T o : abilities) {
+            if (!(o instanceof SpellAbilityView sa) || sa.getHostCard() == null) {
+                return false;
+            }
+            String text = String.valueOf(sa);
+            int context = text.indexOf(" [");
+            if (context > 0 && text.indexOf("Target", context) >= 0) {
+                return false;
+            }
+            String key = sa.getHostCard().getName() + "|" + (context > 0 ? text.substring(0, context) : text);
+            if (first == null) {
+                first = key;
+            } else if (!first.equals(key)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private int option(String kind, String title, String message, List<String> options, int defaultOption, CardView card) {
@@ -645,7 +1234,9 @@ final class BridgeGui extends AbstractGuiGame {
         req.addProperty("title", "Choose ability to play");
         req.addProperty("min", 0);
         req.addProperty("max", 1);
-        req.add("items", items(abilities, null));
+        JsonArray rows = items(abilities, null);
+        explainLoyaltyAbilities(hostCard, rows);
+        req.add("items", rows);
         req.add("preselected", new JsonArray());
         if (hostCard != null) {
             req.add("card", writer.card(hostCard));
@@ -656,6 +1247,49 @@ final class BridgeGui extends AbstractGuiGame {
         }
         SpellAbilityView sa = abilities.get(picked.get(0));
         return triggerEvent == null || sa.canPlay() ? sa : null;
+    }
+
+    private static final java.util.regex.Pattern LOYALTY_COST = java.util.regex.Pattern.compile("^\\s*([+\\-\u2212]?)(\\d+|X):");
+
+    /**
+     * A planeswalker's abilities: each row gets its loyalty cost apart from the words ("loyalty": "+1", "-3", "0"), and a
+     * row that cannot be chosen says why ("why"): used this turn already, not enough loyalty, or not the moment for it.
+     */
+    private void explainLoyaltyAbilities(CardView hostCard, JsonArray rows) {
+        try {
+            GameView gv = getGameView();
+            forge.game.Game game = gv == null ? null : gv.getGame();
+            forge.game.card.Card card = game == null || hostCard == null ? null : game.findById(hostCard.getId());
+            if (card == null || !card.isPlaneswalker()) {
+                return;
+            }
+            int loyalty = card.getCurrentLoyalty();
+            forge.game.player.Player turn = game.getPhaseHandler().getPlayerTurn();
+            PhaseType phase = game.getPhaseHandler().getPhase();
+            boolean myMain = turn != null && turn.equals(card.getController()) && phase != null && phase.isMain() && game.getStack().isEmpty();
+            for (JsonElement e : rows) {
+                JsonObject row = e.getAsJsonObject();
+                java.util.regex.Matcher m = LOYALTY_COST.matcher(row.get("label").getAsString());
+                if (!m.find()) {
+                    continue;
+                }
+                boolean minus = !m.group(1).isEmpty() && !"+".equals(m.group(1));
+                row.addProperty("loyalty", (minus ? "\u2212" : "0".equals(m.group(2)) ? "" : "+") + m.group(2));
+                if (!row.has("enabled") || row.get("enabled").getAsBoolean()) {
+                    continue;
+                }
+                int need = "X".equals(m.group(2)) ? 0 : Integer.parseInt(m.group(2));
+                if (card.getPlaneswalkerAbilityActivated() > 0) {
+                    row.addProperty("why", "Already used an ability this turn");
+                } else if (minus && need > loyalty) {
+                    row.addProperty("why", "Needs " + need + " loyalty, has " + loyalty);
+                } else if (!myMain) {
+                    row.addProperty("why", "Only in your main phase, with an empty stack");
+                }
+            }
+        } catch (RuntimeException ex) {
+            System.err.println("[bridge] loyalty abilities: " + ex);
+        }
     }
 
     private List<Integer> distribute(String title, int total, JsonArray targets, boolean atLeastOne, boolean maySkip, JsonObject extra) {
@@ -882,6 +1516,37 @@ final class BridgeGui extends AbstractGuiGame {
     private static final java.util.regex.Pattern VOTE_ENTRY = java.util.regex.Pattern.compile("(?:^|, )([^=\\[\\]]+)=\\[([^\\]]*)\\]");
 
     /** Card names without Forge's internal "(123)" id. */
+    private static final java.util.regex.Pattern SPEND_ENERGY = java.util.regex.Pattern.compile("Do you want to spend (\\d+) Energy counters?\\?");
+
+    /**
+     * Forge asks for energy that is not part of an activation cost (Satya's "sacrifice that token unless you pay",
+     * Harnessed Lightning) as "Do you want to spend 4 Energy counter?", with no word on what it is for or how much
+     * there is. Ask it the way activation costs are asked, "Pay {E}{E}{E}{E}? (You have 6 {E})", and add the
+     * ability on top of the stack when the question does not already carry its effect.
+     */
+    private String energyQuestion(String message) {
+        java.util.regex.Matcher m = message == null ? null : SPEND_ENERGY.matcher(message);
+        PlayerView local = me;
+        if (m == null || !m.find() || local == null) {
+            return message;
+        }
+        int amount = Integer.parseInt(m.group(1));
+        int have = local.getCounters(forge.game.card.CounterEnumType.ENERGY);
+        String cost = amount == 0 ? "Pay no {E}" : amount <= 6 ? "Pay " + "{E}".repeat(amount) : "Pay " + amount + " {E}";
+        String rest = message.substring(m.end()).trim();
+        if (rest.startsWith("-")) {
+            rest = rest.substring(1).trim();
+        }
+        if (rest.isEmpty()) {
+            GameView gv = getGameView();
+            StackItemView top = gv == null ? null : gv.peekStack();
+            if (top != null && top.getText() != null) {
+                rest = tidy(top.getText()).replaceAll("\\(\\[([^\\]]*)\\]\\)", "($1)").replaceAll("\\s*\\[[^\\]]*\\]\\s*$", "").trim();
+            }
+        }
+        return message.substring(0, m.start()) + cost + "? (You have " + have + " {E})" + (rest.isEmpty() ? "" : "\n" + rest);
+    }
+
     static String tidy(String s) {
         return s == null ? null : CARD_ID.matcher(s).replaceAll("");
     }
@@ -972,11 +1637,17 @@ final class BridgeGui extends AbstractGuiGame {
             me = myPlayers.get(0);
         }
         logSent = 0;
+        GameView gv = getGameView();
+        if (!watching && gv != null && gv.getGame() != null) {
+            watching = true;
+            writer.settle(gv.getGame());
+            gv.getGame().subscribeToEvents(new Watch(gv.getGame(), writer));
+            gv.getGame().subscribeToEvents(new Repeats(gv.getGame()));
+        }
         applyAiTuning();
         touch();
     }
 
-    /** Experiment switches, read from the environment: DEMONSTRATE_AI_SEARCH=max|standard|lite, DEMONSTRATE_AI_TIMEOUT=seconds. */
     /** The opponents' look-ahead from the lobby's difficulty: "off", "profile", "max", or null to leave Forge's setting. */
     private volatile String aiSearch;
 
@@ -984,6 +1655,7 @@ final class BridgeGui extends AbstractGuiGame {
         aiSearch = search;
     }
 
+    /** Experiment switches, read from the environment: DEMONSTRATE_AI_SEARCH=max|standard|lite, DEMONSTRATE_AI_TIMEOUT=seconds. */
     private void applyAiTuning() {
         GameView gv = getGameView();
         forge.game.Game game = gv == null ? null : gv.getGame();

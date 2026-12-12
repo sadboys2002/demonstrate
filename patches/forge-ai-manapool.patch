@@ -1,0 +1,170 @@
+diff --git a/forge-ai/src/main/java/forge/ai/SpellAbilityAi.java b/forge-ai/src/main/java/forge/ai/SpellAbilityAi.java
+index eb37c684..02033030 100644
+--- a/forge-ai/src/main/java/forge/ai/SpellAbilityAi.java
++++ b/forge-ai/src/main/java/forge/ai/SpellAbilityAi.java
+@@ -57,6 +57,16 @@ public abstract class SpellAbilityAi extends SpellAbilityEffect {
+     };
+ 
+     public final AiAbilityDecision canPlayWithSubs(final Player aiPlayer, final SpellAbility sa) {
++        final AiAbilityDecision decision = canPlayWithSubsAnyX(aiPlayer, sa);
++        // X has been chosen by now: a small one waits while the player's unspent mana stays
++        // or is small against what a whole turn's mana would make it (docs/open-bugs.md C4.1)
++        if (decision.willingToPlay() && (forge.ai.ability.ManaAi.smallXBetterBanked(aiPlayer, sa) || Resources.smallX(aiPlayer, sa))) {
++            return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
++        }
++        return decision;
++    }
++
++    private AiAbilityDecision canPlayWithSubsAnyX(final Player aiPlayer, final SpellAbility sa) {
+         AiAbilityDecision decision = canPlay(aiPlayer, sa);
+         if (!decision.willingToPlay() && !"PlayForSub".equals(sa.getParam("AILogic"))) {
+             return decision;
+diff --git a/forge-ai/src/main/java/forge/ai/ability/CountersPutAi.java b/forge-ai/src/main/java/forge/ai/ability/CountersPutAi.java
+index b60ca6f9..def7c263 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/CountersPutAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/CountersPutAi.java
+@@ -367,6 +367,12 @@ public class CountersPutAi extends CountersAi {
+                     }
+                 }
+ 
++                // Helix Pinnacle: no more than the counters still missing (X stopped at 99 of the 100, with mana left over)
++                final int missing = sa.usesTargeting() ? 0 : countersMissingForOwnCondition(source, type);
++                if (missing > 0 && amount > missing) {
++                    amount = missing;
++                }
++
+                 sa.setXManaCostPaid(amount);
+             } else if ("ExiledCreatureFromGraveCMC".equals(logic)) {
+                 // e.g. Necropolis
+@@ -593,6 +599,9 @@ public class CountersPutAi extends CountersAi {
+             if (sa.getTargets().isEmpty()) {
+                 return new AiAbilityDecision(0, AiPlayDecision.TargetingFailed);
+             }
++        } else if (givesItsPlayerCounters(ai, sa)) {
++            // "You get {E}" (Aether Refinery's {T} ability) names a player, not a card: the card checks below found no
++            // card and refused, so the fixed rules never activated it. Counters for the AI itself are always wanted.
+         } else {
+             final CounterType cType = CounterType.getType(type);
+             final CardCollection cards = AbilityUtils.getDefinedCards(source, sa.getParam("Defined"), sa)
+@@ -621,7 +630,11 @@ public class CountersPutAi extends CountersAi {
+             // each non +1/+1 counter on the card is a 10% chance of not
+             // activating this ability.
+ 
+-            if (!(type.equals("P1P1") || type.equals("M1M1") || type.equals("ICE")) && MyRandom.getRandom().nextFloat() < (.1 * currCounters)) {
++            // (not while the card itself is waiting for a number of them, as Helix Pinnacle is for 100: from the tenth
++            // counter on this never activated again, and the AI died with 239 mana floating and 74 counters)
++            if (!(type.equals("P1P1") || type.equals("M1M1") || type.equals("ICE"))
++                    && countersMissingForOwnCondition(cards.get(0), type) <= 0
++                    && MyRandom.getRandom().nextFloat() < (.1 * currCounters)) {
+                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+             }
+             // Instant +1/+1
+@@ -668,6 +681,33 @@ public class CountersPutAi extends CountersAi {
+         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+     }
+ 
++    private static final java.util.regex.Pattern COUNTERS_AT_LEAST = java.util.regex.Pattern.compile("counters_GE(\\d+)_([A-Za-z0-9]+)");
++
++    /**
++     * How many more counters of this type the card needs before one of its own triggers or static abilities counts
++     * ("if there are 100 or more tower counters on Helix Pinnacle", written IsPresent$ Card.Self+counters_GE100_TOWER);
++     * 0 when it asks for none or already has them.
++     */
++    static int countersMissingForOwnCondition(final Card card, final String type) {
++        int most = 0;
++        final List<forge.game.CardTraitBase> traits = Lists.newArrayList();
++        traits.addAll(card.getTriggers());
++        traits.addAll(card.getStaticAbilities());
++        for (final forge.game.CardTraitBase t : traits) {
++            final String present = t.getParam("IsPresent");
++            if (present == null || !present.contains("Card.Self")) {
++                continue;
++            }
++            final java.util.regex.Matcher m = COUNTERS_AT_LEAST.matcher(present);
++            while (m.find()) {
++                if (m.group(2).equalsIgnoreCase(type)) {
++                    most = Math.max(most, Integer.parseInt(m.group(1)));
++                }
++            }
++        }
++        return Math.max(0, most - card.getCounters(CounterType.getType(type)));
++    }
++
+     @Override
+     public AiAbilityDecision chkDrawback(Player ai, final SpellAbility sa) {
+         final Game game = ai.getGame();
+@@ -1288,4 +1328,17 @@ public class CountersPutAi extends CountersAi {
+ 
+         return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+     }
++
++    /** An untargeted ability that gives player counters (energy, experience) to the AI and to nobody else. */
++    private static boolean givesItsPlayerCounters(final Player ai, final SpellAbility sa) {
++        if (sa.isCurse() || !sa.hasParam("Defined") || !sa.isActivatedAbility()) {
++            return false;
++        }
++        final String type = sa.getParam("CounterType");
++        if (!"ENERGY".equals(type) && !"EXPERIENCE".equals(type)) {
++            return false;
++        }
++        final java.util.List<Player> players = AbilityUtils.getDefinedPlayers(sa.getHostCard(), sa.getParam("Defined"), sa);
++        return players.size() == 1 && players.get(0).equals(ai);
++    }
+ }
+diff --git a/forge-ai/src/main/java/forge/ai/ability/DrawAi.java b/forge-ai/src/main/java/forge/ai/ability/DrawAi.java
+index d5813480..4b1136b6 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/DrawAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/DrawAi.java
+@@ -558,6 +558,14 @@ public class DrawAi extends SpellAbilityAi {
+                         if (source.isInZone(ZoneType.Hand)) {
+                             numCards++; // the card will be spent
+                         }
++                        // a hand already over its maximum (Kruphix gone with nineteen cards in hand) made this
++                        // negative: Blue Sun's Zenith was cast for X = -11
++                        if (numCards <= 0) {
++                            if (!drawback && !mandatory) {
++                                return false;
++                            }
++                            numCards = 0;
++                        }
+                         root.setXManaCostPaid(numCards);
+                     } else {
+                         // Don't draw too many cards and then risk discarding cards at EOT
+@@ -678,8 +686,8 @@ public class DrawAi extends SpellAbilityAi {
+             return false; // The Second Doctor: the card is not worth an attack it wants to make
+         }
+         int numCards = sa.hasParam("NumCards") ? AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("NumCards"), sa) : 1;
+-        // AI shouldn't mill itself
+-        if (numCards < player.getZone(ZoneType.Library).size())
++        // AI shouldn't mill itself, nor take the card its next draw step needs ("you may draw" with two cards left)
++        if (numCards + 1 < player.getZone(ZoneType.Library).size())
+             return true;
+         // except it has Laboratory Maniac
+         return player.isCardInPlay("Laboratory Maniac");
+diff --git a/forge-ai/src/main/java/forge/ai/ability/ManaAi.java b/forge-ai/src/main/java/forge/ai/ability/ManaAi.java
+index 05fad177..1676570b 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/ManaAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/ManaAi.java
+@@ -249,6 +249,22 @@ public class ManaAi extends SpellAbilityAi {
+                 && (activateForTrigger || canRampPool(ai, sa.getHostCard()));   
+     }
+ 
++    /**
++     * An X spell that would be cast for X of 2 or less out of what is left over, by a player with six or more lands whose
++     * unspent mana is not lost (Kruphix, God of Horizons; Upwelling). That mana is still there next turn, on top of the
++     * lands, so the spell waits: Steelbane Hydra and Hydroid Krasis were cast for X=1 on turn 30 with Kruphix out.
++     */
++    public static boolean smallXBetterBanked(final Player ai, final SpellAbility sa) {
++        if (!sa.isSpell() || !sa.costHasManaX() || !ai.getGame().getStack().isEmpty()) {
++            return false;
++        }
++        final Integer x = sa.getRootAbility().getXManaCostPaid();
++        if (x == null || x > 2 || ai.getLandsInPlay().size() < 6) {
++            return false;
++        }
++        return canRampPool(ai, sa.getHostCard());
++    }
++
+     public static boolean canRampPool(Player ai, Card source) {
+         ManaPool mp = ai.getManaPool();
+         Mana test = null;

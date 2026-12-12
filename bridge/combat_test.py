@@ -57,6 +57,7 @@ class Bridge:
         t = m["t"]
         if t == "setupDone":
             self.setup_done = True
+            self.non_aggro = m.get("nonAggro", [])
         elif t == "state":
             self.state = m
             self.log = (getattr(self, "log", []) + [e["type"] + ": " + e["text"][:160].replace("\n", " ") for e in m["log"]])[-600:]
@@ -72,7 +73,7 @@ class Bridge:
             print("  ", t, m)
             self.notices = getattr(self, "notices", []) + [m]
         elif t == "crash":
-            print("   ENGINE CRASH:", m["message"].replace("\n", " | ")[:200]); check.failed += 1
+            print("   ENGINE CRASH:", m["message"]); check.failed += 1    # the whole stack trace: its top lines alone rarely say whose fault it was
         elif t == "gameOver":
             print("   GAME OVER:", m)
             for l in self.log[-14:]: print("      ", l)

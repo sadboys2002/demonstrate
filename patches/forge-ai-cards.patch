@@ -1,0 +1,190 @@
+diff --git a/forge-ai/src/main/java/forge/ai/LastWord.java b/forge-ai/src/main/java/forge/ai/LastWord.java
+new file mode 100644
+index 00000000..5261e100
+--- /dev/null
++++ b/forge-ai/src/main/java/forge/ai/LastWord.java
+@@ -0,0 +1,80 @@
++package forge.ai;
++
++import forge.ai.ability.AttachAi;
++import forge.game.card.Card;
++import forge.game.player.Player;
++import forge.game.spellability.SpellAbility;
++import forge.game.trigger.Trigger;
++import forge.game.trigger.TriggerType;
++
++/**
++ * The last check before a play of the AI's goes on the stack in the real game, with its targets chosen
++ * (docs/open-bugs.md, phase 8). The rules for a card are asked where the fixed rules weigh a play and where the
++ * look-ahead builds its candidates, but a play can reach the stack by more ways than those two: a shortcut that takes
++ * a play before anything is weighed, a candidate the look-ahead targets itself, a plan made earlier in the turn. What
++ * must never happen whoever chose it is asked here once more, and a play that is refused is not tried again this turn.
++ */
++public final class LastWord {
++    private LastWord() {
++    }
++
++    /** Why this play is not made, or null when nothing speaks against it. */
++    public static String refuses(final Player ai, final SpellAbility sa) {
++        if (sa == null || ai == null || !ai.isAI() || sa.isTrigger() || sa.isCopied() || sa.isLandAbility() || sa.isManaAbility()) {
++            return null;
++        }
++        if (SpecialCardAi.WinGuard.loopsBesideCantLose(ai, sa)) {
++            return "a loss at a life total beside \"you can't lose the game\" is a trigger that never ends";
++        }
++        if (SpecialCardAi.WinGuard.outsideItsLifeTotal(ai, sa)) {
++            return "not at this life total (the card's own AICastPreference)";
++        }
++        if (TableRead.feedsTheDying(ai, sa)) {
++            return "it gives life to a player who is close to going out";
++        }
++        if (sa.isSpell() && sa.getHostCard() != null && TableRead.cloneWaits(ai, sa.getHostCard())) {
++            return "the card it should copy for its win is still in hand";
++        }
++        if (SpecialCardAi.WinGuard.drawsOutLibrary(ai, sa)) {
++            return "it would draw the last card of its own library";
++        }
++        if (Resources.smallX(ai, sa)) {
++            return "X is too small for what a turn's mana gives";
++        }
++        return equip(ai, sa);
++    }
++
++    private static String equip(final Player ai, final SpellAbility sa) {
++        final Card equipment = sa.getHostCard();
++        if (!sa.isEquip() || equipment == null || !equipment.isEquipment() || !sa.usesTargeting()) {
++            return null;
++        }
++        final Card target = sa.getTargetCard();
++        if (target == null) {
++            return null;
++        }
++        final Card wearer = equipment.getEquipping();
++        if (target.equals(wearer)) {
++            return "it is already attached to that creature";
++        }
++        if (wearer != null && wearer.getController() == ai && sacrificesWhatItLeaves(equipment)) {
++            return "moving it sacrifices the creature that wears it";
++        }
++        if (target.getController() == ai && !target.isToken() && AttachAi.killsByToughness(equipment, target)
++                && !ComputerUtilCard.isUselessCreature(ai, target)) {
++            return "it would kill a creature card of its own";
++        }
++        return null;
++    }
++
++    /** "Whenever this becomes unattached from a permanent, sacrifice that permanent" (Grafted Exoskeleton). */
++    private static boolean sacrificesWhatItLeaves(final Card equipment) {
++        for (final Trigger t : equipment.getTriggers()) {
++            if (t.getMode() == TriggerType.Unattached && t.hasParam("Execute")
++                    && equipment.getSVar(t.getParam("Execute")).contains("Sacrifice")) {
++                return true;
++            }
++        }
++        return false;
++    }
++}
+diff --git a/forge-ai/src/main/java/forge/ai/ability/CopySpellAbilityAi.java b/forge-ai/src/main/java/forge/ai/ability/CopySpellAbilityAi.java
+index 9f74e58c..fc88fe73 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/CopySpellAbilityAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/CopySpellAbilityAi.java
+@@ -61,6 +61,11 @@ public class CopySpellAbilityAi extends SpellAbilityAi {
+                 }
+             }
+ 
++            if (top.getApi() == null) {
++                // a spell cast face down has no effect of its own to look up: the lookup threw a NullPointerException
++                // and the AI lost the decision (docs/open-bugs.md A14, Strionic Resonator beside a morph deck)
++                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
++            }
+             if (top.isWrapper() || top.isActivatedAbility()) {
+                 // Shouldn't even try with triggered or wrapped abilities at this time, will crash
+                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+diff --git a/forge-ai/src/main/java/forge/ai/ability/PumpAllAi.java b/forge-ai/src/main/java/forge/ai/ability/PumpAllAi.java
+index e84d70da..62a89b9a 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/PumpAllAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/PumpAllAi.java
+@@ -123,6 +123,15 @@ public class PumpAllAi extends PumpAiBase {
+             return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+         } // end Curse
+ 
++        if (combat != null && phase == PhaseType.COMBAT_DECLARE_BLOCKERS && !game.getPhaseHandler().isPlayerTurn(ai)
++                && game.getStack().isEmpty() && !keywords.contains("Lifelink")
++                && ComputerUtilCombat.wouldLoseLife(ai, combat) && ComputerUtilCombat.lifeThatWouldRemain(ai, combat) < 1
++                && ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()) {
++            // the blocks are made and what was not blocked kills the AI: saving the blocker saves nothing
++            // (docs/open-bugs.md C2.5b, Heroic Intervention for the commander that blocked one of four Slivers at 2 life)
++            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
++        }
++
+         if (!game.getStack().isEmpty()) {
+             boolean result = pumpAgainstRemoval(ai, sa, comp);
+             return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameSimulator.java b/forge-ai/src/main/java/forge/ai/simulation/GameSimulator.java
+index e954b980..c29b1cbf 100644
+--- a/forge-ai/src/main/java/forge/ai/simulation/GameSimulator.java
++++ b/forge-ai/src/main/java/forge/ai/simulation/GameSimulator.java
+@@ -255,6 +255,9 @@ public class GameSimulator {
+ 
+             debugPrint("Found SA " + sa + " on host card " + sa.getHostCard() + " with owner:"+ sa.getHostCard().getOwner());
+             sa.setActivatingPlayer(aiPlayer);
++            if (!copier.hasItsStackTargets(origSa)) {
++                return new Score(Integer.MIN_VALUE); // aimed at an ability on the stack, which the copy does not have
++            }
+ 
+             simGame.copyLastState();
+             boolean success = ComputerUtil.handlePlayingSpellAbility(aiPlayer, sa, playingSa -> {
+@@ -346,6 +349,9 @@ public class GameSimulator {
+                 return false;
+             }
+             sa.setActivatingPlayer(aiPlayer);
++            if (!copier.hasItsStackTargets(origSa)) {
++                return false; // aimed at an ability on the stack, which the copy does not have
++            }
+ 
+             simGame.copyLastState();
+             boolean success = ComputerUtil.handlePlayingSpellAbility(aiPlayer, sa,
+diff --git a/forge-game/src/main/java/forge/game/Game.java b/forge-game/src/main/java/forge/game/Game.java
+index d10278d9..14f8ca17 100644
+--- a/forge-game/src/main/java/forge/game/Game.java
++++ b/forge-game/src/main/java/forge/game/Game.java
+@@ -1473,6 +1473,10 @@ public class Game {
+         globalDamageHistory.add(cdh);
+         damageThisTurnLKI.put(dmg, Pair.of(source, target));
+     }
++    /** For a copy of the game: who dealt a damage entry the copy shares with the game it was made from. */
++    public void putDamageLKI(Pair<Integer, Boolean> dmg, Card source, GameEntity target) {
++        damageThisTurnLKI.put(dmg, Pair.of(source, target));
++    }
+     public void clearGlobalDamageHistory() {
+         globalDamageHistory.clear();
+         damageThisTurnLKI.clear();
+diff --git a/forge-game/src/main/java/forge/game/GameEntity.java b/forge-game/src/main/java/forge/game/GameEntity.java
+index 31487d6d..5101f562 100644
+--- a/forge-game/src/main/java/forge/game/GameEntity.java
++++ b/forge-game/src/main/java/forge/game/GameEntity.java
+@@ -383,7 +383,8 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
+             if (isCombat != null && dmg.getRight() != isCombat) {
+                 continue;
+             }
+-            if (source != null && !getGame().getDamageLKI(dmg).getLeft().equalsWithGameTimestamp(source)) {
++            if (source != null && (getGame().getDamageLKI(dmg) == null
++                    || !getGame().getDamageLKI(dmg).getLeft().equalsWithGameTimestamp(source))) {
+                 continue;
+             }
+             num += dmg.getLeft();
+diff --git a/forge-game/src/main/java/forge/game/card/CardView.java b/forge-game/src/main/java/forge/game/card/CardView.java
+index 345d760c..98c579f8 100644
+--- a/forge-game/src/main/java/forge/game/card/CardView.java
++++ b/forge-game/src/main/java/forge/game/card/CardView.java
+@@ -1051,7 +1051,9 @@ public class CardView extends GameEntityView {
+             for (int i = 0; i < mergedCards.size(); i++) {
+                 final Card card = mergedCards.get(i);
+                 if (i == 0) { //get the original view of the top card
+-                    if (!card.isFaceDown())
++                    // a token on top of the pile has no printed card to show (a NullPointerException in the AI's
++                    // look-ahead, docs/open-bugs.md phase 8: a creature mutated onto a token)
++                    if (!card.isFaceDown() && c.getPaperCard() != null)
+                         mergedCollection.add(Card.getCardForUi(c.getPaperCard()));
+                     else
+                         mergedCollection.add(card);

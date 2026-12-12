@@ -1,0 +1,313 @@
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java b/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
+index 54500237..ccce28f2 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java
+@@ -1735,6 +1735,11 @@ public class ComputerUtilMana {
+             return false;
+         }
+ 
++        // the lands that pay for the life gain a permanent is being cast for (docs/open-bugs.md C2.4)
++        if (AiCardMemory.isRememberedCard(ai, sourceCard, AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_LIFE_GAIN)) {
++            return true;
++        }
++
+         final AiController flatMcAi = ((PlayerControllerAi)ai.getController()).getAi();
+         if (flatMcAi.flatMonteCarloActive()) {
+             // Flat Monte Carlo compares plays with every source free, and the heuristics reserve sources for the "next
+@@ -2294,10 +2299,91 @@ public class ComputerUtilMana {
+         return damage;
+     }
+ 
++    /**
++     * The Treasures the AI must not spend as mana, because it controls a permanent that wins the game with enough
++     * of them: a trigger that needs N or more Treasures and wins (Revel in Riches: the first N are kept, any beyond
++     * that may be spent), or a win-the-game Aura on one of its Treasures (Mechanized Production copies the enchanted
++     * Treasure every upkeep and wins at eight artifacts of one name: all of them are kept).
++     * The same holds for such a card that is still in the AI's hand, once the Treasures are within three of its number
++     * and the AI's lands can pay for the card: before that, Treasures are the mana that gets it cast.
++     */
++    static Set<Card> hoardedTreasures(final Player ai) {
++        int keep = 0;
++        final List<Card> treasures = new ArrayList<>();
++        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++            if (c.getType().hasSubtype("Treasure")) {
++                treasures.add(c);
++                for (final Card aura : c.getEnchantedBy()) {
++                    if (aura.getController() == ai && winsGame(aura)) {
++                        keep = Integer.MAX_VALUE;
++                    }
++                }
++            }
++            keep = Math.max(keep, treasuresToWin(c));
++        }
++        if (keep == 0 && !treasures.isEmpty()) {
++            for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
++                final int need = treasuresToWin(c);
++                if (need > 0 && need != Integer.MAX_VALUE && treasures.size() >= need - 3
++                        && ai.getLandsInPlay().size() >= c.getCMC()) {
++                    keep = Math.max(keep, need);
++                }
++            }
++        }
++        if (keep == 0 || treasures.isEmpty()) {
++            return Collections.emptySet();
++        }
++        // enchanted Treasures first: they are the last ones to give up
++        treasures.sort(Comparator.comparing((Card c) -> !c.isEnchanted()));
++        return new HashSet<>(treasures.subList(0, Math.min(keep, treasures.size())));
++    }
++
++    /** The number of Treasures a card's "if you control N or more Treasures, you win the game" asks for, or 0. */
++    static int treasuresToWin(final Card c) {
++        int need = 0;
++        for (final Trigger t : c.getTriggers()) {
++            final String present = t.getParam("IsPresent");
++            final String compare = t.getParam("PresentCompare");
++            if (present == null || compare == null || !present.contains("Treasure") || !compare.startsWith("GE")
++                    || !t.hasParam("Execute") || !c.getSVar(t.getParam("Execute")).contains("WinsGame")) {
++                continue;
++            }
++            try {
++                need = Math.max(need, Integer.parseInt(compare.substring(2)));
++            } catch (final NumberFormatException ex) {
++                need = Integer.MAX_VALUE;
++            }
++        }
++        return need;
++    }
++
++    private static boolean winsGame(final Card c) {
++        for (final Trigger t : c.getTriggers()) {
++            String sub = t.getParam("Execute");
++            // follow the chain of sub-abilities the trigger runs
++            for (int depth = 0; sub != null && depth < 6; depth++) {
++                final String script = c.getSVar(sub);
++                if (script.contains("WinsGame")) {
++                    return true;
++                }
++                final java.util.regex.Matcher m = java.util.regex.Pattern.compile("SubAbility\\$ (\\w+)").matcher(script);
++                sub = m.find() ? m.group(1) : null;
++            }
++        }
++        return false;
++    }
++
+     public static CardCollection getAvailableManaSources(final Player ai, final boolean checkPlayable) {
+         final CardCollectionView list = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand),
+                 ai.getCardsIn(ZoneType.Command));
++        final Set<Card> hoard = ai.isAI() ? hoardedTreasures(ai) : Collections.<Card>emptySet();
+         final List<Card> manaSources = CardLists.filter(list, c -> {
++            if (hoard.contains(c)) {
++                return false; // a Treasure the AI is saving for a card that wins with enough of them (Revel in Riches)
++            }
++            if (ai.isAI() && SpecialCardAi.MazesEnd.heldForTheWin(ai, c)) {
++                return false; // Maze's End with the tenth Gate in the library: its other ability wins, it is not tapped for mana
++            }
+             if (ai.isAI() && ComputerUtil.sacrificePunished(ai, c) && c.isInZone(ZoneType.Battlefield)) {
+                 return false; // a Treasure that gives the AI poison counters when it is sacrificed (Bloodroot Apothecary)
+             }
+diff --git a/forge-ai/src/main/java/forge/ai/ability/AttachAi.java b/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
+index 99cc2609..85ca2f8d 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/AttachAi.java
+@@ -820,7 +820,7 @@ public class AttachAi extends SpellAbilityAi {
+             return null;
+         }
+         if ("Pump".equals(logic) || "Animate".equals(logic) || "Curiosity".equals(logic) || "MoveTgtAura".equals(logic)
+-                || "MoveAllAuras".equals(logic)) {
++                || "MoveAllAuras".equals(logic) || "MostCopies".equals(logic)) {
+             return ai;
+         }
+         return AiAttackController.choosePreferredDefenderPlayer(ai);
+@@ -861,6 +861,30 @@ public class AttachAi extends SpellAbilityAi {
+      * @param list          the initial valid list
+      * @return the card
+      */
++    /**
++     * For an Aura that counts permanents with the same name as the one it enchants (Mechanized Production wins at
++     * eight artifacts of one name and adds a copy each upkeep): the candidate the AI already has the most copies of,
++     * a Treasure among four rather than a lone mana rock. Among equals, the cheapest one, which is missed least if
++     * the Aura is answered.
++     */
++    private static Card attachAIMostCopiesPreference(final Player ai, final List<Card> list) {
++        Card best = null;
++        int bestCopies = 0;
++        for (final Card c : list) {
++            int copies = 0;
++            for (final Card other : ai.getCardsIn(ZoneType.Battlefield)) {
++                if (other.getName().equals(c.getName()) && other.getType().getCoreTypes().equals(c.getType().getCoreTypes())) {
++                    copies++;
++                }
++            }
++            if (best == null || copies > bestCopies || (copies == bestCopies && c.getCMC() < best.getCMC())) {
++                best = c;
++                bestCopies = copies;
++            }
++        }
++        return best;
++    }
++
+     private static Card attachAIHighestEvaluationPreference(final List<Card> list) {
+         return ComputerUtilCard.getBestAI(list);
+     }
+@@ -1186,10 +1210,71 @@ public class AttachAi extends SpellAbilityAi {
+         return best;
+     }
+ 
++    /** What the equipment takes off its creature's toughness (Skullclamp: 1), or 0. */
++    private static int toughnessMalus(final Card equipment) {
++        int malus = 0;
++        for (final StaticAbility st : equipment.getStaticAbilities()) {
++            if (st.checkMode(StaticAbilityMode.Continuous) && affectsAttached(st, "EquippedBy") && st.hasParam("AddToughness")) {
++                try {
++                    malus -= AbilityUtils.calculateAmount(equipment, st.getParam("AddToughness"), st);
++                } catch (final RuntimeException ex) {
++                    return 0;
++                }
++            }
++        }
++        return Math.max(0, malus);
++    }
++
++    /** Whether the creature dies of the toughness the equipment takes off it. */
++    public static boolean killsByToughness(final Card equipment, final Card creature) {
++        final int malus = equipment.isEquipment() ? toughnessMalus(equipment) : 0;
++        return malus > 0 && creature.isCreature() && creature.getNetToughness() - creature.getDamage() <= malus;
++    }
++
++    private static boolean drawsWhenItsCreatureDies(final Card equipment) {
++        for (final Trigger t : equipment.getTriggers()) {
++            if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))
++                    && "Graveyard".equals(t.getParam("Destination")) && t.getParamOrDefault("ValidCard", "").contains("EquippedBy")) {
++                final SpellAbility ab = t.ensureAbility();
++                if (ab != null && ab.getApi() == ApiType.Draw && "You".equals(ab.getParamOrDefault("Defined", "You"))) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    /**
++     * Skullclamp ("equipped creature gets +1/-1; whenever it dies, draw two cards") and a creature token of the AI's
++     * that dies of it: two cards for one mana and a token. Forge's rule below takes every creature the equipment
++     * would kill out of the choice, so in the games it never went on a token (0 of 17 equips, docs/open-bugs.md
++     * C4.4) and sat on the deck's best creature instead. The cheapest such token, or null; none while the library
++     * is nearly empty.
++     */
++    public static Card tokenToCashIn(final Player ai, final Card equipment, final Iterable<Card> list) {
++        if (!equipment.isEquipment() || toughnessMalus(equipment) == 0 || !drawsWhenItsCreatureDies(equipment)
++                || ai.getCardsIn(ZoneType.Library).size() < 6) {
++            return null;
++        }
++        Card best = null;
++        for (final Card c : list) {
++            if (c.isToken() && c.isCreature() && c.getController() == ai && killsByToughness(equipment, c)
++                    && !c.equals(equipment.getEquipping())
++                    && (best == null || ComputerUtilCard.evaluateCreature(c) < ComputerUtilCard.evaluateCreature(best))) {
++                best = c;
++            }
++        }
++        return best;
++    }
++
+     private static Card attachAIPumpPreference(final Player ai, final SpellAbility sa, final List<Card> list, final boolean mandatory, final Card attachSource) {
+         if ("SplinterTwin".equals(attachSource.getSVar("AttachAIPick"))) {
+             return attachAICopyEnabler(ai, list);
+         }
++        final Card cashIn = tokenToCashIn(ai, attachSource, list);
++        if (cashIn != null) {
++            return cashIn;
++        }
+         // AI For choosing a Card to Pump
+         Card card = null;
+         List<Card> magnetList = null;
+@@ -1484,6 +1569,9 @@ public class AttachAi extends SpellAbilityAi {
+         Card c = attachGeneralAI(aiPlayer, sa, prefList, mandatory, attachSource, sa.getParam("AILogic"));
+ 
+         AiController aic = ((PlayerControllerAi)aiPlayer.getController()).getAi();
++        if (c != null && c.equals(tokenToCashIn(aiPlayer, attachSource, prefList))) {
++            return c; // Skullclamp moves to the token that dies of it whatever it sits on now: that is its use
++        }
+         if (c != null && attachSource.isEquipment()
+                 && attachSource.isEquipping()
+                 && attachSource.getEquipping().getController() == aiPlayer) {
+@@ -1602,6 +1690,8 @@ public class AttachAi extends SpellAbilityAi {
+             c = attachAISpecificCardPreference(sa, prefList, mandatory, attachSource);
+         } else if ("HighestEvaluation".equals(logic)) {
+             c = attachAIHighestEvaluationPreference(prefList);
++        } else if ("MostCopies".equals(logic)) {
++            c = attachAIMostCopiesPreference(ai, prefList);
+         }
+ 
+         // Consider exceptional cases which break the normal evaluation rules
+diff --git a/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java b/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
+index e70de360..18384706 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/ChangeZoneAi.java
+@@ -1213,6 +1213,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
+         CardCollection list = CardLists.getTargetableCards(game.getCardsIn(origin), sa);
+ 
+         list = ComputerUtil.filterAITgts(sa, ai, list, true);
++        if (!mandatory) {
++            // Swords to Plowshares gave a player at 14 life the 5 they survived the next attack on (docs/open-bugs.md C3.3)
++            list = forge.ai.TableRead.withoutLifeForTheDying(ai, sa, list);
++        }
+ 
+         if (source.isInZone(ZoneType.Hand)) {
+             list = CardLists.filter(list, CardPredicates.nameNotEquals(source.getName())); // Don't get the same card back.
+@@ -1410,7 +1414,7 @@ public class ChangeZoneAi extends SpellAbilityAi {
+             } else if (sa.hasParam("AttachedTo")) {
+                 list = CardLists.filter(list, c -> {
+                     // only use good auras
+-                    return !c.isAura() || "Pump".equals(c.getSVar("AttachAILogic"));
++                    return !c.isAura() || "Pump".equals(c.getSVar("AttachAILogic")) || "MostCopies".equals(c.getSVar("AttachAILogic"));
+                 });
+             }
+         }
+@@ -2132,6 +2136,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
+         if (goblin != null) {
+             return goblin; // Boggart Harbinger for Conspicuous Snoop: Kiki-Jiki, then Sling-Gang Lieutenant
+         }
++        // A search of its own library for its hand or the battlefield takes what its deck wins by: any-land tutors
++        // found Maze's End in 3 of 19 cases, "basic land or Gate" took a basic 6 times of 6 (docs/open-bugs.md C3.6).
++        if (player.equals(decider) && origin.contains(ZoneType.Library)
++                && (destination.equals(ZoneType.Hand) || destination.equals(ZoneType.Battlefield))) {
++            final Card forWin = forge.ai.TableRead.fetchForWin(decider, CardLists.filter(fetchList, c -> c.getOwner() == decider));
++            if (forWin != null) {
++                return forWin;
++            }
++        }
+         // an opponent choosing between cards revealed from outside the game (Extrapolate the Impossible, Wish-like
+         // effects with a chooser) hands over the worse one
+         if (player.isOpponentOf(decider) && ZoneType.Hand.equals(destination) && origin.contains(ZoneType.Sideboard)) {
+@@ -2263,7 +2276,15 @@ public class ChangeZoneAi extends SpellAbilityAi {
+                     }
+                 }
+ 
+-                c = ComputerUtilCard.getWorstAI(fetchList);
++                // not the card that loses the game when it leaves (Lich's Mastery exiled to its own trigger), and
++                // from "a permanent you control or a card from your hand or graveyard" the graveyard first
++                fetchList = SpecialCardAi.WinGuard.withoutLifelines(decider, fetchList);
++                if (ZoneType.Exile.equals(destination) && origin.contains(ZoneType.Graveyard) && sa.hasParam("Mandatory")) {
++                    c = SpecialCardAi.WinGuard.freeToExile(fetchList);
++                }
++                if (c == null) {
++                    c = ComputerUtilCard.getWorstAI(fetchList);
++                }
+                 if (ComputerUtilAbility.getAbilitySourceName(sa).equals("Temur Sabertooth")) {
+                     Card tobounce = canBouncePermanent(player, sa, fetchList);
+                     if (tobounce != null) {
+diff --git a/forge-gui/res/cardsfolder/m/mechanized_production.txt b/forge-gui/res/cardsfolder/m/mechanized_production.txt
+index c1f9d79b..43763b56 100644
+--- a/forge-gui/res/cardsfolder/m/mechanized_production.txt
++++ b/forge-gui/res/cardsfolder/m/mechanized_production.txt
+@@ -2,7 +2,7 @@ Name:Mechanized Production
+ ManaCost:2 U U
+ Types:Enchantment Aura
+ K:Enchant:Artifact.YouCtrl:artifact you control
+-SVar:AttachAILogic:Pump
++SVar:AttachAILogic:MostCopies
+ T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigCopyPermanent | TriggerDescription$ At the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if you control eight or more artifacts with the same name as one another, you win the game.
+ SVar:TrigCopyPermanent:DB$ CopyPermanent | Defined$ Enchanted | SubAbility$ DBWin
+ SVar:DBWin:DB$ WinsGame | Defined$ You | ConditionCheckSVar$ X | ConditionSVarCompare$ GE8

@@ -1,0 +1,506 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiBlockController.java b/forge-ai/src/main/java/forge/ai/AiBlockController.java
+index 4dfcdd59..b3c33dc8 100644
+--- a/forge-ai/src/main/java/forge/ai/AiBlockController.java
++++ b/forge-ai/src/main/java/forge/ai/AiBlockController.java
+@@ -80,6 +80,191 @@ public class AiBlockController {
+         ai = p;
+     }
+ 
++    // ---- the rest of the round (docs/open-bugs.md C2.1)
++    //
++    // Danger was only ever judged for the combat at hand: "would this attack leave me under 4 life". With three
++    // opponents the attack at hand is the first of up to three before the AI untaps, and its blockers are what it has
++    // for all of them. So the opponents who still play before the AI's next turn are looked at too: the worst that one
++    // of them could deal with everything it has, past the blockers this combat leaves standing. (One of them, not all:
++    // each has two other players to attack.) A block that dies here is then weighed against the attacker it could
++    // have stopped later.
++
++    /** The opponents whose turns come before the AI's own; empty in a predicted combat and in a two-player game. */
++    private List<Player> laterAttackers = new ArrayList<>();
++    private final Map<Set<Card>, Integer> laterThreatCache = new HashMap<>();
++
++    private List<Player> opponentsStillToAttack(final Combat combat) {
++        final List<Player> result = new ArrayList<>();
++        final Player attacking = combat.getAttackingPlayer();
++        if (checkingOther || attacking == null || !ai.getController().isAI() || combat != ai.getGame().getCombat()
++                || !ai.canLoseLife() || ai.cantLoseForZeroOrLessLife()) {
++            return result;
++        }
++        Player p = ai.getGame().getNextPlayerAfter(attacking);
++        for (int i = 0; p != null && p != ai && p != attacking && i < 8; i++) {
++            if (p.isOpponentOf(ai)) {
++                result.add(p);
++            }
++            p = ai.getGame().getNextPlayerAfter(p);
++        }
++        return result;
++    }
++
++    /** What the most dangerous of the opponents still to attack could deal to the AI before it untaps. */
++    private int laterThreat(final Combat combat) {
++        if (laterAttackers.isEmpty()) {
++            return 0;
++        }
++        // tapped creatures stay tapped until the AI's own turn; a blocker that dies now is gone
++        final List<Card> home = new ArrayList<>();
++        for (final Card c : ai.getCreaturesInPlay()) {
++            if (c.isTapped() || (combat.isBlocking(c) && ComputerUtilCombat.blockerWouldBeDestroyed(ai, c, combat))) {
++                continue;
++            }
++            home.add(c);
++        }
++        final Set<Card> key = new HashSet<>(home);
++        final Integer known = laterThreatCache.get(key);
++        if (known != null) {
++            return known;
++        }
++        int worst = 0;
++        for (final Player opp : laterAttackers) {
++            final List<Card> coming = CardLists.filter(opp.getCreaturesInPlay(),
++                    c -> c.getNetCombatDamage() > 0 && ComputerUtilCombat.canAttackNextTurn(c, ai));
++            CardLists.sortByPowerDesc(coming);
++            final List<Card> free = new ArrayList<>(home);
++            int damage = 0;
++            for (final Card attacker : coming) {
++                Card blocker = null;
++                for (final Card b : free) {
++                    if (CombatUtil.canBlock(attacker, b)) {
++                        blocker = b;
++                        break;
++                    }
++                }
++                if (blocker == null) {
++                    damage += ComputerUtilCombat.damageIfUnblocked(attacker, ai, null, true);
++                } else {
++                    free.remove(blocker);
++                    if (attacker.hasKeyword(Keyword.TRAMPLE)) {
++                        damage += Math.max(0, ComputerUtilCombat.getAttack(attacker) - ComputerUtilCombat.shieldDamage(attacker, blocker));
++                    }
++                }
++            }
++            worst = Math.max(worst, damage);
++        }
++        laterThreatCache.put(key, worst);
++        return worst;
++    }
++
++    /** The AI's life after this combat and the worst of the attacks still to come this round. */
++    private int lifeAfterRound(final Combat combat) {
++        return ComputerUtilCombat.lifeThatWouldRemain(ai, combat) - laterThreat(combat);
++    }
++
++    private boolean inRoundDanger(final Combat combat) {
++        if (laterAttackers.isEmpty() || laterThreat(combat) <= 0) {
++            return false;
++        }
++        return lifeAfterRound(combat) < Math.min(AiProfileUtil.getIntProperty(ai, AiProps.AI_IN_DANGER_THRESHOLD), ai.getLife());
++    }
++
++    private boolean inDanger(final Combat combat) {
++        return ComputerUtilCombat.lifeInDanger(ai, combat) || inRoundDanger(combat);
++    }
++
++    private boolean inSeriousDanger(final Combat combat) {
++        return ComputerUtilCombat.lifeInSeriousDanger(ai, combat)
++                || (!laterAttackers.isEmpty() && laterThreat(combat) > 0 && lifeAfterRound(combat) < 1);
++    }
++
++    /**
++     * With life at stake over the round, a block in which the blocker dies is taken back when the AI ends the round
++     * no better off for it: at 5 life a Grizzly Bears traded with an attacking Grizzly Bears, and the next player's
++     * Craw Wurm found nobody in its way.
++     */
++    private void keepBlockersForLaterAttackers(final Combat combat) {
++        if (laterAttackers.isEmpty()) {
++            return;
++        }
++        for (final Card blocker : CardLists.filterControlledBy(combat.getAllBlockers(), ai)) {
++            AITimeoutTracker.check();
++            if (laterThreat(combat) <= 0 || !(inRoundDanger(combat) || ComputerUtilCombat.lifeInDanger(ai, combat))) {
++                return;
++            }
++            if (!combat.isBlocking(blocker) || !ComputerUtilCombat.blockerWouldBeDestroyed(ai, blocker, combat)
++                    || CombatUtil.mustBlockAnAttacker(blocker, combat, null) || StaticAbilityMustBlock.blocksEachCombatIfAble(blocker)) {
++                continue;
++            }
++            final int with = lifeAfterRound(combat);
++            final CardCollection blocked = combat.getAttackersBlockedBy(blocker);
++            if (ComputerUtilCombat.resultingPoison(ai, combat) >= ai.getGame().getRules().getPoisonCountersToLose()) {
++                continue;
++            }
++            combat.removeFromCombat(blocker);
++            final boolean lost = ComputerUtilCombat.lifeInSeriousDanger(ai, combat);
++            if (!lost && lifeAfterRound(combat) >= with) {
++                attackersLeft.addAll(CardLists.filter(blocked, a -> !combat.isBlocked(a) && !attackersLeft.contains(a)));
++                continue; // better kept for what is still to come
++            }
++            for (final Card attacker : blocked) {
++                combat.addBlocker(attacker, blocker);
++            }
++        }
++    }
++
++    // ---- cards the AI is in the game through (docs/open-bugs.md C2.2, C2.3)
++
++    /** Without the creatures that say "you can't lose the game": Platinum Angel blocks only where it survives. */
++    private List<Card> withoutKeepers(final List<Card> blockers) {
++        final List<Card> rest = new ArrayList<>(blockers);
++        rest.removeIf(ComputerUtilCombat::keepsControllerIn);
++        return rest;
++    }
++
++    /**
++     * At 0 or less life behind an emblem that counts one planeswalker (Gideon of the Trials), damage to that
++     * planeswalker is what loses the game: its attackers are blocked, the biggest first, by whatever can block them,
++     * until what gets through no longer takes its last loyalty.
++     */
++    private void defendLifelineWalkers(final Combat combat) {
++        for (final Card walker : ComputerUtilCombat.lifelineWalkers(ai)) {
++            final CardCollection coming = combat.getAttackersOf(walker);
++            CardLists.sortByPowerDesc(coming);
++            for (final Card attacker : coming) {
++                AITimeoutTracker.check();
++                int damage = 0;
++                for (final Card a : coming) {
++                    final List<Card> blockers = combat.getBlockers(a);
++                    if (blockers.isEmpty()) {
++                        damage += ComputerUtilCombat.predictDamageTo(walker, a.getNetCombatDamage(), a, true);
++                    } else if (a.hasKeyword(Keyword.TRAMPLE)) {
++                        damage += Math.max(0, ComputerUtilCombat.getAttack(a) - ComputerUtilCombat.totalShieldDamage(a, blockers));
++                    }
++                }
++                if (damage < walker.getCounters(CounterEnumType.LOYALTY)) {
++                    break;
++                }
++                if (combat.isBlocked(attacker) || CombatUtil.getMinNumBlockersForAttacker(attacker, ai) > 1) {
++                    continue;
++                }
++                final List<Card> able = new ArrayList<>();
++                for (final Card b : ai.getCreaturesInPlay()) {
++                    if (!combat.isBlocking(b) && CombatUtil.canBlock(b, combat) && CombatUtil.canBlock(attacker, b, combat)) {
++                        able.add(b);
++                    }
++                }
++                if (able.isEmpty()) {
++                    continue;
++                }
++                final List<Card> safe = getSafeBlockers(combat, attacker, able);
++                combat.addBlocker(attacker, ComputerUtilCard.getWorstCreatureAI(safe.isEmpty() ? able : safe));
++                attackersLeft.remove(attacker);
++            }
++        }
++    }
++
+     // finds the creatures able to block the attacker
+     private static List<Card> getPossibleBlockers(final Combat combat, final Card attacker, final List<Card> blockersLeft, final boolean solo) {
+         final List<Card> blockers = new ArrayList<>();
+@@ -177,7 +362,7 @@ public class AiBlockController {
+         }
+         CardLists.sortByPowerDesc(firstAttacker);
+ 
+-        if (!sortedAttackers.isEmpty() && !firstAttacker.isEmpty() && ComputerUtilCombat.lifeInDanger(ai, combat)) {
++        if (!sortedAttackers.isEmpty() && !firstAttacker.isEmpty() && inDanger(combat)) {
+             // add creatures attacking the Player to the front of the list
+             sortedAttackers.addAll(0, firstAttacker);
+         } else {
+@@ -239,6 +424,7 @@ public class AiBlockController {
+             } // no safe blockers
+             else {
+                 // 3.Blockers that can destroy the attacker and have an upside when dying
++                blockers.removeIf(ComputerUtilCombat::keepsControllerIn); // Platinum Angel is not traded away
+                 killingBlockers = getKillingBlockers(combat, attacker, blockers);
+                 for (Card b : killingBlockers) {
+                     if ((b.hasKeyword(Keyword.UNDYING) && b.getCounters(CounterEnumType.P1P1) == 0) || b.hasSVar("SacMe")
+@@ -444,6 +630,9 @@ public class AiBlockController {
+                     return false;
+                 }
+                 // a blocker destroyed before it deals its damage can't help the gang kill the attacker
++                if (ComputerUtilCombat.keepsControllerIn(c)) {
++                    return false;
++                }
+                 return (lifeInDanger || wouldLikeToRandomlyTrade(attacker, c, combat)
+                         || ComputerUtilCard.evaluateCreature(c) + diff < ComputerUtilCard.evaluateCreature(attacker))
+                         && !ComputerUtilCombat.canDestroyBlockerBeforeFirstStrike(c, attacker, false);
+@@ -479,7 +668,7 @@ public class AiBlockController {
+                         // only one blocker can be killed
+                         || currentValue + addedValue - 50 <= evalAttackerValue
+                         // or attacker is worth more
+-                        || (lifeInDanger && ComputerUtilCombat.lifeInDanger(ai, combat)))
++                        || (lifeInDanger && inDanger(combat)))
+                         // or life is in danger
+                         && CombatUtil.canBlock(attacker, blocker, combat)) {
+                     // this is needed for attackers that can't be blocked by more than 1
+@@ -534,7 +723,7 @@ public class AiBlockController {
+                             // or attacker is worth more
+                             || (thirdBlocker.isToken() && absorbedDamage2 + absorbedDamage > netCombatDamage)
+                             // or third blocker is a token and no more than two blockers will die, one of which is the third blocker (token)
+-                            || (lifeInDanger && ComputerUtilCombat.lifeInDanger(ai, combat)))
++                            || (lifeInDanger && inDanger(combat)))
+                             // or life is in danger
+                             && CombatUtil.canBlock(attacker, secondBlocker, combat)
+                             && CombatUtil.canBlock(attacker, thirdBlocker, combat)) {
+@@ -619,7 +808,7 @@ public class AiBlockController {
+                 continue;
+             }
+ 
+-            List<Card> possibleBlockers = getPossibleBlockers(combat, attacker, blockersLeft, true);
++            List<Card> possibleBlockers = withoutKeepers(getPossibleBlockers(combat, attacker, blockersLeft, true));
+             killingBlockers = getKillingBlockers(combat, attacker, possibleBlockers);
+ 
+             if (!killingBlockers.isEmpty()) {
+@@ -627,7 +816,7 @@ public class AiBlockController {
+ 
+                 if (lifeInDanger && needsRefresh) {
+                     // is it very likely to end up in danger again if we weren't already?
+-                    lifeInDanger = ComputerUtilCombat.lifeInDanger(ai, combat);
++                    lifeInDanger = inDanger(combat);
+                 }
+ 
+                 // Randomly trade creatures with lower power and [hopefully] worse abilities, if enabled in profile
+@@ -660,7 +849,7 @@ public class AiBlockController {
+     // an attacker leaves the combat unchanged and the previous result still holds
+     private void makeChumpBlocks(final Combat combat, List<Card> attackers, boolean recheckDanger) {
+         AITimeoutTracker.check();
+-        if (recheckDanger && !ComputerUtilCombat.lifeInDanger(ai, combat)) {
++        if (recheckDanger && !inDanger(combat)) {
+             lifeInDanger = false;
+             return;
+         }
+@@ -678,7 +867,7 @@ public class AiBlockController {
+             return;
+         }
+ 
+-        List<Card> chumpBlockers = getPossibleBlockers(combat, attacker, blockersLeft, true);
++        List<Card> chumpBlockers = withoutKeepers(getPossibleBlockers(combat, attacker, blockersLeft, true));
+         if (attacker.hasKeyword(Keyword.TRAMPLE)) {
+             // a blocker that dies before combat damage soaks up none of it, so a trampling
+             // attacker connects for full anyway and the chump block is spent for nothing
+@@ -723,7 +912,7 @@ public class AiBlockController {
+             if (CombatUtil.getMinNumBlockersForAttacker(attacker, combat.getDefenderPlayerByAttacker(attacker)) <= 1) {
+                 continue;
+             }
+-            List<Card> possibleBlockers = getPossibleBlockers(combat, attacker, blockersLeft, true);
++            List<Card> possibleBlockers = withoutKeepers(getPossibleBlockers(combat, attacker, blockersLeft, true));
+             if (!CombatUtil.canAttackerBeBlockedWithAmount(attacker, possibleBlockers.size(), combat)) {
+                 continue;
+             }
+@@ -769,7 +958,7 @@ public class AiBlockController {
+                 continue;
+             }
+ 
+-            chumpBlockers = getPossibleBlockers(combat, attacker, blockersLeft, false);
++            chumpBlockers = withoutKeepers(getPossibleBlockers(combat, attacker, blockersLeft, false));
+             chumpBlockers.removeAll(combat.getBlockers(attacker));
+ 
+             // See if there's a Banding blocker that can tank the damage
+@@ -777,7 +966,7 @@ public class AiBlockController {
+                 if (blocker.hasKeyword(Keyword.BANDING) || blocker.hasKeyword(Keyword.BANDSWITH)) {
+                     if (ComputerUtilCombat.getAttack(attacker) > ComputerUtilCombat.totalShieldDamage(attacker, combat.getBlockers(attacker))
+                             && ComputerUtilCombat.shieldDamage(attacker, blocker) > 0
+-                            && CombatUtil.canBlock(attacker, blocker, combat) && ComputerUtilCombat.lifeInDanger(ai, combat)) {
++                            && CombatUtil.canBlock(attacker, blocker, combat) && inDanger(combat)) {
+                         combat.addBlocker(attacker, blocker);
+                         needsMoreChumpBlockers = false;
+                         break;
+@@ -795,7 +984,7 @@ public class AiBlockController {
+                     // enough and the new one would suck some of the damage
+                     if (ComputerUtilCombat.getAttack(attacker) > ComputerUtilCombat.totalShieldDamage(attacker, combat.getBlockers(attacker))
+                             && ComputerUtilCombat.shieldDamage(attacker, blocker) > 0
+-                            && CombatUtil.canBlock(attacker, blocker, combat) && ComputerUtilCombat.lifeInDanger(ai, combat)) {
++                            && CombatUtil.canBlock(attacker, blocker, combat) && inDanger(combat)) {
+                         combat.addBlocker(attacker, blocker);
+                     }
+                 }
+@@ -851,6 +1040,7 @@ public class AiBlockController {
+             } else {
+                 safeBlockers = new ArrayList<>(blockers);
+             }
++            safeBlockers.removeIf(ComputerUtilCombat::keepsControllerIn);
+ 
+             for (final Card blocker : safeBlockers) {
+                 final int damageNeeded = ComputerUtilCombat.getDamageToKill(attacker, false)
+@@ -909,6 +1099,7 @@ public class AiBlockController {
+             CardCollection chosenChumpBlockers = new CardCollection();
+             CardCollection chumpPWDefenders = CardLists.filter(this.blockersLeft,
+                     card -> ComputerUtilCard.evaluateCreature(card) <= (card.isToken() ? evalThresholdToken : evalThresholdNonToken)
++                            && !ComputerUtilCombat.keepsControllerIn(card)
+             );
+             CardLists.sortByPowerAsc(chumpPWDefenders);
+             if (!chumpPWDefenders.isEmpty()) {
+@@ -1046,7 +1237,7 @@ public class AiBlockController {
+             }
+         }
+         attackersLeft = unblocked;
+-        lifeInDanger = ComputerUtilCombat.lifeInDanger(ai, combat);
++        lifeInDanger = inDanger(combat);
+         if (lifeInDanger && !unblocked.isEmpty()) {
+             makeChumpBlocks(combat, new ArrayList<>(unblocked));
+         }
+@@ -1121,7 +1312,12 @@ public class AiBlockController {
+ 
+         clearBlockers(combat, possibleBlockers);
+ 
+-        diff = (ai.getLife() * 2) - 5; // This is the minimal gain for an unnecessary trade
++        // This is the minimal gain for an unnecessary trade. It is written for 20 life: at 40 it was 75, more than a
++        // Craw Wurm is worth over a Hill Giant, so an AI at full life in Commander made no trade at all (C2.1).
++        final int start = Math.max(20, ai.getStartingLife());
++        diff = (ai.getLife() * 2 * 20 / start) - 5;
++        laterAttackers = opponentsStillToAttack(combat);
++        laterThreatCache.clear();
+         if (diff > 0 && AiProfileUtil.getBoolProperty(ai, AiProps.PLAY_AGGRO)) {
+             diff = 0;
+         }
+@@ -1153,7 +1349,7 @@ public class AiBlockController {
+ 
+         // When the AI holds some Fog effect, don't bother about lifeInDanger
+         if (!ComputerUtil.hasAFogEffect(ai, ai, checkingOther)) {
+-            lifeInDanger = ComputerUtilCombat.lifeInDanger(ai, combat);
++            lifeInDanger = inDanger(combat);
+             makeTradeBlocks(combat);
+ 
+             if (lifeInDanger) {
+@@ -1161,7 +1357,7 @@ public class AiBlockController {
+             }
+ 
+             // Reinforce blockers blocking attackers with trample if life is still in danger
+-            if (lifeInDanger && ComputerUtilCombat.lifeInDanger(ai, combat)) {
++            if (lifeInDanger && inDanger(combat)) {
+                 reinforceBlockersAgainstTrample(combat);
+             } else {
+                 lifeInDanger = false;
+@@ -1174,7 +1370,7 @@ public class AiBlockController {
+ 
+             // TODO could be made more accurate if this would be inside each blocker choosing loop instead
+             if (removeUnpayableBlocks(combat) || lifeInDanger) {
+-                lifeInDanger = ComputerUtilCombat.lifeInDanger(ai, combat);
++                lifeInDanger = inDanger(combat);
+             }
+ 
+             // == 2. If the AI life would still be in danger make a safer approach ==
+@@ -1186,7 +1382,7 @@ public class AiBlockController {
+                 makeChumpBlocks(combat);
+ 
+                 // Reinforce blockers blocking attackers with trample if life is still in danger
+-                if (lifeInDanger && ComputerUtilCombat.lifeInDanger(ai, combat)) {
++                if (lifeInDanger && inDanger(combat)) {
+                     reinforceBlockersAgainstTrample(combat);
+                 } else {
+                     lifeInDanger = false;
+@@ -1197,17 +1393,17 @@ public class AiBlockController {
+             }
+ 
+             // == 3. If the AI life would be in serious danger make an even safer approach ==
+-            if (lifeInDanger && ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
++            if (lifeInDanger && inSeriousDanger(combat)) {
+                 clearBlockers(combat, possibleBlockers);
+                 makeChumpBlocks(combat);
+ 
+-                if (lifeInDanger && ComputerUtilCombat.lifeInDanger(ai, combat)) {
++                if (lifeInDanger && inDanger(combat)) {
+                     makeTradeBlocks(combat);
+                 } else {
+                     lifeInDanger = false;
+                 }
+ 
+-                if (lifeInDanger && ComputerUtilCombat.lifeInDanger(ai, combat)) {
++                if (lifeInDanger && inDanger(combat)) {
+                     reinforceBlockersAgainstTrample(combat);
+                 } else {
+                     lifeInDanger = false;
+@@ -1222,10 +1418,14 @@ public class AiBlockController {
+             }
+         }
+ 
++        keepBlockersForLaterAttackers(combat);
++
+         // block requirements
+         // TODO because this isn't done earlier, sometimes a good block will enforce a restriction that prevents another for the requirement
+         makeRequiredBlocks(combat);
+ 
++        defendLifelineWalkers(combat);
++
+         // check to see if it's possible to defend a Planeswalker under attack with a chump block,
+         // unless life is low enough to be more worried about saving preserving the life total
+         if (ai.getController().isAI()) {
+diff --git a/forge-ai/src/main/java/forge/ai/AiCardMemory.java b/forge-ai/src/main/java/forge/ai/AiCardMemory.java
+index 3dbb9cae..2b3e5e74 100644
+--- a/forge-ai/src/main/java/forge/ai/AiCardMemory.java
++++ b/forge-ai/src/main/java/forge/ai/AiCardMemory.java
+@@ -56,6 +56,7 @@ public class AiCardMemory {
+         HELD_MANA_SOURCES_FOR_DECLBLK, // These mana sources will not be used before Combat - Declare Blockers
+         HELD_MANA_SOURCES_FOR_ENEMY_DECLBLK, // These mana sources will not be used before the opponent's Combat - Declare Blockers
+         HELD_MANA_SOURCES_FOR_NEXT_SPELL, // These mana sources will not be used until the next time the AI chooses a spell to cast
++        HELD_MANA_SOURCES_FOR_LIFE_GAIN, // These mana sources pay for the life gain of the permanent being cast at a dangerous life total; kept until the AI's next choice, by the look-ahead too
+         ATTACHED_THIS_TURN, // These equipments were attached to something already this turn
+         ANIMATED_THIS_TURN, // These cards had their AF Animate effect activated this turn
+         BOUNCED_THIS_TURN, // These cards were bounced this turn
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java b/forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java
+index eeaed6a7..da27dd58 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilCombat.java
+@@ -491,9 +491,65 @@ public class ComputerUtilCombat {
+             maxTreshold--;
+         }
+ 
++        threshold = scaleToStartingLife(ai, threshold);
++
+         return !ai.cantLoseForZeroOrLessLife() && lifeThatWouldRemain(ai, combat) - payment < Math.min(threshold, ai.getLife());
+     }
+ 
++    /**
++     * The AI's life thresholds are written for a game that starts at 20 life. In a game that starts higher (Commander,
++     * 40) they are scaled with it: "in danger below 4 life" left an AI at 40 with no reason to block until one attack
++     * could all but kill it (docs/open-bugs.md C2.1).
++     */
++    public static int scaleToStartingLife(final Player ai, final int value) {
++        final int start = ai.getStartingLife();
++        return start > 20 ? value * start / 20 : value;
++    }
++
++    /**
++     * A planeswalker that is all that keeps this player in the game: the player is at 0 or less life (or has lost to
++     * poison), an emblem says "as long as you control a ... planeswalker, you can't lose the game" (Gideon of the
++     * Trials), this is the only one it counts, and no other card says "you can't lose" (docs/open-bugs.md C2.2).
++     */
++    public static CardCollection lifelineWalkers(final Player ai) {
++        final CardCollection result = new CardCollection();
++        if (ai.getLife() > 0 && ai.getPoisonCounters() < ai.getGame().getRules().getPoisonCountersToLose()) {
++            return result;
++        }
++        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++            if (keepsControllerIn(c)) {
++                return result; // Platinum Angel beside it: the planeswalker is not what the game hangs on
++            }
++        }
++        for (final Card effect : ai.getCardsIn(ZoneType.Command)) {
++            for (final forge.game.replacement.ReplacementEffect re : effect.getReplacementEffects()) {
++                if (re.getMode() != forge.game.replacement.ReplacementType.GameLoss
++                        || re.getLayer() != forge.game.replacement.ReplacementLayer.CantHappen
++                        || !"You".equals(re.getParam("ValidPlayer")) || !re.hasParam("IsPresent")) {
++                    continue;
++                }
++                final CardCollection counted = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield),
++                        re.getParam("IsPresent"), ai, effect, null);
++                if (counted.size() == 1 && counted.getFirst().isPlaneswalker()) {
++                    result.add(counted.getFirst());
++                }
++            }
++        }
++        return result;
++    }
++
++    /** A permanent that itself says "you can't lose the game" (Platinum Angel), whatever its controller's life is. */
++    public static boolean keepsControllerIn(final Card c) {
++        for (final forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) {
++            if (re.getMode() == forge.game.replacement.ReplacementType.GameLoss
++                    && re.getLayer() == forge.game.replacement.ReplacementLayer.CantHappen
++                    && "You".equals(re.getParam("ValidPlayer")) && !re.hasParam("IsPresent")) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     /**
+      * <p>
+      * lifeInSeriousDanger.

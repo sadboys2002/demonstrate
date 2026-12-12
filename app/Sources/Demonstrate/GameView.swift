@@ -64,24 +64,33 @@ struct PlayerHeader: View {
     private var selectable: Bool { state.prompt.selectablePlayers.contains(player.id) }
     /// The opponent my next declared attacker will go at.
     private var attackTarget: Bool { state.declaringAttackers && state.prompt.chosenPlayers.contains(player.id) }
+    /// Picked in a prompt that lets me choose players (proliferate, "any number of target players").
+    private var picked: Bool { !state.declaringAttackers && state.prompt.chosenPlayers.contains(player.id) }
     private var canBeAttacked: Bool { state.declaringAttackers && player.id != state.me && !player.lost }
     private var incoming: Int { state.combat.filter { $0.defenderPlayer == player.id }.count }
-    private var edge: Color { attackTarget ? Theme.danger : selectable || canBeAttacked ? Theme.selectable : .clear }
-    private var commanderDamageToMe: [(name: String, amount: Int)] {
-        // commander damage this player has taken, labelled by the commander that dealt it
-        player.commanderDamage.compactMap { key, amount in
-            guard let id = Int(key) else { return nil }
-            let name = state.players.flatMap(\.commanders).first { $0.id == id }?.name ?? "Commander"
-            return (name, amount)
-        }
+    private var edge: Color { attackTarget ? Theme.danger : picked ? Theme.chosen : selectable || canBeAttacked ? Theme.selectable : .clear }
+    /// Commander damage this player has taken, one entry per dealing commander.
+    private var commanderDamageToMe: [CommanderDamage] { state.commanderDamage(to: player) }
+
+    /// The card keeping this player in a game they would otherwise be out of by now.
+    private var keptIn: Shield? {
+        guard state.wouldBeOut(player) != nil else { return nil }
+        let shields = player.shields ?? []
+        return shields.first { $0.kind == "cantLose" } ?? (player.life <= 0 ? shields.first { $0.kind == "zeroLife" } : nil)
     }
 
     var body: some View {
         HStack(spacing: 8) {
+            // A lifegain deck reaches four and five digits. My own bar is 210 points wide: at full size "1,000" took
+            // the room of the counts beside it, and their numbers were squeezed away.
+            let digits = String(abs(player.life)).count
             Text("\(player.life)")
-                .font(.system(size: 22, weight: .bold, design: .rounded))
-                .foregroundStyle(player.lost ? Theme.dim : Theme.ink)
+                .font(.system(size: digits <= 3 ? 22 : digits == 4 ? 18 : 14, weight: .bold, design: .rounded))
+                .foregroundStyle(player.lost ? Theme.dim : keptIn != nil ? Theme.chosen : Theme.ink)
+                .lineLimit(1)
+                .fixedSize()
                 .frame(minWidth: 38)
+                .help(keptIn.map { state.shieldSentence($0, for: player) } ?? "")
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(player.name)
@@ -96,13 +105,18 @@ struct PlayerHeader: View {
                     if player.hasPriority {
                         Circle().fill(Theme.selectable).frame(width: 7, height: 7).help("Has priority")
                     }
-                    if player.lost {
+                    if player.lost && state.lossLabel(player) == nil {
                         Text("OUT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.danger)
                     }
                     if attackTarget {
                         Text("ATTACKING").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
                             .padding(.horizontal, 4).padding(.vertical, 1)
                             .background(Capsule().fill(Theme.danger))
+                    }
+                    if picked {
+                        Text("CHOSEN").font(.system(size: 9, weight: .heavy)).foregroundStyle(.black)
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(Capsule().fill(Theme.chosen))
                     }
                     if incoming > 0 {
                         Label("\(incoming)", systemImage: "bolt.fill")
@@ -111,31 +125,274 @@ struct PlayerHeader: View {
                             .help("\(incoming) attacking creature\(incoming == 1 ? "" : "s") coming at \(player.name)")
                     }
                 }
-                HStack(spacing: 8) {
-                    Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait").help("Cards in hand")
-                    Label("\(player.libraryCount)", systemImage: "square.stack.3d.up").help("Cards in library")
-                    ZoneButton(title: "Graveyard", icon: "leaf", cards: player.graveyard)
-                    ZoneButton(title: "Exile", icon: "circle.dashed", cards: player.exile)
-                    ForEach(player.counters.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
-                        Text("\(v) \(k)").foregroundStyle(Theme.danger)
-                    }
-                    ForEach(commanderDamageToMe, id: \.name) { d in
-                        Text("⚔ \(d.amount)").foregroundStyle(Theme.danger).help("Commander damage taken from \(d.name)")
+                if player.lost, let why = state.lossLabel(player) {
+                    // on a line of its own: beside the name there is no room for both in an opponent's panel
+                    Text("OUT · \(why)")
+                        .font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.danger)
+                        .lineLimit(1)
+                        .help(state.lossSentence(player) ?? "")
+                }
+                if !player.lost {
+                    ForEach(["cantLose", "zeroLife", "rescue", "lifeFloor", "cantWin"], id: \.self) { kind in
+                        let of = (player.shields ?? []).filter { $0.kind == kind }
+                        if !of.isEmpty { ShieldChip(state: state, player: player, kind: kind, shields: of) }
                     }
                 }
+                HStack(spacing: 8) {
+                    Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait").help("Cards in hand")
+                    LibraryCount(count: player.libraryCount, victim: player.id == state.me ? "you" : player.name, out: player.lost)
+                    ZoneButton(title: "Graveyard", icon: "leaf", cards: player.graveyard)
+                    ZoneButton(title: "Exile", icon: "circle.dashed", cards: player.exile)
+                }
+                .lineLimit(1)
+                .fixedSize()
                 .font(.system(size: 10.5))
                 .foregroundStyle(Theme.dim)
                 .labelStyle(.titleAndIcon)
+                if player.libraryCount == 0, !player.lost {
+                    // a line of its own: the count above is one small number among four
+                    // Jace, Wielder of Mysteries and Laboratory Maniac turn that draw into a win
+                    let wins = (player.shields ?? []).first { $0.kind == "drawWins" }
+                    let who = player.id == state.me ? "you" : player.name
+                    let tip = wins.map { "\(who == "you" ? "Your" : who + "'s") library is empty: the next card \(who == "you" ? "you" : "they") would draw wins \(who == "you" ? "you" : "them") the game instead (\($0.source))." }
+                        ?? LibraryCount.sentence(0, victim: who)
+                    // the card's name is in the tooltip: with it the line was wider than my 210-point bar
+                    Text(wins != nil ? "NO LIBRARY · next draw wins" : "NO LIBRARY · out at next draw")
+                        .font(.system(size: 9, weight: .heavy)).foregroundStyle(wins != nil ? .black : .white)
+                        .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(wins != nil ? Theme.actionable : Theme.danger))
+                        .help(tip)
+                        .accessibilityLabel(Text(tip))
+                }
+                if !player.counters.isEmpty {
+                    // a row of its own: my own bar is 210 points wide, and one more item in the row above squeezed
+                    // every number in it (hand, library, the counters themselves) down to nothing
+                    HStack(spacing: 8) {
+                        if let energy = player.counters["Energy"] {
+                            // a resource, not a threat: its own chip instead of the red of poison and the like
+                            Label("\(energy)", systemImage: "bolt.circle.fill")
+                                .font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.selectable)
+                                .help("\(energy) energy counter\(energy == 1 ? "" : "s") ({E})")
+                                .accessibilityLabel(Text("\(energy) energy"))
+                        }
+                        if let poison = player.counters["Poison"] {
+                            PoisonChip(amount: poison, victim: player.id == state.me ? "you" : player.name, out: player.lost)
+                        }
+                        ForEach(player.counters.filter { $0.key != "Energy" && $0.key != "Poison" }.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
+                            Text("\(v) \(k)").foregroundStyle(Theme.danger)
+                        }
+                    }
+                    .font(.system(size: 10.5))
+                    .labelStyle(.titleAndIcon)
+                    .lineLimit(1)
+                    .fixedSize()
+                }
+                if !player.lost, !player.floating.isEmpty || player.manaOutlasts {
+                    ManaPoolChip(player: player, you: player.id == state.me)
+                }
+                if !commanderDamageToMe.isEmpty {
+                    // a row of its own: with two or three commanders at the table it would push the counts above off the bar
+                    HStack(spacing: 5) {
+                        ForEach(commanderDamageToMe) { CommanderDamageChip(damage: $0, victim: player.id == state.me ? "you" : player.name, out: player.lost) }
+                    }
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(attackTarget ? Theme.danger.opacity(0.18) : selectable ? Theme.selectable.opacity(0.18) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: attackTarget || selectable ? [] : [4, 3])))
+        .background(RoundedRectangle(cornerRadius: 8).fill(attackTarget ? Theme.danger.opacity(0.18) : picked ? Theme.chosen.opacity(0.22) : selectable ? Theme.selectable.opacity(0.18) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: attackTarget || selectable || picked ? [] : [4, 3])))
         .help(canBeAttacked ? "Click to aim your next attackers at \(player.name)" : "")
         .contentShape(Rectangle())
         .onTapGesture { engine.click(player: player.id) }
         .accessibilityLabel(Text("\(player.name), \(player.life) life"))
+    }
+}
+
+/// One line of a name bar for the cards that keep the player in the game ("Can't lose · Platinum Angel"), or from
+/// winning it. Filled in once they are the only thing keeping the player in: at 0 or less life, ten poison, 21
+/// commander damage. All the cards of one kind share a line, so four Platinum Angels do not fill the bar.
+/// A player's floating (unspent) mana in their name bar, and what the end of the step does to it. With a card that
+/// keeps or converts unspent mana around, the rule is shown even while the pool is empty.
+struct ManaPoolChip: View {
+    let player: PlayerState
+    let you: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if !player.floating.isEmpty {
+                HStack(spacing: 5) {
+                    Text("MANA").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                    ForEach(player.floating, id: \.type) { m in
+                        HStack(spacing: 1.5) {
+                            ManaCostView(symbols: [m.type], size: 13)
+                            Text("\(m.count)").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.ink)
+                        }
+                    }
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+            if let line = player.floating.isEmpty ? player.manaRule : player.manaFate {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Image(systemName: line.contains("becomes colorless") ? "arrow.triangle.2.circlepath" : "pin.fill")
+                    Text(line).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(player.floating.isEmpty ? Theme.dim : Theme.selectable)
+            }
+        }
+        .help(player.manaSentence(you: you))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(player.manaSentence(you: you)))
+    }
+}
+
+struct ShieldChip: View {
+    let state: GameState
+    let player: PlayerState
+    let kind: String
+    let shields: [Shield]
+
+    /// The player would be out by now without these cards.
+    private var holding: Bool {
+        guard state.wouldBeOut(player) != nil else { return false }
+        return kind == "cantLose" || (kind == "zeroLife" && player.life <= 0)
+    }
+    private var words: String {
+        switch kind {
+        case "cantLose": return holding ? "KEPT IN BY" : "Can't lose ·"
+        case "zeroLife": return holding ? "KEPT IN BY" : "No loss at 0 life ·"
+        case "rescue": return "One rescue ·"
+        case "lifeFloor": return "Damage stops at 1 ·"
+        case "cantWin": return "Can't win ·"
+        default: return kind
+        }
+    }
+    /// "Platinum Angel (yours)", or for several cards their names, each once.
+    private var sources: String {
+        if shields.count == 1 { return state.shieldSource(shields[0], for: player) }
+        var names: [String] = []
+        for s in shields where !names.contains(s.source) { names.append(s.source) }
+        return names.map { n in
+            let count = shields.filter { $0.source == n }.count
+            return count > 1 ? "\(count) × \(n)" : n
+        }.joined(separator: ", ")
+    }
+    private var tip: String { shields.map { state.shieldSentence($0, for: player) }.joined(separator: "\n") }
+    private var tint: Color { kind == "cantWin" ? Theme.selectable : Theme.chosen }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Image(systemName: kind == "cantWin" ? "nosign" : "shield.lefthalf.filled")
+            // up to three lines: my own bar is narrow, and the card's name is the point of the line
+            Text("\(words) \(sources)")
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: 9.5, weight: holding ? .heavy : .semibold))
+        .foregroundStyle(holding ? Color.black : tint)
+        .padding(.horizontal, holding ? 5 : 0)
+        .padding(.vertical, holding ? 1 : 0)
+        .background(RoundedRectangle(cornerRadius: 6).fill(holding ? tint : .clear))
+        .help(tip)
+        .accessibilityLabel(Text(tip))
+    }
+}
+
+/// "⚔ 7" for commander damage taken from one commander; from 15 on it is filled in and counts against 21.
+struct CommanderDamageChip: View {
+    let damage: CommanderDamage
+    /// "you" or the player's name, for the tooltip.
+    let victim: String
+    var out = false
+
+    private var warn: Bool { damage.close && !out }
+    private var tip: String {
+        let left = CommanderDamage.lethal - damage.amount
+        let have = victim == "you" ? "You have" : "\(victim) has"
+        let head = "\(have) taken \(damage.amount) commander damage from \(damage.source)."
+        if left <= 0 { return head }
+        return head + " \(left) more from that commander and \(victim == "you" ? "you are" : "they are") out."
+    }
+
+    var body: some View {
+        Text(damage.close ? "⚔ \(damage.amount)/\(CommanderDamage.lethal)" : "⚔ \(damage.amount)")
+            .font(.system(size: 10.5, weight: damage.close ? .heavy : .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(warn ? Color.white : Theme.danger)
+            .padding(.horizontal, damage.close ? 5 : 0)
+            .padding(.vertical, damage.close ? 1 : 0)
+            .background(Capsule().fill(warn ? Theme.danger : .clear))
+            .overlay(Capsule().strokeBorder(damage.close && !warn ? Theme.danger : .clear, lineWidth: 1))
+            .help(tip)
+            .accessibilityLabel(Text(tip))
+    }
+}
+
+/// "☠ 3 poison" in a name bar; from 7 on it is filled in and counts against the ten that put a player out.
+struct PoisonChip: View {
+    let amount: Int
+    /// "you" or the player's name, for the tooltip.
+    let victim: String
+    var out = false
+
+    static let lethal = 10
+    /// From here on the count is drawn as a warning.
+    static let warnAt = 7
+    private var close: Bool { amount >= Self.warnAt }
+    private var warn: Bool { close && !out }
+    private var tip: String {
+        let left = Self.lethal - amount
+        let head = "\(victim == "you" ? "You have" : "\(victim) has") \(amount) poison counter\(amount == 1 ? "" : "s")."
+        if left <= 0 { return head }
+        return head + " \(left) more and \(victim == "you" ? "you are" : "they are") out. Poison counters do not go away."
+    }
+
+    var body: some View {
+        Text(close ? "☠ \(amount)/\(Self.lethal) poison" : "☠ \(amount) poison")
+            .font(.system(size: 10.5, weight: close ? .heavy : .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(warn ? Color.white : Theme.danger)
+            .padding(.horizontal, close ? 5 : 0)
+            .padding(.vertical, close ? 1 : 0)
+            .background(Capsule().fill(warn ? Theme.danger : .clear))
+            .overlay(Capsule().strokeBorder(close && !warn ? Theme.danger : .clear, lineWidth: 1))
+            .help(tip)
+            .accessibilityLabel(Text(tip))
+    }
+}
+
+/// The library count in a name bar. Yellow from ten cards down, red from three: a player with no cards left is out
+/// the next time they would draw.
+struct LibraryCount: View {
+    let count: Int
+    /// "you" or the player's name, for the tooltip.
+    let victim: String
+    var out = false
+
+    static let lowAt = 10
+    static let criticalAt = 3
+    static func sentence(_ count: Int, victim: String) -> String {
+        let you = victim == "you"
+        if count == 0 { return "\(you ? "Your" : "\(victim)'s") library is empty: \(you ? "you are" : "they are") out the next time \(you ? "you" : "they") would draw a card." }
+        let head = "\(count) card\(count == 1 ? "" : "s") in \(you ? "your" : "\(victim)'s") library."
+        return count <= lowAt ? head + " With none left, \(you ? "you are" : "they are") out at \(you ? "your" : "their") next draw." : head
+    }
+    private var tint: Color? { out || count > Self.lowAt ? nil : count <= Self.criticalAt ? Theme.danger : Theme.selectable }
+
+    var body: some View {
+        let tip = out ? "Cards in library" : Self.sentence(count, victim: victim)
+        Label("\(count)", systemImage: tint == nil ? "square.stack.3d.up" : "square.stack.3d.up.trianglebadge.exclamationmark")
+            .fontWeight(tint == nil ? .regular : .heavy)
+            .foregroundStyle(tint ?? Theme.dim)
+            .help(tip)
+            .accessibilityLabel(Text(tip))
     }
 }
 
@@ -175,6 +432,7 @@ struct ZoneButton: View {
 /// Auras and equipment are not given a place of their own: they sit behind the card they are attached to.
 struct Battlefield: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var tiles = TileSettings.shared
     let cards: [Card]
     /// Keep all three rows at card height even when empty (my own board), so cards do not jump between rows' places.
     var fixedRows = false
@@ -191,7 +449,7 @@ struct Battlefield: View {
                         FlowLayout(spacing: 5) {
                             ForEach(rows[i]) { CardStack(card: $0, attached: attached[$0.id] ?? []) }
                         }
-                        .frame(maxWidth: .infinity, minHeight: fixedRows ? 62 : 0, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, minHeight: fixedRows ? tiles.style.size(large: false).height : 0, alignment: .topLeading)
                     }
                 }
             }
@@ -223,13 +481,14 @@ extension Battlefield {
 
 /// A permanent with what is attached to it: each aura or equipment shows its name strip above the card it is on.
 struct CardStack: View {
+    @ObservedObject private var tiles = TileSettings.shared
     let card: Card
     let attached: [Card]
-    private static let strip: CGFloat = 17
+    private var strip: CGFloat { tiles.style.strip }
 
     /// Card tiles are slightly see-through; in a stack the card underneath must not show through.
     private func solid(_ c: Card, strip: Bool = false) -> some View {
-        CardTile(card: c, nameLines: strip ? 1 : 2).background(RoundedRectangle(cornerRadius: 6).fill(Theme.panel))
+        CardTile(card: c, nameLines: strip ? 1 : 2).background(RoundedRectangle(cornerRadius: tiles.style.corner).fill(Theme.panel))
     }
 
     var body: some View {
@@ -238,9 +497,9 @@ struct CardStack: View {
         } else {
             ZStack(alignment: .top) {
                 ForEach(Array(attached.enumerated()), id: \.element.id) { i, a in
-                    solid(a, strip: true).padding(.top, CGFloat(i) * Self.strip)
+                    solid(a, strip: true).padding(.top, CGFloat(i) * strip)
                 }
-                solid(card).padding(.top, CGFloat(attached.count) * Self.strip)
+                solid(card).padding(.top, CGFloat(attached.count) * strip)
             }
         }
     }
@@ -292,6 +551,7 @@ struct MyBoard: View {
 }
 
 struct HandView: View {
+    @ObservedObject private var tiles = TileSettings.shared
     let me: PlayerState
 
     var body: some View {
@@ -302,13 +562,14 @@ struct HandView: View {
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
         }
-        .frame(height: 104)
+        .frame(height: tiles.style.size(large: true).height + 18)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.25)))
     }
 }
 
 /// Cards the prompt lets you pick that are not on the table (graveyards, exile): shown in a strip so they can be clicked.
 struct OffBoardSelectables: View {
+    @ObservedObject private var tiles = TileSettings.shared
     let state: GameState
 
     var body: some View {
@@ -322,7 +583,7 @@ struct OffBoardSelectables: View {
                     HStack(spacing: 5) { ForEach(elsewhere) { CardTile(card: $0) } }.padding(4)
                 }
             }
-            .frame(height: 76)
+            .frame(height: tiles.style.size(large: false).height + 14)
         }
     }
 }
@@ -408,11 +669,21 @@ struct StackView: View {
         if !state.stack.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("STACK").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
-                ForEach(state.stack) { item in
-                    let selectable = state.prompt.selectableStack.contains(item.id)
+                ForEach(groups) { group in
+                    let item = group.first
+                    let selectable = group.ids.contains { state.prompt.selectableStack.contains($0) }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(item.sourceName ?? "Ability")
-                            .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                        HStack(spacing: 5) {
+                            Text(item.sourceName ?? "Ability")
+                                .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                            if group.ids.count > 1 {
+                                Text("×\(group.ids.count)")
+                                    .font(.system(size: 10, weight: .heavy)).foregroundStyle(.black)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Capsule().fill(Theme.actionable))
+                                    .help("\(group.ids.count) of the same ability, one after another")
+                            }
+                        }
                         Text(Card.plain(item.text ?? ""))
                             .font(.system(size: 10.5)).foregroundStyle(Theme.dim).lineLimit(3)
                         Text(state.player(item.controller)?.name ?? "")
@@ -429,10 +700,31 @@ struct StackView: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selectable ? Theme.selectable : .clear, lineWidth: 2))
                     .contentShape(Rectangle())
-                    .onTapGesture { engine.click(stack: item.id) }
+                    .onTapGesture { engine.click(stack: group.ids.first { state.prompt.selectableStack.contains($0) } ?? item.id) }
                 }
             }
         }
+    }
+
+    /// Neighbours on the stack that read the same (same source, words, controller and targets) are one row with a count:
+    /// six creatures entering beside three Soul Wardens is eighteen rows otherwise, and the prompt below is pushed off the window.
+    private struct Group: Identifiable {
+        var first: StackItem
+        var ids: [Int]
+        var id: Int { first.id }
+    }
+
+    private var groups: [Group] {
+        var out: [Group] = []
+        for item in state.stack {
+            if let last = out.last?.first, last.sourceName == item.sourceName, last.text == item.text, last.controller == item.controller,
+               last.ability == item.ability, last.targetCards == item.targetCards, last.targetPlayers == item.targetPlayers {
+                out[out.count - 1].ids.append(item.id)
+            } else {
+                out.append(Group(first: item, ids: [item.id]))
+            }
+        }
+        return out
     }
 }
 
@@ -448,6 +740,13 @@ struct PromptView: View {
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
+            if let why = prompt.autoWhy {
+                // Auto is greyed out: say what it could not do, so the mana in the pool is not a puzzle
+                Text(Card.plain(why))
+                    .font(.system(size: 10.5)).foregroundStyle(Theme.selectable)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let about = prompt.card, !about.faceDown, about.name != "Face-down card" {
                 CardTile(card: about, large: true, interactive: false)
             }
@@ -473,7 +772,7 @@ struct PromptView: View {
             if state.declaringAttackers {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("AIM ATTACKERS AT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
-                    HStack(spacing: 5) {
+                    FlowLayout(spacing: 5) {
                         ForEach(state.opponents.filter { !$0.lost }) { opp in
                             let on = prompt.chosenPlayers.contains(opp.id)
                             Button {
@@ -488,12 +787,53 @@ struct PromptView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        // their planeswalkers can be attacked in their place: one chip each, with its loyalty
+                        ForEach(state.attackableWalkers) { walker in
+                            let on = state.attackAim?.id == walker.id
+                            Button {
+                                engine.click(card: walker)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(walker.name.components(separatedBy: ",").first ?? walker.name)
+                                    Text(walker.loyalty ?? "")
+                                        .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                        .padding(.horizontal, 4).padding(.bottom, 1)
+                                        .background(LoyaltyShape().fill(.black.opacity(0.6)))
+                                }
+                                .font(.system(size: 10.5, weight: on ? .bold : .regular))
+                                .lineLimit(1)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .foregroundStyle(on ? .white : Theme.ink)
+                                .background(Capsule().fill(on ? Theme.danger : Color.white.opacity(0.08)))
+                                .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.selectable.opacity(0.5), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .help("\(walker.name), \(state.player(walker.controller)?.name ?? "an opponent")'s planeswalker with \(walker.loyalty ?? "?") loyalty")
+                            .onHover { if $0 { engine.inspected = walker } }
+                        }
                     }
-                    Text("Click a creature to attack with it, again to take it back. Planeswalkers can be clicked as targets too.")
+                    Text("Click a creature to attack with it, again to take it back. A planeswalker (dashed edge) can be attacked in place of its controller: click it, or its name here.")
                         .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
             } else if state.declaringBlockers {
+                let walkers = state.mePlayer?.battlefield.filter { !state.attackers(of: $0).isEmpty } ?? []
+                if !walkers.isEmpty {
+                    // what the attack is after, before the how-to: the planeswalkers lose loyalty, not I life
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(walkers) { w in
+                            let dmg = state.unblockedDamage(to: w)
+                            let left = (Int(w.loyalty ?? "") ?? 0) - dmg
+                            Text("⚔ \(w.name) (\(w.loyalty ?? "?") loyalty): \(dmg) unblocked damage, \(left > 0 ? "left with \(left)" : "destroyed")")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(left > 0 ? Theme.selectable : Theme.danger)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
                 Text("Click an attacker, then the creatures that block it. Click a blocker again to take it back.")
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            } else if prompt.message.contains("for proliferate") {
+                Text("Click the permanents and players (yellow edge) that should get one more of each counter they have; blue is chosen. Nothing is chosen for you: leave out what you do not want to grow, such as your own poison.")
                     .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
@@ -506,11 +846,32 @@ struct PromptView: View {
                     Button(prompt.okLabel ?? "OK") { engine.ok() }
                         .keyboardShortcut(engine.promptHasKeys ? .defaultAction : nil)
                         .disabled(!prompt.okEnabled)
+                        .help(prompt.autoWhy.map(Card.plain) ?? "")
                     Button(prompt.cancelLabel ?? "Cancel") { engine.cancel() }
                         .keyboardShortcut(engine.promptHasKeys ? .cancelAction : nil)
                         .disabled(!prompt.cancelEnabled)
+                        .fixedSize()
+                    if state.stack.count > 1, prompt.okEnabled, prompt.message.hasPrefix("Priority") {
+                        // OK resolves one thing and asks again: eighteen Soul Warden triggers are eighteen presses
+                        Button("Resolve all") { engine.resolveStack() }
+                            .fixedSize()
+                            .layoutPriority(-1)
+                            .help("Pass priority until the stack is empty. An opponent's spell or attack stops it, and so does any question for you.")
+                    }
+                    if prompt.optionalTrigger == true, prompt.okEnabled {
+                        // Soul's Attendant asks "you may gain 1 life" for every creature that enters
+                        Button("Always yes") { engine.alwaysYes() }
+                            .fixedSize()
+                            .help("Use this ability every time for the rest of the game, without being asked. \"Ask about optional abilities again\" in the … menu undoes it.")
+                    }
                     Spacer()
                     Menu {
+                        if !state.stack.isEmpty, prompt.okEnabled, prompt.message.hasPrefix("Priority") {
+                            Button("Resolve the whole stack") { engine.resolveStack() }
+                        }
+                        if (prompt.autoAnswers ?? 0) > 0 {
+                            Button("Ask about optional abilities again") { engine.askAgain() }
+                        }
                         Button("Pass until end of turn") { engine.endTurn() }
                         Button("Undo last action") { engine.undo() }
                         Button("Concede game…", role: .destructive) { engine.confirmingConcede = true }
