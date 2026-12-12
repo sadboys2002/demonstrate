@@ -250,26 +250,33 @@ struct PopUp<Content: View>: View {
 
     var body: some View {
         let radius = Metric.radius("popUp", 7)
-        Menu {
-            content().pickerStyle(.inline).labelsHidden()
-        } label: {
-            HStack(spacing: Metric.space("popUp.gap", 8)) {
-                Text(label).font(.system(size: Metric.font("popUp", 13), weight: .medium)).foregroundStyle(dimmed ? Theme.dim : Theme.ink)
-                    .lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: Metric.font("popUpArrow", 10), weight: .semibold)).foregroundStyle(Theme.accentInk)
-            }
-            .padding(.horizontal, Metric.space("popUp.padX", 10))
-            .frame(maxWidth: .infinity, minHeight: Metric.size("popUp.height", 28), alignment: .leading)
-            .contentShape(Rectangle())
+        let height = Metric.size("popUp.height", 28)
+        // the words and the arrows are drawn under the menu; the menu's own label is the whole face, so a click
+        // anywhere on it opens the menu (a label of words is only clickable on the words)
+        HStack(spacing: Metric.space("popUp.gap", 8)) {
+            Text(label).font(.system(size: Metric.font("popUp", 13), weight: .medium)).foregroundStyle(dimmed ? Theme.dim : Theme.ink)
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: Metric.font("popUpArrow", 10), weight: .semibold)).foregroundStyle(Theme.accentInk)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
+        .padding(.horizontal, Metric.space("popUp.padX", 10))
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+        .accessibilityHidden(true)
         .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white.opacity(hover ? 0.13 : 0.08)))
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
             .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom),
                           lineWidth: Metric.border("popUp.edge", 1)))
+        .overlay {
+            Menu {
+                content().pickerStyle(.inline).labelsHidden()
+            } label: {
+                Color.white.opacity(0.001).frame(maxWidth: .infinity, minHeight: height).contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel(label)
+        }
         .opacity(enabled ? 1 : 0.4)
         .onHover { hover = $0 && enabled }
     }
@@ -337,8 +344,8 @@ struct GroupCard<Content: View>: View {
             if !title.isEmpty {
                 Text(title.uppercased()).font(.system(size: Metric.font("group.title", 11), weight: .semibold)).tracking(0.6).foregroundStyle(Theme.dim)
             }
-            VStack(alignment: .leading, spacing: Metric.space("group.rows", 14)) { content }
-                .padding(Metric.space("group.padding", 16))
+            VStack(alignment: .leading, spacing: Metric.space("group.rows", 10)) { content }
+                .padding(Metric.space("group.padding", 14))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .surface(.row, radius: Metric.radius("group", 12))
         }
@@ -384,6 +391,30 @@ struct SeatBadge: View {
             }
         }
         .frame(width: side, height: side)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A seat's deck as a picture: its commander's art, or the seat's mark while the deck is a random one.
+struct SeatArt: View {
+    let seat: Int
+    let commander: String?
+    @AppStorage("showCardImages") private var showImages = true
+
+    var body: some View {
+        let w = Metric.size("seatArt.width", 46), h = Metric.size("seatArt.height", 34)
+        let shape = RoundedRectangle(cornerRadius: Metric.radius("seatArt", 8), style: .continuous)
+        ZStack {
+            shape.fill(Color.white.opacity(0.06))
+            if let commander, showImages {
+                PlaymatPicture(mat: .card(commander)).clipShape(shape)
+            } else {
+                SeatBadge(seat: seat)
+            }
+        }
+        .frame(width: w, height: h)
+        .overlay(shape.strokeBorder(seat == 0 ? AnyShapeStyle(Theme.accentInk.opacity(0.8)) : AnyShapeStyle(Color.white.opacity(0.14)), lineWidth: Metric.border("seatArt.edge", 1)))
+        .help(commander ?? "")
         .accessibilityHidden(true)
     }
 }

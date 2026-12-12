@@ -9,7 +9,7 @@ enum Prefs {
     static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
                             "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
                             "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT", "DEMONSTRATE_PLAYMAT", "DEMONSTRATE_PLAYMAT_OPPONENTS",
-                            "DEMONSTRATE_EMOTES", "DEMONSTRATE_DRAFT", "DEMONSTRATE_MENU"]
+                            "DEMONSTRATE_EMOTES", "DEMONSTRATE_DRAFT", "DEMONSTRATE_MENU", "DEMONSTRATE_SEATS"]
     /// The app runs under a test hook (or a settings domain named by hand).
     static let testRun: Bool = {
         let env = ProcessInfo.processInfo.environment
@@ -310,11 +310,18 @@ struct CommanderSetup: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metric.space("lobby.stack", 18)) {
+        VStack(alignment: .leading, spacing: Metric.space("lobby.stack", 12)) {
             Text("You against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
                  + (engine.myDecks.isEmpty ? "." : ", and \(engine.myDecks.count) of yours."))
                 .font(.system(size: Metric.font("lobby.subtitle", 13))).foregroundStyle(Theme.dim)
             commanderLobby
+        }
+        .onAppear {
+            // a test's choice of decks: DEMONSTRATE_SEATS=a|b|c|d
+            guard let seats = ProcessInfo.processInfo.environment["DEMONSTRATE_SEATS"]?.components(separatedBy: "|") else { return }
+            for (i, deck) in seats.prefix(4).enumerated() {
+                switch i { case 0: human = deck; case 1: ai1 = deck; case 2: ai2 = deck; default: ai3 = deck }
+            }
         }
     }
 
@@ -330,7 +337,6 @@ struct CommanderSetup: View {
             GroupCard(title: "Opponents' play") {
                 SettingRow(title: "Difficulty", help: Self.difficulties.first { $0.level == difficulty }?.note ?? "", stacked: true) {
                     Segmented(selection: $difficulty, options: Self.difficulties.map { ($0.level, $0.label) }, fill: true)
-                        .accessibilityLabel("Difficulty")
                 }
                 RowDivider()
                 SettingRow(title: "Pile-on", help: pileOnNote, stacked: true) {
@@ -376,7 +382,7 @@ struct CommanderSetup: View {
 
     private func deckRow(_ label: String, _ selection: Binding<String>, seat: Int) -> some View {
         HStack(spacing: Metric.space("lobby.seat.gap", 12)) {
-            SeatBadge(seat: seat)
+            SeatArt(seat: seat, commander: commander(of: selection.wrappedValue))
             Text(label).font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink)
                 .frame(width: Metric.size("lobby.seat.label", 84), alignment: .leading)
             // a saved deck that is no longer offered (deleted, renamed, or a test's own) shows as a random precon,
@@ -398,6 +404,11 @@ struct CommanderSetup: View {
         }
     }
 
+    /// The first commander of a seat's deck, when the deck is chosen and known.
+    private func commander(of choice: String) -> String? {
+        engine.preconCommanders[choice]?.first ?? (engine.ourDecks + engine.myDecks).first { $0.path == choice }?.commanders.first
+    }
+
     private func known(_ choice: String) -> Bool {
         engine.decks.contains(choice) || (engine.ourDecks + engine.myDecks).contains { $0.path == choice }
     }
@@ -413,6 +424,7 @@ struct CommanderSetup: View {
 ///   DEMONSTRATE_DECK=<name>         with AUTOSTART: my deck is that one from decks/ or My decks ("Atraxa Superfriends [B2]")
 ///   DEMONSTRATE_MENU=<page>         open the main menu on that page: play, commander, draft, stats, manage, decks, cubes, playmats, settings;
 ///                                   quick-commander or quick-draft presses that Quickplay row
+///   DEMONSTRATE_SEATS=<a|b|c|d>     the decks chosen on the Commander page (precon names or paths; you first, then the opponents)
 ///   DEMONSTRATE_STATS=<json file>   keep the record of games there (a test run otherwise keeps it in memory only)
 ///   DEMONSTRATE_IMPORT=<file>       open the import sheet with that file's text (over Manage > Decks)
 ///   DEMONSTRATE_IMPORT_SAVE=1       with IMPORT: save it once the check has no errors (2: and start a game with it in my seat)

@@ -239,23 +239,24 @@ function artTile(parent, x, y, frame, state) {
 
 // --- 8. the main menu, the Commander setup and the overlays (MainMenu.swift, DemonstrateApp.swift)
 {
-  const s = section(2060, 0, 720, 520, "Main menu and overlays", "size.menu.pane, font.menu.*, radius.menu.row, font.lobby.*, font.overlay.*, font.status.*");
+  const s = section(2060, 0, 720, 520, "Main menu and overlays", "size.menu.pane, font.menu.*, radius.menu.row, radius.group, size.seatArt.*, font.overlay.*, font.status.*");
   const w = value("size.menu.pane");
   const p = board(s, 24, 80, w, 410, "Menu pane", { fillToken: "color.base.panel", w: "size.menu.pane",
     stroke: "color.base.panelEdge", strokeWidth: "border.panelEdge" });
   text(p, 32, 14, "‹ Main menu", { size: 13, weight: 600, font: "font.menu.back", fillToken: "color.base.dim" });
-  text(p, 32, 34, "Play", { size: 22, weight: 700, font: "font.menu.pageTitle", fillToken: "color.base.ink" });
+  text(p, 32, 34, "Play", { size: 28, weight: 700, font: "font.menu.pageTitle", fillToken: "color.base.ink" });
   // a row's fill is a wash of white, which a bound fill can't be
   rect(p, 32, 72, w - 64, 54, { fill: "#FFFFFF", opacity: 0.05, radius: "radius.menu.row", stroke: "color.base.panelEdge",
     strokeWidth: "border.panelEdge", name: "menu row" });
-  text(p, 50, 80, "Commander Quickplay", { size: 18, weight: 600, font: "font.menu.row.title", fillToken: "color.base.ink" });
+  text(p, 50, 80, "Commander Quickplay", { size: 16, weight: 600, font: "font.menu.row.title", fillToken: "color.base.ink" });
   text(p, 50, 104, "A random precon for you and three AI opponents", { size: 12, font: "font.menu.row.detail", fillToken: "color.base.dim" });
-  text(p, 32, 140, "Opponent 1", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
-  rect(p, 130, 136, 440, 22, { fill: "#FFFFFF", opacity: 0.12, radius: "radius.dialog.row", w: "size.lobby.fieldWidth", name: "deck picker" });
-  text(p, 130, 164, "Tries out its main options before it plays. Turns take a few seconds.", { size: 11, font: "font.lobby.note", fillToken: "color.base.dim" });
-  text(p, 32, 190, "Pile-on", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
-  text(p, 130, 191, "100%", { size: 12, font: "font.lobby.pileOn.value", fillToken: "color.base.ink" });
-  text(p, 32, 216, "You against three AI opponents.", { size: 13, font: "font.lobby.subtitle", fillToken: "color.base.dim" });
+  text(p, 32, 140, "SEATS", { size: 11, weight: 600, font: "font.group.title", fillToken: "color.base.dim" });
+  rect(p, 32, 158, w - 64, 62, { fill: "#FFFFFF", opacity: 0.055, radius: "radius.group", stroke: "color.base.panelEdge",
+    strokeWidth: "border.surface.edge", name: "group card" });
+  rect(p, 46, 172, 46, 34, { fill: "#FFFFFF", opacity: 0.06, radius: "radius.seatArt", w: "size.seatArt.width", h: "size.seatArt.height", name: "seat art" });
+  text(p, 104, 181, "Opponent 1", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
+  rect(p, 200, 175, 350, 28, { fill: "#FFFFFF", opacity: 0.08, radius: "radius.popUp", h: "size.popUp.height", name: "pop-up" });
+  text(p, 210, 181, "Random precon", { size: 13, weight: 600, font: "font.popUp", fillToken: "color.base.dim" });
   text(p, 32, 244, "Game over", { size: 22, weight: 700, font: "font.overlay.gameOver.title", fillToken: "color.base.ink" });
   text(p, 32, 276, "You win", { size: 15, font: "font.overlay.gameOver.winner", fillToken: "color.base.dim" });
   text(p, 32, 300, "Estrid, the Masked lost: life total reached 0.", { size: 13, font: "font.overlay.gameOver.line", fillToken: "color.base.ink" });
@@ -299,6 +300,29 @@ function artTile(parent, x, y, frame, state) {
   text(s, x, 328, "Round 3", { size: 12, font: "font.draft.match.round", fillToken: "color.base.dim" });
   text(s, x, 346, "Jessica", { size: 22, weight: 700, font: "font.draft.match.opponent", fillToken: "color.base.ink" });
   text(s, x, 384, "You beat Gavin", { size: 13, weight: 600, font: "font.draft.results.line", fillToken: "color.base.ink" });
+}
+
+// --- 10. the shared controls (Style.swift)
+{
+  const s = section(2060, 1160, 720, 300, "Controls", "color.base.accent, font.button.*, size.button.*, radius.button, font.segmented, radius.segmented, size.switch.*, radius.field");
+  rect(s, 24, 84, 150, 36, { fillToken: "color.base.accent", radius: "radius.button", h: "size.button.large.height", name: "primary button" });
+  text(s, 52, 93, "Start game", { size: 14, weight: 600, font: "font.button.large", fillToken: "color.base.onAccent" });
+  rect(s, 190, 84, 110, 36, { fill: "#FFFFFF", opacity: 0.09, radius: "radius.button", h: "size.button.large.height", name: "secondary button" });
+  text(s, 218, 93, "Cancel", { size: 14, weight: 600, font: "font.button.large", fillToken: "color.base.ink" });
+  rect(s, 316, 88, 90, 28, { fill: "#FFFFFF", opacity: 0.09, radius: "radius.button", h: "size.button.height", name: "button" });
+  text(s, 334, 94, "Delete…", { size: 13, weight: 600, font: "font.button.regular", fillToken: "color.base.danger" });
+  rect(s, 24, 150, 300, 28, { fillToken: "color.base.well", radius: "radius.segmented", name: "segmented track" });
+  rect(s, 126, 152, 98, 24, { fillToken: "color.base.accent", radius: "radius.segmented", h: "size.segmented.height", name: "segment, chosen" });
+  text(s, 58, 157, "Easy", { size: 12, font: "font.segmented", fillToken: "color.base.dim" });
+  text(s, 152, 157, "Normal", { size: 12, weight: 600, font: "font.segmented", fillToken: "color.base.onAccent" });
+  text(s, 258, 157, "Hard", { size: 12, font: "font.segmented", fillToken: "color.base.dim" });
+  rect(s, 350, 154, 36, 20, { fillToken: "color.base.accent", radius: "radius.button", w: "size.switch.width", h: "size.switch.height", name: "switch, on" });
+  rect(s, 24, 206, 300, 28, { fillToken: "color.base.well", radius: "radius.field", h: "size.field.height", name: "text field" });
+  text(s, 34, 212, "Search by name, set code or year", { size: 13, font: "font.field", fillToken: "color.base.dim" });
+  text(s, 350, 208, "Your move", { size: 17, weight: 700, font: "font.prompt.title", fillToken: "color.base.ink" });
+  text(s, 350, 232, "Main phase, precombat", { size: 12, font: "font.prompt.detail", fillToken: "color.base.dim" });
+  text(s, 24, 260, "LOG", { size: 11, weight: 600, font: "font.sidebar.heading", fillToken: "color.base.dim" });
+  text(s, 70, 260, "Turn 3 (You)", { size: 11, font: "font.log.entry", fillToken: "color.base.accentInk" });
 }
 
 return { page: page.name, shapes: page.root.children.length };

@@ -48,7 +48,7 @@ import forge.util.MyRandom;
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"endTurn"|"resolveStack"|"alwaysYes"|"askAgain"}   (see BridgeGui.act)
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
- *   engine -> app: {"t":"ready","decks":[...],"ours":[{"path","name","commanders","cards","tags","combos"},...],"mine":[...]}
+ *   engine -> app: {"t":"ready","decks":[...],"commanders":{"<precon>":["<card>",...]},"ours":[{"path","name","commanders","cards","tags","combos"},...],"mine":[...]}
  *                  ("ours": the test decks in decks/; "mine": decks the user imported, see DeckImport)
  *                   {"t":"state",...}  {"t":"ask","id":N,...}
  *                  {"t":"notice",...}  {"t":"gameOver","winner":"..."}  {"t":"error","message":"..."}
@@ -167,6 +167,7 @@ public final class Main {
             decks.add(name);
         }
         ready.add("decks", decks);
+        ready.add("commanders", preconCommanders());
         Classifier.loadCombos(new File(root, "bridge/data/combos.txt"));
         ready.add("ours", ourDecks());
         ready.add("mine", DeckImport.myDecks());
@@ -576,6 +577,38 @@ public final class Main {
 
     private static File preconDir() {
         return new File(ForgeConstants.RES_DIR + "quest/commanderprecons");
+    }
+
+    /** Precon name -> its commanders' names, read from the [Commander] section of each file (no deck is loaded for it). */
+    private static JsonObject preconCommanders() {
+        JsonObject out = new JsonObject();
+        File[] files = preconDir().listFiles((dir, name) -> name.endsWith(".dck"));
+        if (files == null) {
+            return out;
+        }
+        for (File f : files) {
+            JsonArray names = new JsonArray();
+            try {
+                boolean in = false;
+                for (String line : java.nio.file.Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                    line = line.trim();
+                    if (line.startsWith("[")) {
+                        in = line.equalsIgnoreCase("[Commander]");
+                    } else if (in && !line.isEmpty()) {
+                        // "1 Felothar the Steadfast|TDC|1"
+                        String card = line.replaceFirst("^\\d+\\s+", "");
+                        int bar = card.indexOf('|');
+                        names.add(bar < 0 ? card : card.substring(0, bar));
+                    }
+                }
+            } catch (java.io.IOException e) {
+                continue;
+            }
+            if (names.size() > 0) {
+                out.add(f.getName().substring(0, f.getName().length() - 4), names);
+            }
+        }
+        return out;
     }
 
     private static List<String> preconNames() {

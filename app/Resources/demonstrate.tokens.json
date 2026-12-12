@@ -103,7 +103,7 @@
         }
       },
       "panelEdge": {
-        "$description": "Used in CardViews.swift (1), DeckImportViews.swift (1), GameView.swift (3), MainMenu.swift (2)",
+        "$description": "Used in CardViews.swift (1), DeckImportViews.swift (1), Draft.swift (3), GameView.swift (3), MainMenu.swift (2)",
         "$type": "borderWidth",
         "$value": "1"
       },
@@ -143,6 +143,13 @@
           "$description": "Used in GameView.swift (1)",
           "$type": "borderWidth",
           "$value": "2"
+        }
+      },
+      "seatArt": {
+        "edge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
         }
       },
       "segmented": {
@@ -638,11 +645,6 @@
           "$value": "{scale.font.12}"
         },
         "inspector": {
-          "empty": {
-            "$description": "Used in Draft.swift (1)",
-            "$type": "fontSizes",
-            "$value": "{scale.font.12}"
-          },
           "name": {
             "$description": "Used in Draft.swift (1)",
             "$type": "fontSizes",
@@ -747,7 +749,7 @@
           "title": {
             "$description": "Used in Draft.swift (1)",
             "$type": "fontSizes",
-            "$value": "{scale.font.18}"
+            "$value": "{scale.font.22}"
           }
         },
         "picks": {
@@ -849,7 +851,7 @@
         "title": {
           "$description": "Used in Draft.swift (3)",
           "$type": "fontSizes",
-          "$value": "{scale.font.22}"
+          "$value": "{scale.font.28}"
         }
       },
       "emote": {
@@ -1382,7 +1384,7 @@
         "counts": {
           "$description": "Used in GameView.swift (1)",
           "$type": "fontSizes",
-          "$value": "{scale.font.11}"
+          "$value": "{scale.font.12}"
         },
         "incoming": {
           "$description": "Used in GameView.swift (1)",
@@ -1609,6 +1611,16 @@
         }
       },
       "turnStrip": {
+        "arrow": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "part": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
         "phase": {
           "$description": "Used in GameView.swift (1)",
           "$type": "fontSizes",
@@ -2090,6 +2102,11 @@
           "$type": "borderRadius",
           "$value": "{scale.radius.14}"
         }
+      },
+      "seatArt": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.8}"
       },
       "segmented": {
         "$description": "Used in Style.swift (1)",
@@ -3136,6 +3153,18 @@
           "$value": "7"
         }
       },
+      "seatArt": {
+        "height": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "34"
+        },
+        "width": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "46"
+        }
+      },
       "seatBadge": {
         "$description": "Used in Style.swift (1)",
         "$type": "sizing",
@@ -3650,11 +3679,6 @@
           }
         },
         "pane": {
-          "padding": {
-            "$description": "Used in Draft.swift (2)",
-            "$type": "spacing",
-            "$value": "{scale.space.14}"
-          },
           "stack": {
             "$description": "Used in Draft.swift (2)",
             "$type": "spacing",
@@ -3872,12 +3896,12 @@
         "padding": {
           "$description": "Used in Style.swift (1)",
           "$type": "spacing",
-          "$value": "{scale.space.16}"
+          "$value": "{scale.space.14}"
         },
         "rows": {
           "$description": "Used in Style.swift (1)",
           "$type": "spacing",
-          "$value": "{scale.space.14}"
+          "$value": "{scale.space.10}"
         },
         "title": {
           "$description": "Used in Style.swift (1)",
@@ -4035,7 +4059,7 @@
         "stack": {
           "$description": "Used in DemonstrateApp.swift (1)",
           "$type": "spacing",
-          "$value": "{scale.space.18}"
+          "$value": "{scale.space.12}"
         }
       },
       "log": {
@@ -4147,7 +4171,7 @@
           "stack": {
             "$description": "Used in MainMenu.swift (1)",
             "$type": "spacing",
-            "$value": "{scale.space.18}"
+            "$value": "{scale.space.14}"
           }
         },
         "playmat": {
@@ -4522,6 +4546,11 @@
           "$type": "spacing",
           "$value": "{scale.space.5}"
         },
+        "countGap": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
         "counters": {
           "$description": "Used in GameView.swift (1)",
           "$type": "spacing",
@@ -4646,12 +4675,12 @@
           "$value": "{scale.space.8}"
         },
         "inset": {
-          "$description": "Used in GameView.swift (1)",
+          "$description": "Used in Draft.swift (2), GameView.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.10}"
         },
         "sections": {
-          "$description": "Used in GameView.swift (1)",
+          "$description": "Used in Draft.swift (2), GameView.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.10}"
         }
@@ -4887,6 +4916,16 @@
           "$type": "spacing",
           "$value": "{scale.space.4}"
         },
+        "open": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "partX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
         "phaseX": {
           "$description": "Used in GameView.swift (1)",
           "$type": "spacing",
@@ -4901,6 +4940,11 @@
           "$description": "Used in GameView.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.6}"
+        },
+        "steps": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
         },
         "stopsLead": {
           "$description": "Used in GameView.swift (1)",

@@ -195,6 +195,10 @@ sizes, and the card art left to carry the color. `Style.swift` holds what every 
 - **Surfaces.** `TableBackground`, and `.surface(.row | .panel | .floating, radius:)` for the three levels of depth;
   `GroupCard`, `SettingRow` and `SideCard` build the settings pages and the game's side column from them.
 - **Text** a player has to read is never under 11 points outside the card tiles.
+- **The turn strip** shows the turn's five parts (Beginning, Main 1, Combat, Main 2, End); the part the turn is in
+  opens up to show its steps.
+- **Seats** on the Commander page show the chosen deck's commander art (`SeatArt`). The engine's `ready` message
+  carries each precon's commanders for it, read from the `[Commander]` section of the deck files.
 
 `docs/brand-guide.html` shows all of it (wordmark, colors and their meanings, type sizes, radii, controls, voice).
 It is built from the token file: `python3 design/brand-guide.py` after the tokens change.
@@ -295,6 +299,7 @@ start a game, play itself to a turn and save a picture of its window (see `Debug
 once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_DECKS_SHEET=1` opens Manage > Decks on the first deck.
 `DEMONSTRATE_MENU=<page>` opens the main menu on a page (`play`, `commander`, `draft`, `stats`, `manage`, `decks`,
 `cubes`, `playmats`, `settings`); `quick-commander` and `quick-draft` press that Quickplay row.
+`DEMONSTRATE_SEATS=<a|b|c|d>` chooses the decks on the Commander page (precon names or paths, you first).
 `DEMONSTRATE_MY_CUBES=<folder>` keeps imported cubes in another folder.
 `DEMONSTRATE_LOBBY_DUMP=<json>` writes the lobby's deck groups, the import check, the save and the game's first state
 there. `DEMONSTRATE_MY_DECKS=<folder>` keeps imported decks in another folder (the bridge reads it; the tests use

@@ -665,7 +665,6 @@ struct DraftPickView: View {
                 footer
             }
             .padding(Metric.space("draft.pick.padding", 16))
-            Divider().overlay(Theme.panelEdge)
             DraftPicksPane(picks: pack.picks, shown: shownCard, inspected: $inspected)
                 .frame(width: Metric.size("draft.pane.width", 310))
         }
@@ -693,7 +692,7 @@ struct DraftPickView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metric.space("draft.header.gap", 12)) {
-            Text(pack.name).font(.system(size: Metric.font("draft.pick.title", 18), weight: .bold)).foregroundStyle(Theme.ink)
+            Text(pack.name).font(.display(Metric.font("draft.pick.title", 22), .bold)).tracking(-0.2).foregroundStyle(Theme.ink)
             Text("Pack \(pack.pack) of \(pack.packs), pick \(pack.pick)")
                 .font(.system(size: Metric.font("draft.pick.progress", 15), weight: .medium)).foregroundStyle(Theme.ink)
             Text("· passing \(pack.pack % 2 == 1 ? "left" : "right")").font(.system(size: Metric.font("draft.pick.passing", 12))).foregroundStyle(Theme.dim)
@@ -835,10 +834,12 @@ struct DraftPicksPane: View {
     @Binding var inspected: DraftCard?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metric.space("draft.pane.stack", 12)) {
-            DraftInspector(card: shown)
-                .frame(height: Metric.size("draft.picks.inspector", 360), alignment: .top)
-            Divider().overlay(Theme.panelEdge)
+        VStack(spacing: Metric.space("sidebar.sections", 10)) {
+            SideCard {
+                DraftInspector(card: shown)
+                    .frame(height: Metric.size("draft.picks.inspector", 360), alignment: .top)
+            }
+            SideCard { VStack(alignment: .leading, spacing: Metric.space("draft.pane.stack", 12)) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Your picks").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
                 Text("\(picks.count)").font(.system(size: Metric.font("draft.picks.count", 12)).monospacedDigit()).foregroundStyle(Theme.dim)
@@ -876,9 +877,12 @@ struct DraftPicksPane: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        } }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
-        .padding(Metric.space("draft.pane.padding", 14))
-        .background(Theme.panel.opacity(0.6))
+        .padding(Metric.space("sidebar.inset", 10))
+        .background(Color.black.opacity(0.22).ignoresSafeArea())
+        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.06)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
     }
 }
 
@@ -982,7 +986,6 @@ struct DeckBuilderView: View {
                 sideboard
             }
             .padding(Metric.space("draft.builder.padding", 16))
-            Divider().overlay(Theme.panelEdge)
             pane.frame(width: Metric.size("draft.pane.width", 310))
         }
         .onChange(of: engine.draftSuggestion) { _, s in
@@ -1010,7 +1013,7 @@ struct DeckBuilderView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metric.space("draft.header.gap", 12)) {
             VStack(alignment: .leading, spacing: Metric.space("draft.header.titleGap", 2)) {
-                Text("Build your deck").font(.system(size: Metric.font("draft.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
+                Text("Build your deck").font(.display(Metric.font("draft.title", 28), .bold)).tracking(-0.2).foregroundStyle(Theme.ink)
                 Text(done.name).font(.system(size: Metric.font("draft.subtitle", 12))).foregroundStyle(Theme.dim)
             }
             Spacer()
@@ -1023,7 +1026,7 @@ struct DeckBuilderView: View {
             Button("Save Deck") { engine.saveDraftDeck(deckCards, basics: basics) }.buttonStyle(.primary)
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(total == 0)
-            Button("Back to the Lobby") { if unsaved { confirmLeave = true } else { engine.leaveDraft() } }
+            Button("Back to the Menu") { if unsaved { confirmLeave = true } else { engine.leaveDraft() } }
         }
     }
 
@@ -1123,9 +1126,11 @@ struct DeckBuilderView: View {
     }
 
     private var pane: some View {
-        VStack(alignment: .leading, spacing: Metric.space("draft.pane.stack", 12)) {
-            DraftInspector(card: hovered).frame(height: Metric.size("draft.builder.inspector", 250), alignment: .top)
-            Divider().overlay(Theme.panelEdge)
+        VStack(spacing: Metric.space("sidebar.sections", 10)) {
+            SideCard {
+                DraftInspector(card: hovered).frame(height: Metric.size("draft.builder.inspector", 250), alignment: .top)
+            }
+            SideCard { VStack(alignment: .leading, spacing: Metric.space("draft.pane.stack", 12)) {
             Text("Basic lands").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
             ForEach(Self.basicNames, id: \.self) { name in
                 HStack(spacing: Metric.space("draft.basics.row", 8)) {
@@ -1135,7 +1140,7 @@ struct DeckBuilderView: View {
                     StepControl(value: Binding(get: { basics[name] ?? 0 }, set: { basics[name] = max(0, $0) }), range: 0...40, label: name)
                 }
             }
-            Divider().overlay(Theme.panelEdge)
+            RowDivider()
             HStack {
                 Text("Spells by mana value").font(.system(size: Metric.font("draft.pane.subheading", 11), weight: .semibold)).foregroundStyle(Theme.dim)
                 Spacer()
@@ -1149,7 +1154,7 @@ struct DeckBuilderView: View {
             } else if unsaved {
                 Text("Not saved yet.").font(.system(size: Metric.font("draft.builder.saved", 12))).foregroundStyle(Theme.dim)
             }
-            Divider().overlay(Theme.panelEdge)
+            RowDivider()
             tournament
             HStack(spacing: Metric.space("draft.practice.row", 8)) {
                 Text("Practice").font(.system(size: Metric.font("draft.practice.label", 13))).foregroundStyle(Theme.dim)
@@ -1169,9 +1174,12 @@ struct DeckBuilderView: View {
                 Text("Save the deck to play it.").font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.dim)
             }
             Spacer(minLength: 0)
+        } }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
-        .padding(Metric.space("draft.pane.padding", 14))
-        .background(Theme.panel.opacity(0.6))
+        .padding(Metric.space("sidebar.inset", 10))
+        .background(Color.black.opacity(0.22).ignoresSafeArea())
+        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.06)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
     }
 
     /// The deck is saved as it is, and legal: it can be played.
@@ -1251,8 +1259,7 @@ struct DraftInspector: View {
                     }
                 }
             } else {
-                Text("Point at a card to read it")
-                    .font(.system(size: Metric.font("draft.inspector.empty", 12))).foregroundStyle(Theme.dim)
+                EmptyState(symbol: "rectangle.portrait.on.rectangle.portrait", text: "Point at a card to read it")
                     .frame(maxWidth: .infinity, minHeight: Metric.size("draft.inspector.emptyHeight", 80))
             }
         }
@@ -1279,7 +1286,6 @@ struct TournamentView: View {
                 Spacer(minLength: 0)
             }
             .padding(Metric.space("draft.tournament.padding", 20))
-            Divider().overlay(Theme.panelEdge)
             pane.frame(width: Metric.size("draft.tournament.paneWidth", 330))
         }
     }
@@ -1288,13 +1294,13 @@ struct TournamentView: View {
         HStack(alignment: .firstTextBaseline, spacing: Metric.space("draft.header.gap", 12)) {
             VStack(alignment: .leading, spacing: Metric.space("draft.header.titleGap", 2)) {
                 Text(tournament.finished ? "Tournament over" : "Round \(tournament.round) of \(tournament.rounds)")
-                    .font(.system(size: Metric.font("draft.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
+                    .font(.display(Metric.font("draft.title", 28), .bold)).tracking(-0.2).foregroundStyle(Theme.ink)
                 Text(done.name).font(.system(size: Metric.font("draft.subtitle", 12))).foregroundStyle(Theme.dim)
             }
             Spacer()
             Button("Edit Deck") { engine.draftScreen = .builder }
                 .help("Change your deck between rounds; save it to play it")
-            Button("Back to the Lobby") { engine.leaveDraft() }
+            Button("Back to the Menu") { engine.leaveDraft() }
                 .help("The tournament is saved: open it again from Your drafts")
         }
     }
@@ -1396,7 +1402,7 @@ struct TournamentView: View {
                 Image(systemName: place == 1 ? "trophy.fill" : "flag.checkered")
                     .font(.system(size: Metric.font("draft.match.trophy", 30))).foregroundStyle(place == 1 ? Theme.actionable : Theme.dim)
                 Text(place == 1 ? "You won the tournament" : "You finished \(ordinal(place))")
-                    .font(.system(size: Metric.font("draft.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
+                    .font(.display(Metric.font("draft.title", 28), .bold)).tracking(-0.2).foregroundStyle(Theme.ink)
                 Text("\(tournament.me.text) after \(tournament.rounds) rounds, \(ordinal(place)) of \(tournament.standings.count).")
                     .font(.system(size: Metric.font("draft.match.result", 13))).foregroundStyle(Theme.ink)
                 Text("The draft and your deck stay saved. Open them again from Play > Draft > Your Drafts to build again or play practice games.")
@@ -1408,7 +1414,8 @@ struct TournamentView: View {
             Spacer(minLength: 0)
         }
         .padding(Metric.space("draft.tournament.panePadding", 16))
-        .background(Theme.panel.opacity(0.6))
+        .background(Color.black.opacity(0.22).ignoresSafeArea())
+        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.06)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
     }
 
     private func colorName(_ c: String) -> String {

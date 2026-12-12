@@ -15,6 +15,8 @@ final class Engine: ObservableObject {
 
     @Published var status: Status = .booting
     @Published var decks: [String] = []
+    /// Precon name -> its commanders, for the art beside a seat's deck.
+    @Published var preconCommanders: [String: [String]] = [:]
     /// The test decks, from the project's decks/ folder; started by path.
     @Published var ourDecks: [OurDeck] = []
     /// Decks the user imported (engine/user/decks/commander); started by path.
@@ -283,6 +285,7 @@ final class Engine: ObservableObject {
                 let m = try decoder.decode(ReadyMessage.self, from: line)
                 DispatchQueue.main.async {
                     self.decks = m.decks
+                    self.preconCommanders = m.commanders ?? [:]
                     self.ourDecks = m.ours ?? []
                     self.myDecks = m.mine ?? []
                     self.myDecksDir = m.myDecksDir ?? ""

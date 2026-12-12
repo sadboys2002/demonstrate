@@ -266,6 +266,7 @@ struct PlaymatPicker: View {
             VStack(alignment: .leading, spacing: Metric.space("playmat.askRows", 8)) {
                 Text("Which card's art?").font(.system(size: Metric.font("playmat.askTitle", 12), weight: .semibold))
                 TextField("Card name, e.g. Llanowar Elves", text: $cardName)
+                    .textFieldStyle(DemoFieldStyle())
                     .frame(width: Metric.size("playmat.askField", 260))
                     .onSubmit(useCard)
                 Text("The art comes from Scryfall, like the card pictures.").font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary)
@@ -277,6 +278,7 @@ struct PlaymatPicker: View {
                 }
             }
             .padding(Metric.space("playmat.ask", 14))
+            .demonstrateStyle()
         }
     }
 

@@ -141,7 +141,7 @@ struct MainMenuView: View {
     }
 
     private var pane: some View {
-        VStack(alignment: .leading, spacing: Metric.space("menu.pane.stack", 18)) {
+        VStack(alignment: .leading, spacing: Metric.space("menu.pane.stack", 14)) {
             VStack(alignment: .leading, spacing: Metric.space("menu.header", 6)) {
                 // the same height with and without Back, so the page below does not jump
                 Button(action: nav.back) {

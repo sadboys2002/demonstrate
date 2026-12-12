@@ -510,6 +510,8 @@ struct Envelope: Decodable {
 
 struct ReadyMessage: Decodable {
     var decks: [String]
+    /// Precon name -> its commanders.
+    var commanders: [String: [String]]?
     var ours: [OurDeck]?
     var mine: [OurDeck]?
     var myDecksDir: String?

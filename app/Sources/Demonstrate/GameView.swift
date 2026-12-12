@@ -154,16 +154,16 @@ struct PlayerHeader: View {
                     }
                 }
                 HStack(spacing: Metric.space("seat.counts", 8)) {
-                    Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait").help("Cards in hand")
+                    Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait.fill").help("Cards in hand")
                     LibraryCount(count: player.libraryCount, victim: player.id == state.me ? "you" : player.name, out: player.lost)
-                    ZoneButton(title: "Graveyard", icon: "leaf", cards: player.graveyard)
+                    ZoneButton(title: "Graveyard", icon: "leaf.fill", cards: player.graveyard)
                     ZoneButton(title: "Exile", icon: "circle.dashed", cards: player.exile)
                 }
                 .lineLimit(1)
                 .fixedSize()
-                .font(.system(size: Metric.font("seat.counts", 11)))
-                .foregroundStyle(Theme.dim)
-                .labelStyle(.titleAndIcon)
+                .font(.system(size: Metric.font("seat.counts", 12), weight: .medium).monospacedDigit())
+                .foregroundStyle(Theme.ink.opacity(0.8))
+                .labelStyle(ZoneCountStyle())
                 if player.libraryCount == 0, !player.lost {
                     // a line of its own: the count above is one small number among four
                     // Jace, Wielder of Mysteries and Laboratory Maniac turn that draw into a win
@@ -404,11 +404,21 @@ struct LibraryCount: View {
 
     var body: some View {
         let tip = out ? "Cards in library" : Self.sentence(count, victim: victim)
-        Label("\(count)", systemImage: tint == nil ? "square.stack.3d.up" : "square.stack.3d.up.trianglebadge.exclamationmark")
-            .fontWeight(tint == nil ? .regular : .heavy)
-            .foregroundStyle(tint ?? Theme.dim)
+        Label("\(count)", systemImage: tint == nil ? "square.stack.3d.up.fill" : "square.stack.3d.up.trianglebadge.exclamationmark")
+            .fontWeight(tint == nil ? .medium : .heavy)
+            .foregroundStyle(tint ?? Theme.ink.opacity(0.8))
             .help(tip)
             .accessibilityLabel(Text(tip))
+    }
+}
+
+/// A zone's count: the mark dimmer than the number, close together.
+struct ZoneCountStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Metric.space("seat.countGap", 3)) {
+            configuration.icon.opacity(0.65)
+            configuration.title
+        }
     }
 }
 
@@ -637,6 +647,25 @@ struct TurnStrip: View {
     let state: GameState
     @State private var editingStops = false
 
+    static let parts: [(label: String, keys: [String])] = [
+        ("Beginning", ["UNTAP", "UPKEEP", "DRAW"]), ("Main 1", ["MAIN1"]),
+        ("Combat", ["COMBAT_BEGIN", "COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS", "COMBAT_FIRST_STRIKE_DAMAGE", "COMBAT_DAMAGE", "COMBAT_END"]),
+        ("Main 2", ["MAIN2"]), ("End", ["END_OF_TURN", "CLEANUP"]),
+    ]
+
+    /// One step or part: the accent when the turn is there, a gold mark under it when the game stops there for you.
+    private func step(_ label: String, current: Bool, stops: Bool) -> some View {
+        Text(label)
+            .font(.system(size: Metric.font("turnStrip.phase", 11), weight: current ? .bold : .medium))
+            .foregroundStyle(current ? Theme.onAccent : stops ? Theme.ink : Theme.dim)
+            .padding(.horizontal, Metric.space("turnStrip.phaseX", 6))
+            .padding(.vertical, Metric.space("turnStrip.phaseY", 2))
+            .background(Capsule().fill(current ? Theme.accent : .clear))
+            .overlay(alignment: .bottom) {
+                if stops && !current { Capsule().fill(Theme.selectable).frame(width: Metric.size("turnStrip.stopMarkWidth", 12), height: Metric.size("turnStrip.stopMarkHeight", 2)) }
+            }
+    }
+
     var body: some View {
         HStack(spacing: Metric.space("turnStrip.items", 4)) {
             Text("Turn \(state.turn)")
@@ -647,18 +676,26 @@ struct TurnStrip: View {
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
             Spacer(minLength: Metric.space("turnStrip.spacer", 6))
-            ForEach(phaseOrder, id: \.key) { p in
-                let current = state.phase == p.key
-                let stops = (state.activePlayer == state.me ? engine.myStops : engine.theirStops).contains(p.key)
-                Text(p.label)
-                    .font(.system(size: Metric.font("turnStrip.phase", 11), weight: current ? .bold : .regular))
-                    .foregroundStyle(current ? Theme.onAccent : stops ? Theme.ink : Theme.dim)
-                    .padding(.horizontal, Metric.space("turnStrip.phaseX", 6))
-                    .padding(.vertical, Metric.space("turnStrip.phaseY", 2))
-                    .background(Capsule().fill(current ? Theme.accent : .clear))
-                    .overlay(alignment: .bottom) {
-                        if stops && !current { Capsule().fill(Theme.selectable).frame(width: Metric.size("turnStrip.stopMarkWidth", 12), height: Metric.size("turnStrip.stopMarkHeight", 2)) }
+            // the turn's five parts; the part the turn is in opens up to show its steps
+            ForEach(Array(Self.parts.enumerated()), id: \.offset) { i, part in
+                if i > 0 {
+                    Image(systemName: "chevron.compact.right").font(.system(size: Metric.font("turnStrip.arrow", 11))).foregroundStyle(Theme.dim.opacity(0.5))
+                }
+                let here = part.keys.contains(state.phase ?? "")
+                let stopped = (state.activePlayer == state.me ? engine.myStops : engine.theirStops)
+                if here && part.keys.count > 1 {
+                    HStack(spacing: Metric.space("turnStrip.steps", 2)) {
+                        Text(part.label.uppercased()).font(.system(size: Metric.font("turnStrip.part", 10), weight: .heavy)).tracking(0.5).foregroundStyle(Theme.accentInk)
+                            .padding(.horizontal, Metric.space("turnStrip.partX", 6))
+                        ForEach(phaseOrder.filter { part.keys.contains($0.key) }, id: \.key) { p in
+                            step(p.label, current: state.phase == p.key, stops: stopped.contains(p.key))
+                        }
                     }
+                    .padding(Metric.space("turnStrip.open", 2))
+                    .background(Capsule().fill(Theme.accent.opacity(0.18)))
+                } else {
+                    step(part.label, current: here, stops: part.keys.contains { stopped.contains($0) })
+                }
             }
             Button {
                 editingStops.toggle()
