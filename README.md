@@ -149,6 +149,10 @@ once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_
 there. `DEMONSTRATE_MY_DECKS=<folder>` keeps imported decks in another folder (the bridge reads it; the tests use
 their own). `DEMONSTRATE_CLASSPATH=<file>` runs a bridge built elsewhere. With a sheet open, `DEMONSTRATE_SNAPSHOT`
 also writes the sheet next to the window picture (`x.sheet.png`).
+A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
+of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
+from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby
+with given choices, written there with `defaults write <name> lobby.human ...`).
 
 ## Combat and prompts
 

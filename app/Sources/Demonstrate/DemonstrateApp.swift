@@ -2,6 +2,22 @@ import AppKit
 import Combine
 import SwiftUI
 
+/// Where the app keeps its settings (lobby seats, difficulty, pile-on, stops, card style). A run with a test hook
+/// (see DebugPilot) keeps them in a domain of its own, emptied at launch, so a test never changes the player's
+/// settings and never starts from them. DEMONSTRATE_SETTINGS=<name> picks a domain by hand and keeps what is in it.
+enum Prefs {
+    static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
+                            "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
+                            "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT"]
+    static let store: UserDefaults = {
+        let env = ProcessInfo.processInfo.environment
+        if let name = env["DEMONSTRATE_SETTINGS"], let d = UserDefaults(suiteName: name) { return d }
+        guard testHooks.contains(where: { env[$0] != nil }), let d = UserDefaults(suiteName: "local.demonstrate.test") else { return .standard }
+        d.removePersistentDomain(forName: "local.demonstrate.test")
+        return d
+    }()
+}
+
 @main
 struct DemonstrateApp: App {
     @StateObject private var engine = Engine()
@@ -16,6 +32,7 @@ struct DemonstrateApp: App {
     var body: some Scene {
         WindowGroup("Demonstrate") {
             RootView()
+                .defaultAppStorage(Prefs.store)
                 .environmentObject(engine)
                 .frame(minWidth: 1280, minHeight: 800)
                 .preferredColorScheme(.dark)
@@ -395,7 +412,10 @@ struct LobbyView: View {
     private func deckRow(_ label: String, _ selection: Binding<String>) -> some View {
         GridRow {
             Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-            Picker(label, selection: selection) {
+            // a saved deck that is no longer offered (deleted, renamed, or a test's own) shows as a random precon,
+            // which is what Start game makes of it anyway; the saved choice is only replaced when another is picked
+            Picker(label, selection: Binding(get: { known(selection.wrappedValue) ? selection.wrappedValue : "" },
+                                             set: { selection.wrappedValue = $0 })) {
                 Text(Self.random).tag("")
                 ForEach(DeckGroups.all(engine), id: \.title) { group in
                     Section(group.title) {
@@ -408,9 +428,12 @@ struct LobbyView: View {
         }
     }
 
-    private func resolve(_ choice: String) -> String {
+    private func known(_ choice: String) -> Bool {
         engine.decks.contains(choice) || (engine.ourDecks + engine.myDecks).contains { $0.path == choice }
-            ? choice : (engine.decks.randomElement() ?? "")
+    }
+
+    private func resolve(_ choice: String) -> String {
+        known(choice) ? choice : (engine.decks.randomElement() ?? "")
     }
 }
 

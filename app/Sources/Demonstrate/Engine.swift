@@ -86,12 +86,12 @@ final class Engine: ObservableObject {
     }
 
     private static func loadStops(_ key: String, fallback: Set<String>) -> Set<String> {
-        (UserDefaults.standard.array(forKey: key) as? [String]).map(Set.init) ?? fallback
+        (Prefs.store.array(forKey: key) as? [String]).map(Set.init) ?? fallback
     }
 
     private func saveStops() {
-        UserDefaults.standard.set(Array(myStops), forKey: "stops.mine")
-        UserDefaults.standard.set(Array(theirStops), forKey: "stops.theirs")
+        Prefs.store.set(Array(myStops), forKey: "stops.mine")
+        Prefs.store.set(Array(theirStops), forKey: "stops.theirs")
         sendStops()
     }
 

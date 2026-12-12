@@ -150,13 +150,13 @@ final class TileSettings: ObservableObject {
     @Published var style: TileStyle
 
     private init() {
-        let named = ProcessInfo.processInfo.environment["DEMONSTRATE_TILES"] ?? UserDefaults.standard.string(forKey: "tileStyle")
+        let named = ProcessInfo.processInfo.environment["DEMONSTRATE_TILES"] ?? Prefs.store.string(forKey: "tileStyle")
         style = named.flatMap(TileStyle.init(rawValue:)) ?? .standard
     }
 
     func choose(_ s: TileStyle) {
         style = s
-        UserDefaults.standard.set(s.rawValue, forKey: "tileStyle")
+        Prefs.store.set(s.rawValue, forKey: "tileStyle")
     }
 }
 
