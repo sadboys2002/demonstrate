@@ -351,6 +351,19 @@ motion once Phase 2 turns those into tokens.
 4. Happy with it: stop the watch, run `design/tokens-keep.sh`, and commit `app/Resources/demonstrate.tokens.json`.
    Not happy: `design/tokens-push.sh` puts Penpot back to the repo's values, and the next pull follows.
 
+### After the phases (2026-12-12)
+- **Safer sync (23542db):** `tokens-keep.sh` stops if it would drop tokens the repo has (`--force`);
+  `tokens-push.sh --dry-run` previews a push; `tokens-scan.py` treats a token that differs from the code's fallback as
+  a note, and `--sync-code` rewrites the fallbacks to the token file's values.
+- **Type scale (cfefa4a), open question 3:** 10 steps (8, 9, 10, 11, 12, 13, 15, 18, 22, 30) in place of 22.
+- **Lobby, overlays and draft screens (58d25c4):** `DemonstrateApp.swift` and `Draft.swift` read tokens like the game
+  views: 650 roles, 726 tokens, the rarity colors included. Sizes off the type scale moved onto it. The sheet has
+  "Lobby and overlays" and "Booster draft" sections.
+- **On-screen notice:** `TokenNotice` shows a small note in the window's corner while an override file is in use or a
+  token file has a problem. Test runs hide it; `DEMONSTRATE_TOKEN_NOTICE=1` shows it for a snapshot.
+- **Slower plugin runs:** with 726 tokens the push and the sheet redraw can run past the MCP client's 120 seconds.
+  Penpot finishes them anyway; wait before the next plugin call, and check with a pull that Penpot matches.
+
 ### Phase 5 (optional): A tuning panel inside the app
 Some of the feel only makes sense live: springs, hover states, emote timing. A debug window behind a menu item or
 `DEMONSTRATE_TUNE=1` could list the tokens with sliders and color wells, and write the same override file. Penpot
