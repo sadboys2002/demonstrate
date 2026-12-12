@@ -111,12 +111,12 @@ Game rule thresholds such as `lethal` and `warnAt` aren't design values. They st
 
 ## Phases
 
-### Phase 0: Spike, no app code (in progress, 2026-12-12)
+### Phase 0: Spike, no app code (done, 2026-12-12)
 - [x] Claude Code reaches Penpot's MCP server and can read and change the open file.
 - [x] A first token set built from today's `Theme` values is in Penpot, along with samples of the other types.
 - [x] One app screenshot is on a board on a "Reference" page.
 - [x] The 2.20 token API (`get-file-tokens`) returns the whole token set as one JSON document.
-- [ ] Check whether editing a token in Penpot's own UI updates the shapes bound to it.
+- [x] Editing a token in Penpot's own token panel updates the shapes bound to it, through aliases too.
 
 #### What Phase 0 found
 
@@ -138,9 +138,10 @@ Game rule thresholds such as `lethal` and `warnAt` aren't design values. They st
   shadow. There's no duration type, so springs and timings are `number` tokens, as planned.
 - **Binding shapes to tokens.** `applyToken` binds a fill or a radius, and the shape takes the token's value.
   **The catch:** when a token's value changes through the Plugin API, shapes already bound to it don't update.
-  Turning the set off and on doesn't help either; unbinding and binding again does. So when Claude changes tokens
-  through MCP, it must also run a "bind again" pass over the component sheet (Phase 3). Changes made in Penpot's
-  own token panel still need checking.
+  Turning the set off and on doesn't help either; unbinding and binding again does. Changes made in Penpot's own token
+  panel **do** update bound shapes, including through an alias: you changed `color.base.panel` to red, and the
+  rectangle bound to `color.role.panel-fill` turned red. So only Claude's changes through MCP need a "bind again"
+  pass over the component sheet (Phase 3), done by a small helper.
 - **Reference boards.** `import_image` with a file path works. The existing snapshot
   `build/planechase_test/before.png` is 1280×828, which is 1x, so Phase 3 should capture at 2x.
 - **The token API works.** Request
