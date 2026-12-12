@@ -4,12 +4,15 @@
 # the file's $metadata. Use it after changing tokens in code, so Penpot shows what the app ships. Shapes bound to
 # tokens (the Components page) are bound again afterwards, so they show the new values.
 #
-# usage: design/tokens-push.sh [token file, default app/Resources/demonstrate.tokens.json]
+# usage: design/tokens-push.sh [--dry-run] [token file, default app/Resources/demonstrate.tokens.json]
+#   --dry-run   change nothing; list what a push would add, change (old -> new) and remove in Penpot
 # Needs the local Penpot MCP server (npx -y @penpot/mcp@2.20.0) and the Penpot MCP plugin connected in the file.
 set -e
 ROOT="${0:A:h:h}"
+DRY=0
+[[ $1 == --dry-run ]] && { DRY=1; shift }
 SRC=${1:-"$ROOT/app/Resources/demonstrate.tokens.json"}
-python3 -I - "$SRC" <<'PY' | python3 -I "$ROOT/design/penpot-mcp.py" code -
+python3 -I - "$SRC" "$DRY" <<'PY' | python3 -I "$ROOT/design/penpot-mcp.py" code -
 import json, re, sys
 doc = json.load(open(sys.argv[1]))
 meta = doc.get("$metadata", {})
@@ -34,8 +37,23 @@ for name, node in doc.items():
     sets[name] = out
 active = meta.get("activeSets", list(sets))
 print("""
-const want = %s, active = %s;
+const want = %s, active = %s, dry = %s;
 const cat = penpot.library.local.tokens, report = {};
+if (dry) {   // only look: what a push would do
+  for (const [setName, tokens] of Object.entries(want)) {
+    const set = cat.sets.find(s => s.name === setName);
+    const have = new Map((set ? set.tokens : []).map(t => [t.name, t]));
+    const names = new Set(tokens.map(t => t[1]));
+    const add = [], change = [], remove = [...have.keys()].filter(n => !names.has(n));
+    for (const [type, name, value] of tokens) {
+      const t = have.get(name);
+      if (!t) add.push(`${name} = ${value}`);
+      else if (t.type !== type || t.value !== value) change.push(`${name}: ${t.value} -> ${value}`);
+    }
+    report[setName] = { wouldAdd: add, wouldChange: change, wouldRemove: remove };
+  }
+  return report;
+}
 for (const [setName, tokens] of Object.entries(want)) {
   let set = cat.sets.find(s => s.name === setName) || cat.addSet({ name: setName });
   const names = new Set(tokens.map(t => t[1]));
@@ -85,5 +103,5 @@ if (lost) report.reboundLate = lost;   // bound once more after the check; worth
 report.rebound = rebound;
 if (missing.size) report.boundToMissingTokens = [...missing];
 return report;
-""" % (json.dumps(sets), json.dumps(active)))
+""" % (json.dumps(sets), json.dumps(active), "true" if sys.argv[2] == "1" else "false"))
 PY

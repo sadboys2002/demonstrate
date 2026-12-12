@@ -517,11 +517,6 @@
           "$description": "Used in Animations.swift (1)",
           "$type": "fontSizes",
           "$value": "{scale.font.8}"
-        },
-        "sparkleStep": {
-          "$description": "Used in Animations.swift (1)",
-          "$type": "fontSizes",
-          "$value": "{scale.font.3}"
         }
       },
       "log": {
@@ -658,11 +653,6 @@
           "$description": "Used in Animations.swift (1)",
           "$type": "fontSizes",
           "$value": "{scale.font.9}"
-        },
-        "dropStep": {
-          "$description": "Used in Animations.swift (1)",
-          "$type": "fontSizes",
-          "$value": "{scale.font.3}"
         }
       },
       "prompt": {
@@ -1356,11 +1346,6 @@
           "$type": "fontSizes",
           "$value": "26"
         },
-        "3": {
-          "$description": "Scale step: 3",
-          "$type": "fontSizes",
-          "$value": "3"
-        },
         "30": {
           "$description": "Scale step: 30",
           "$type": "fontSizes",
@@ -1784,6 +1769,11 @@
           "$description": "Used in Animations.swift (1)",
           "$type": "sizing",
           "$value": "50"
+        },
+        "sparkleStep": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "3"
         }
       },
       "mana": {
@@ -1894,6 +1884,11 @@
         }
       },
       "poison": {
+        "dropStep": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "3"
+        },
         "shadow": {
           "$description": "Used in Animations.swift (1)",
           "$type": "sizing",

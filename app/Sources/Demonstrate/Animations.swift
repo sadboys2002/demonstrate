@@ -185,7 +185,7 @@ struct LifeFloat: View {
             if gain {
                 ForEach(0..<6, id: \.self) { i in
                     Image(systemName: "sparkle")
-                        .font(.system(size: Metric.font("lifeFloat.sparkle", 8) + CGFloat(i % 3) * Metric.font("lifeFloat.sparkleStep", 3), weight: .bold))
+                        .font(.system(size: Metric.font("lifeFloat.sparkle", 8) + CGFloat(i % 3) * Metric.size("lifeFloat.sparkleStep", 3), weight: .bold))
                         .foregroundStyle(color)
                         .offset(x: CGFloat(i * 10 - 25), y: away ? -Metric.size("lifeFloat.sparkleRise", 50) - CGFloat(i % 3) * 10 : 6)
                         .opacity(away ? 0 : 1)
@@ -225,7 +225,7 @@ struct PoisonFloat: View {
                 RoundedRectangle(cornerRadius: Metric.radius("poison.wash", 8)).fill(Self.toxic.opacity(away ? 0 : 0.32))
                 ForEach(0..<8, id: \.self) { i in
                     Image(systemName: "drop.fill")
-                        .font(.system(size: Metric.font("poison.drop", 9) + CGFloat(i % 3) * Metric.font("poison.dropStep", 3)))
+                        .font(.system(size: Metric.font("poison.drop", 9) + CGFloat(i % 3) * Metric.size("poison.dropStep", 3)))
                         .foregroundStyle(Self.toxic)
                         .position(x: geo.size.width * (0.08 + 0.12 * CGFloat(i)), y: pop ? geo.size.height + 8 : -6)
                         .opacity(away ? 0 : 1)

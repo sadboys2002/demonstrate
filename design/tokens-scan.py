@@ -6,19 +6,22 @@ back to. This script finds them all and compares them with app/Resources/demonst
   - a role used with two different fallbacks is an error: one role, one value
   - a role missing from the file is added; type sizes, spacing and radii point at a primitive of the same value
     (`font.help` -> `{scale.font.11}`), sizes, line widths and motion hold the number itself
-  - a role whose token resolves to something other than the code's fallback is reported (Penpot or a keep changed
-    it, or the code did); the token file wins in the app, so this is only a check
+  - a role whose token resolves to something other than the code's fallback is noted (a keep changed it, or the code
+    did); the token file wins in the app, so this is a note, not an error
+  - with --sync-code, those fallbacks in the Swift code are rewritten to the token file's values, so the code shows
+    what ships; run it after design/tokens-keep.sh
   - with --write, roles no longer in the code and primitives nothing points at are removed
 
-usage: design/tokens-scan.py [--write] [token file]
-Without --write it only reports, and exits 1 if the file is missing roles or anything above is wrong."""
+usage: design/tokens-scan.py [--write] [--sync-code] [token file]
+Without --write it only reports, and exits 1 if the file is missing roles or a role is used wrongly."""
 import json, os, re, subprocess, sys
 from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCES = os.path.join(ROOT, "app/Sources/Demonstrate")
-args = [a for a in sys.argv[1:] if a != "--write"]
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
 WRITE = "--write" in sys.argv[1:]
+SYNC = "--sync-code" in sys.argv[1:]
 FILE = args[0] if args else os.path.join(ROOT, "app/Resources/demonstrate.tokens.json")
 
 # Metric function -> (token prefix, Penpot type, whether roles point at a scale primitive)
@@ -125,6 +128,7 @@ def delete(name):
 
 
 added, mismatched, removed = [], [], []
+resync = defaultdict(list)        # swift file -> [(kind, role, new value)]
 for name, us in sorted(uses.items()):
     kind, value, _ = us[0]
     files = sorted({w.split(":")[0] for _, _, w in us})
@@ -137,6 +141,13 @@ for name, us in sorted(uses.items()):
             same = False
         if not same:
             mismatched.append(f"{name}: the file says {got}, the code falls back to {fmt(value)}")
+            try:
+                new = fmt(float(got.removesuffix("px")))
+            except (AttributeError, ValueError):
+                new = None            # not a plain number: leave the code alone
+            if SYNC and new is not None:
+                for f in files:
+                    resync[f].append((kind, name.split(".", 1)[1], new))
         if WRITE and name in own and own[name].get("$description", "").startswith("Used in "):
             own[name]["$description"] = where   # keep the "where" note current; a hand-written one stays
         continue
@@ -166,15 +177,26 @@ if WRITE:
         json.dump(doc, f)
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "design/tokens-normalize.py"), FILE], check=True)
 
+if SYNC:
+    for fn, changes in resync.items():
+        path = os.path.join(SOURCES, fn)
+        text = open(path).read()
+        for kind, role, new in changes:
+            text = re.sub(r'(Metric\.%s\(\s*"%s"\s*,\s*)-?[0-9]*\.?[0-9]+(\s*\))' % (kind, re.escape(role)),
+                          lambda m: m.group(1) + new + m.group(2), text)
+        open(path, "w").write(text)
+
 kinds = defaultdict(int)
 for name in uses:
     kinds[name.split(".")[0]] += 1
 print(f"{len(uses)} roles in the code ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items()))}), "
       f"{sum(len(u) for u in uses.values())} calls")
-for title, items in (("errors", errors), ("not the code's value", mismatched),
+for title, items in (("errors", errors),
+                     ("code fallbacks rewritten to the file's value" if SYNC else
+                      "not the code's value (a note: the file wins; --sync-code rewrites the code)", mismatched),
                      ("added" if WRITE else "missing from the file", added), ("removed", removed)):
     if items:
         print(f"{title} ({len(items)}):")
         for x in items:
             print("  " + x)
-sys.exit(1 if errors or mismatched or (added and not WRITE) else 0)
+sys.exit(1 if errors or (added and not WRITE) else 0)
