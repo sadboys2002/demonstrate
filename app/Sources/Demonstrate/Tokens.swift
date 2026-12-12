@@ -30,6 +30,27 @@ final class Tokens {
     /// The override files that are there now (Application Support's tokens.json, DEMONSTRATE_TOKENS): while one is,
     /// the app isn't showing just the values it ships with. TokenNotice says so on screen.
     private(set) var overrides: [String] = []
+    /// Every token as it stands, by name: what the tuning panel lists (TuningPanel.swift).
+    private(set) var entries: [Entry] = []
+
+    /// A token as the files give it: its value as written ("#121A1C", "11", "{scale.font.11}"), and the value the
+    /// app ships with, to tell a change and to put it back.
+    struct Entry: Identifiable, Equatable {
+        let name: String
+        let type: String
+        let value: String
+        let description: String
+        /// The value in the app's own token file; nil for a token only an override has.
+        let base: String?
+        var id: String { name }
+        var changed: Bool { base != value }
+        /// "scale.font" when the value points at a step of that scale, as type sizes, spacing and radii do.
+        var scale: String? {
+            guard value.hasPrefix("{scale."), value.hasSuffix("}"), !value.dropFirst().contains("{") else { return nil }
+            let parts = value.dropFirst().dropLast().split(separator: ".")
+            return parts.count == 3 ? parts[0] + "." + parts[1] : nil
+        }
+    }
 
     @ObservationIgnored let files: [URL]
     @ObservationIgnored private var stamps: [URL: Stamp] = [:]
@@ -37,7 +58,7 @@ final class Tokens {
     @ObservationIgnored private var timer: DispatchSourceTimer?
 
     private struct Stamp: Equatable { let modified: Date?; let size: Int? }
-    private struct Raw { let type: String; let value: String }
+    private struct Raw { let type: String; let value: String; var description = "" }
 
     init(files: [URL] = Tokens.locate()) {
         self.files = files
@@ -121,6 +142,95 @@ final class Tokens {
         if problem != self.problem { self.problem = problem }
         let overrides = files.dropFirst().filter { stamps[$0]?.modified != nil }.map(\.lastPathComponent)
         if overrides != self.overrides { self.overrides = overrides }
+        let shipped = files.first.flatMap { lastGood[$0] } ?? [:]
+        let entries = raw.map { name, t in
+            Entry(name: name, type: t.type, value: t.value,
+                  description: t.description.isEmpty ? shipped[name]?.description ?? "" : t.description, base: shipped[name]?.value)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if entries != self.entries { self.entries = entries }
+    }
+
+    // MARK: writing (the tuning panel)
+
+    /// The override file a change is written to: DEMONSTRATE_TOKENS if given, else Application Support's tokens.json.
+    /// Nil in a test run without DEMONSTRATE_TOKENS, which reads no override.
+    var overrideTarget: URL? { files.count > 1 ? files.last : nil }
+
+    /// The steps of a scale ("scale.font"), smallest first.
+    func steps(of scale: String) -> [Entry] {
+        entries.filter { $0.name.hasPrefix(scale + ".") }
+            .sorted { (Self.number($0.value) ?? 0) < (Self.number($1.value) ?? 0) }
+    }
+
+    /// Gives tokens new values, written as they would be in Penpot ("#5A1010", "12", "{scale.font.11}"), and writes
+    /// the override file: the app's own token document with every value that now differs from it, so the file is
+    /// whole and `design/tokens-keep.sh` can keep it. When nothing differs any more the file is removed. The app
+    /// redraws at once.
+    func set(_ changes: [String: String]) {
+        guard let target = overrideTarget, let first = files.first, let data = try? Data(contentsOf: first),
+              var doc = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+        var differing: [(name: String, value: String, type: String)] = []
+        var seen = Set<String>()
+        for e in entries {
+            seen.insert(e.name)
+            let value = changes[e.name] ?? e.value
+            if value != e.base { differing.append((e.name, value, e.type)) }
+        }
+        for (name, value) in changes where !seen.contains(name) { differing.append((name, value, "number")) }
+        guard !differing.isEmpty else { resetAll(); return }
+
+        let sets = doc.keys.filter { !$0.hasPrefix("$") }.sorted()
+        for d in differing {
+            let path = d.name.split(separator: ".").map(String.init)[...]
+            var placed = false
+            for s in sets where !placed {
+                if var node = doc[s] as? [String: Any], Self.put(&node, path, d.value, d.type, create: false) {
+                    doc[s] = node
+                    placed = true
+                }
+            }
+            if !placed, let s = sets.first, var node = doc[s] as? [String: Any], Self.put(&node, path, d.value, d.type, create: true) {
+                doc[s] = node
+            }
+        }
+        guard let out = try? JSONSerialization.data(withJSONObject: doc, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return }
+        try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do { try out.write(to: target, options: .atomic) } catch { NSLog("Demonstrate tokens: can't write %@: %@", target.path, error.localizedDescription) }
+        reload()
+    }
+
+    /// Removes the override file the panel writes: back to the values the app ships with.
+    func resetAll() {
+        if let target = overrideTarget { try? FileManager.default.removeItem(at: target) }
+        reload()
+    }
+
+    /// Sets the token at `path` under `node`; false if it isn't there and `create` is off.
+    private static func put(_ node: inout [String: Any], _ path: ArraySlice<String>, _ value: String, _ type: String, create: Bool) -> Bool {
+        guard let key = path.first else { return false }
+        if path.count == 1 {
+            if var leaf = node[key] as? [String: Any], leaf["$value"] != nil {
+                leaf["$value"] = value
+                node[key] = leaf
+                return true
+            }
+            guard create else { return false }
+            node[key] = ["$value": value, "$type": type]
+            return true
+        }
+        var child = node[key] as? [String: Any] ?? [:]
+        if node[key] == nil && !create { return false }
+        guard put(&child, path.dropFirst(), value, type, create: create) else { return false }
+        node[key] = child
+        return true
+    }
+
+    /// A color as Penpot writes it: "#RRGGBB", or "#RRGGBBAA" when it isn't opaque.
+    static func hex(_ color: Color) -> String {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return "#000000" }
+        func b(_ v: CGFloat) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
+        let rgb = String(format: "#%02X%02X%02X", b(c.redComponent), b(c.greenComponent), b(c.blueComponent))
+        return c.alphaComponent >= 0.999 ? rgb : rgb + String(format: "%02X", b(c.alphaComponent))
     }
 
     /// Every token of a file, by dotted name, from the active sets in their order (later sets win).
@@ -143,7 +253,10 @@ final class Tokens {
                 if let value = child["$value"] {
                     let type = child["$type"] as? String ?? groupType ?? ""
                     let text = (value as? String) ?? (value as? NSNumber)?.stringValue
-                    if let text { out[name] = Raw(type: type, value: text.trimmingCharacters(in: .whitespaces)) }
+                    if let text {
+                        out[name] = Raw(type: type, value: text.trimmingCharacters(in: .whitespaces),
+                                        description: child["$description"] as? String ?? "")
+                    }
                 } else {
                     walk(child, name, groupType)
                 }

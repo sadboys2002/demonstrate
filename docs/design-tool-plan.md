@@ -368,10 +368,28 @@ motion once Phase 2 turns those into tokens.
   parentheses); a snapshot waits for the card pool instead of catching the loading screen; `tokens-pull.sh` checks
   the certificate (no `curl -k`).
 
-### Phase 5 (optional): A tuning panel inside the app
-Some of the feel only makes sense live: springs, hover states, emote timing. A debug window behind a menu item or
-`DEMONSTRATE_TUNE=1` could list the tokens with sliders and color wells, and write the same override file. Penpot
-stays the place for boards and lasting decisions.
+### Phase 5: A tuning panel inside the app (done, 2026-12-12)
+Some of the feel only makes sense live: springs, hover states, emote timing.
+
+- **Opening it:** Design > Tuning Panel (Option-Command-T), or start the app with `DEMONSTRATE_TUNE=1`.
+  `DEMONSTRATE_TUNE=<text>` opens it already searching for that text, e.g. `lobby` or `motion.emote`.
+- **What it shows** (`TuningPanel.swift`): every token, with a search over names and "Used in" notes, a group filter
+  (Colors, Type, Spacing, Radii, Sizes, Lines, Motion, Scales) and "Changed only". A color has a color well. A role
+  that points at a scale step has a menu of that scale's steps. Any other number has a slider from nought to three
+  times its shipped value. The field beside each takes any value Penpot would, arithmetic and references included.
+  The arrow puts one token back; Reset All removes the override file.
+- **Where changes go:** at once to the override file the app already watches, `~/Library/Application
+  Support/Demonstrate/tokens.json` (or `DEMONSTRATE_TOKENS`), and the app redraws. The file is a whole token
+  document, so `design/tokens-keep.sh` keeps it like a pull, and `design/tokens-push.sh` then sends it to Penpot.
+  When nothing differs from the shipped values any more, the file is removed.
+- **Not together with the watch:** `design/tokens-pull.sh --watch` writes the same file and would undo the panel's
+  changes within two seconds.
+- **Checked:** four changes made the panel's way (a color, a type role re-pointed, a duration, a width given as
+  arithmetic) wrote a document with all 726 tokens and only those four values different, and the lobby redrew with
+  them. Pictures of the panel show the three kinds of control and the changed rows marked. The sliders, color wells
+  and menus haven't been operated by hand yet, nor the menu item clicked: those are yours to try.
+- **Test hooks:** `DEMONSTRATE_TUNE_SET="name=value;name=value"` makes changes as the panel would, and a snapshot
+  also writes `<name>.tuning.png` when the panel is open.
 
 ## Open questions for you
 

@@ -71,6 +71,14 @@ struct DemonstrateApp: App {
                 }
             }
         }
+        // the tuning panel (TuningPanel.swift): Design > Tuning Panel, or DEMONSTRATE_TUNE=1
+        Window("Design Tuning", id: "tuning") {
+            TuningPanel().preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 680, height: 760)
+        .commands {
+            CommandMenu("Design") { TuningMenuButton() }
+        }
         Settings {
             SettingsView().preferredColorScheme(.dark)
         }
@@ -79,6 +87,7 @@ struct DemonstrateApp: App {
 
 struct RootView: View {
     @EnvironmentObject var engine: Engine
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ZStack {
@@ -129,6 +138,18 @@ struct RootView: View {
                 EliminatedOverlay()
             }
             TokenNotice()
+        }
+        .onAppear {
+            let env = ProcessInfo.processInfo.environment
+            if env["DEMONSTRATE_TUNE"] != nil { openWindow(id: "tuning") }
+            // a test's way to make the panel's changes: "color.base.panel=#5A1010;font.lobby.title=34"
+            if let sets = env["DEMONSTRATE_TUNE_SET"] {
+                let pairs = sets.split(separator: ";").compactMap { pair -> (String, String)? in
+                    let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                    return kv.count == 2 ? (kv[0], kv[1]) : nil
+                }
+                DispatchQueue.main.async { Tokens.shared.set(Dictionary(pairs, uniquingKeysWith: { _, new in new })) }
+            }
         }
         .alert("Demonstrate", isPresented: Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })) {
             Button("OK") { engine.notice = nil }
@@ -503,6 +524,8 @@ struct LobbyView: View {
 ///   DEMONSTRATE_LOBBY_DUMP=<json>   write the lobby's deck groups, the latest import check and save there whenever they change
 ///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
 ///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25; later if the card pool is still loading) and quit
+///   DEMONSTRATE_TUNE=1|<search>     open the tuning panel at launch, searching for that text (not a test hook: it works in normal use too)
+///   DEMONSTRATE_TUNE_SET=<a=b;c=d>  change tokens as the tuning panel would, at launch
 ///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
 ///   DEMONSTRATE_PLAYMAT=<mat>       my playmat for this run ("forge:bg_day.jpg", "card:Name", see Playmat);
 ///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
@@ -760,7 +783,7 @@ final class DebugPilot {
     }
 
     static func snapshot(to path: String) {
-        let window = NSApp.windows.first(where: { $0.contentView != nil && $0.sheetParent == nil })
+        let window = NSApp.windows.first(where: { $0.contentView != nil && $0.sheetParent == nil && $0.title != "Design Tuning" })
         func write(_ view: NSView?, _ path: String) {
             guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
@@ -770,6 +793,10 @@ final class DebugPilot {
         // a sheet (the deck import) is a window of its own: "x.png" -> "x.sheet.png"
         if let sheet = window?.attachedSheet {
             write(sheet.contentView, (path as NSString).deletingPathExtension + ".sheet.png")
+        }
+        // the tuning panel, when it is open: "x.png" -> "x.tuning.png"
+        if let panel = NSApp.windows.first(where: { $0.title == "Design Tuning" && $0.isVisible }) {
+            write(panel.contentView, (path as NSString).deletingPathExtension + ".tuning.png")
         }
     }
 
