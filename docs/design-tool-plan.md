@@ -8,9 +8,11 @@ Phase 0 starts once you say Penpot is running. The open questions that remain ar
 
 ## Recommendation: Penpot, self-hosted under OrbStack
 
-**Decision (2026-12-12):** you host Penpot yourself under OrbStack. Your setup is in `~/lab/penpot`: its own compose
-project `penpot`, Penpot 2.20.0, at `https://penpot.orb.local`, with mail at `https://mail.penpot.orb.local`. The
-steps that are left are under [Setting up Penpot](#setting-up-penpot) below.
+**Decision (2026-12-12):** you host Penpot yourself under OrbStack, alongside Forgejo. You have no Figma or Sketch
+account, so nothing argues for switching tools. Your setup is in `~/lab/penpot`, next to Forgejo's
+`~/lab/compose.yaml`: Penpot 2.20.0 in a compose project of its own, also named `penpot`. Its address moves from
+`penpot.orb.local` to **`https://penpot.lab.orb.local`**, to match `forgejo.lab.orb.local`. The steps that are left
+are under [Setting up Penpot](#setting-up-penpot) below.
 
 Penpot is the right choice, as you suggested. Run it in OrbStack next to Forgejo.
 
@@ -123,15 +125,25 @@ You do these steps. Claude doesn't create accounts or change files outside the r
 
 **What's already done in `~/lab/penpot`:** `compose.yaml` follows Penpot's official file
 (`https://raw.githubusercontent.com/penpot/penpot/main/docker/images/docker-compose.yaml`) and pins 2.20.0. The
-secret key and database password are your own, in `.env`, and telemetry is off. OrbStack serves it over HTTPS at
+secret key and database password are your own, in `.env`, and telemetry is off. Today OrbStack serves it over HTTPS at
 `penpot.orb.local` (frontend port 8080) and `mail.penpot.orb.local` (Mailpit). HTTPS is on in OrbStack, so the
 clipboard works and session cookies can stay secure.
 
+Penpot stays a separate compose project in its own folder, even though it sits beside Forgejo. Moving its eight
+services into the `lab` project would put them in `lab`'s compose file and give them new volume names, which gains
+nothing. Only the address changes, to match Forgejo's.
+
+0. **Rename it to `penpot.lab.orb.local`.** Change two lines in `~/lab/penpot/compose.yaml`:
+   - in `x-uri`: `PENPOT_PUBLIC_URI: https://penpot.lab.orb.local`
+   - on `penpot-frontend`: `dev.orbstack.domains=penpot.lab.orb.local`
+   - optionally, on `penpot-mailpit`: `dev.orbstack.domains=mail.penpot.lab.orb.local`
+
+   There's no account yet, so nothing depends on the old address.
 1. **Add one flag.** In `x-flags`, add `enable-access-tokens` to `PENPOT_FLAGS`. The token pull script in Phase 4
    needs it, and adding it now saves a restart later. `enable-mcp` is already there. The line becomes:
    `PENPOT_FLAGS: enable-login-with-password enable-registration disable-email-verification enable-smtp enable-mcp enable-access-tokens`
 2. **Start it:** `cd ~/lab/penpot && docker compose up -d`. The file names the project `penpot`, so no `-p` is
-   needed. Give the backend about 30 seconds, then open `https://penpot.orb.local`.
+   needed. Give the backend about 30 seconds, then open `https://penpot.lab.orb.local`.
 3. **Memory:** Penpot publishes no minimum for one user. Expect roughly 1.5–2.5 GB across the eight containers. The
    backend JVM and the exporter's headless browser use the most, and Valkey is capped at 128 MB. OrbStack's limit
    here is 8 GB, which leaves room for Forgejo and the rest. `docker stats --no-stream` shows the real figure once
@@ -142,7 +154,7 @@ clipboard works and session cookies can stay secure.
    `docker exec -ti penpot-penpot-backend-1 python3 manage.py create-profile --skip-tutorial --skip-walkthrough`.
    That command needs the `enable-prepl-server` flag, which this setup leaves off.
 5. **MCP: use the local server.** Penpot offers two MCP setups. The *remote* one runs in the `penpot-mcp`
-   container at `https://penpot.orb.local/mcp/stream`, with a key from Your account → Integrations → MCP Server.
+   container at `https://penpot.lab.orb.local/mcp/stream`, with a key from Your account → Integrations → MCP Server.
    The *local* one runs on the Mac and can read local files. That's what Phase 3 needs to put the app's
    screenshots on boards, so use local:
    - In a terminal, run `npx -y @penpot/mcp@stable` and leave it running. It needs Node 20 or later; this Mac has
@@ -151,7 +163,7 @@ clipboard works and session cookies can stay secure.
    - In Penpot, open a design file (make one called "Demonstrate"). Open the Plugins menu, choose Load from URL,
      and enter `http://localhost:4400/manifest.json`. Open the plugin and click **Connect to MCP server**. Keep its
      window open: closing it drops the connection.
-   - Chrome and other Chromium browsers (version 142 and later) ask before a page at `penpot.orb.local` may reach
+   - Chrome and other Chromium browsers (version 142 and later) ask before a page at `penpot.lab.orb.local` may reach
      `localhost`. Allow it.
    - Register the server with Claude Code once, from the repo folder:
      `claude mcp add --transport http penpot http://localhost:4401/mcp`. A Claude session started before this
@@ -210,8 +222,12 @@ stays the place for boards and lasting decisions.
 
 ## Open questions for you
 
-Settled: self-hosted Penpot under OrbStack, run by you, at `penpot.orb.local` in its own compose project
-(`~/lab/penpot`). You create the account yourself.
+Settled:
+- Penpot is self-hosted under OrbStack, run by you, alongside Forgejo at `penpot.lab.orb.local`. Its compose
+  project lives in `~/lab/penpot`.
+- You create the Penpot account yourself.
+- You have no Figma or Sketch account, so Penpot stays the pick. (This reads your "I don't have an account for
+  either" as meaning Figma and Sketch. Say if you meant something else.)
 
 1. **Which side wins?** I suggest the repo's token file is what ships, and Penpot is where you edit. If both
    changed, the pull script shows the difference instead of overwriting.
@@ -223,7 +239,6 @@ Settled: self-hosted Penpot under OrbStack, run by you, at `penpot.orb.local` in
 4. **Motion as tokens?** Springs and durations as `number` tokens, so they're tunable in Penpot and the panel, or
    leave motion in code?
 5. **Phase 5:** do you want the in-app tuning panel?
-6. **Figma or Sketch?** If you already pay for Figma or Sketch, say so. That would change the recommendation.
 
 ## Sources
 
