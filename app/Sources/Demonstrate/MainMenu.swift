@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // a row opens the page under it and Back (top left of the pane, or Escape) goes up again.
 //
 //   Main menu ─ Play ─ Commander Quickplay, Draft Quickplay (start at once), Commander, Draft (setup pages)
-//             ├ Stats (laid out, nothing recorded yet)
+//             ├ Stats (Stats.swift)
 //             ├ Manage ─ Decks ─ a deck, Cubes, Playmats
 //             └ Settings
 
@@ -316,71 +316,6 @@ struct MenuRow: View {
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1)
         .onHover { hover = $0 }
-    }
-}
-
-// MARK: - Stats
-
-/// Laid out for what it will show; nothing is recorded yet.
-struct StatsPage: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metric.space("menu.stats.sections", 18)) {
-                Text("Nothing is recorded yet. Your games and how the AI opponents did will show here.")
-                    .font(.system(size: Metric.font("menu.note", 12))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                section("Games") {
-                    tiles([("Played", "–"), ("Won", "–"), ("Win rate", "–")])
-                }
-                section("By mode") {
-                    line("Commander", "No games yet")
-                    line("Booster draft", "No games yet")
-                }
-                section("AI opponents") {
-                    line("Easy", "No games yet")
-                    line("Normal", "No games yet")
-                    line("Hard", "No games yet")
-                }
-                section("Recent games") {
-                    Text("No games yet").font(.system(size: Metric.font("menu.stats.line", 13))).foregroundStyle(Theme.dim)
-                        .frame(maxWidth: .infinity, minHeight: Metric.size("menu.stats.empty", 60))
-                        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: Metric.space("menu.stats.rows", 6)) {
-            Text(title.uppercased()).font(.system(size: Metric.font("menu.sectionTitle", 10), weight: .semibold)).foregroundStyle(Theme.dim)
-            content()
-        }
-    }
-
-    private func tiles(_ items: [(String, String)]) -> some View {
-        HStack(spacing: Metric.space("menu.stats.tiles", 10)) {
-            ForEach(items, id: \.0) { item in
-                VStack(alignment: .leading, spacing: Metric.space("menu.stats.tileLines", 2)) {
-                    Text(item.1).font(.system(size: Metric.font("menu.stats.value", 22), weight: .bold)).foregroundStyle(Theme.ink)
-                    Text(item.0).font(.system(size: Metric.font("menu.stats.label", 11))).foregroundStyle(Theme.dim)
-                }
-                .padding(Metric.space("menu.stats.tile", 12))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
-            }
-        }
-    }
-
-    private func line(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).foregroundStyle(Theme.ink)
-            Spacer()
-            Text(value).foregroundStyle(Theme.dim)
-        }
-        .font(.system(size: Metric.font("menu.stats.line", 13)))
-        .padding(.horizontal, Metric.space("menu.stats.linePadX", 12))
-        .padding(.vertical, Metric.space("menu.stats.linePadY", 8))
-        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
     }
 }
 

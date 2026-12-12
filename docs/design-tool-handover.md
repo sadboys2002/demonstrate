@@ -31,7 +31,7 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | 5 | The tuning panel (`TuningPanel.swift`): Design > Tuning Panel (Option-Command-T) or `DEMONSTRATE_TUNE=1` | 29d3550 |
 | Menu | The main menu (`MainMenu.swift`) in place of the lobby: Play, Stats, Manage, Settings in a right-hand pane, with `menu.*` tokens; the sheet's lobby section redrawn as the menu pane; nine menu screens in `snap-screens.py` | 7d1580f |
 
-- **The token file** holds 756 tokens: 36 colors, 679 roles and 41 scale steps. Type sizes, spacing and radii point at
+- **The token file** holds 762 tokens: 36 colors, 685 roles and 41 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
   at the last pull (2026-12-12).
 - **The installed app** in `~/Applications/Demonstrate.app` is version cd86e84, with everything up to the main

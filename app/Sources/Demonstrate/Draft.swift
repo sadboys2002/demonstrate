@@ -385,6 +385,7 @@ extension Engine {
         prepareGame()
         draftGame = true
         draftScreen = .tournament
+        GameStats.shared.begin(mode: "draft", difficulty: aiLevel, tournament: true, myDeck: d.name)
         send(["t": "start", "draft": ["name": d.name, "tournament": true], "difficulty": aiLevel])
     }
 
@@ -436,6 +437,7 @@ extension Engine {
         prepareGame()
         draftGame = true
         draftScreen = .builder
+        GameStats.shared.begin(mode: "draft", difficulty: aiLevel, myDeck: d.name)
         send(["t": "start", "draft": ["name": d.name, "opponent": seat], "difficulty": aiLevel])
     }
 

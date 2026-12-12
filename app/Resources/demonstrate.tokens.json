@@ -961,7 +961,7 @@
           }
         },
         "note": {
-          "$description": "Used in MainMenu.swift (10)",
+          "$description": "Used in MainMenu.swift (9), Stats.swift (3)",
           "$type": "fontSizes",
           "$value": "{scale.font.12}"
         },
@@ -995,23 +995,28 @@
           }
         },
         "sectionTitle": {
-          "$description": "Used in MainMenu.swift (1)",
+          "$description": "Used in Stats.swift (1)",
           "$type": "fontSizes",
           "$value": "{scale.font.10}"
         },
         "stats": {
           "label": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (3)",
             "$type": "fontSizes",
             "$value": "{scale.font.11}"
           },
           "line": {
-            "$description": "Used in MainMenu.swift (2)",
+            "$description": "Used in Stats.swift (3)",
             "$type": "fontSizes",
             "$value": "{scale.font.13}"
           },
+          "tag": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.10}"
+          },
           "value": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (1)",
             "$type": "fontSizes",
             "$value": "{scale.font.22}"
           }
@@ -1024,7 +1029,7 @@
           "$value": "{scale.font.12}"
         },
         "folder": {
-          "$description": "Used in MainMenu.swift (3)",
+          "$description": "Used in MainMenu.swift (3), Stats.swift (1)",
           "$type": "fontSizes",
           "$value": "{scale.font.11}"
         },
@@ -1793,7 +1798,7 @@
       },
       "menu": {
         "row": {
-          "$description": "Used in MainMenu.swift (7)",
+          "$description": "Used in MainMenu.swift (4), Stats.swift (4)",
           "$type": "borderRadius",
           "$value": "{scale.radius.8}"
         }
@@ -2645,9 +2650,14 @@
         },
         "stats": {
           "empty": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (1)",
             "$type": "sizing",
             "$value": "60"
+          },
+          "tagWidth": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "sizing",
+            "$value": "36"
           }
         }
       },
@@ -3721,38 +3731,58 @@
           "$value": "{scale.space.10}"
         },
         "stats": {
+          "gameGap": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          },
+          "gameLines": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          },
+          "lineGap": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
           "linePadX": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (2)",
             "$type": "spacing",
             "$value": "{scale.space.12}"
           },
           "linePadY": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (2)",
             "$type": "spacing",
             "$value": "{scale.space.8}"
           },
           "rows": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (1)",
             "$type": "spacing",
             "$value": "{scale.space.6}"
           },
           "sections": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (1)",
             "$type": "spacing",
             "$value": "{scale.space.18}"
           },
+          "tagTop": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          },
           "tile": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (1)",
             "$type": "spacing",
             "$value": "{scale.space.12}"
           },
           "tileLines": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (1)",
             "$type": "spacing",
             "$value": "{scale.space.2}"
           },
           "tiles": {
-            "$description": "Used in MainMenu.swift (1)",
+            "$description": "Used in Stats.swift (1)",
             "$type": "spacing",
             "$value": "{scale.space.10}"
           }

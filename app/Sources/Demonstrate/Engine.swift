@@ -435,6 +435,10 @@ final class Engine: ObservableObject {
         if let difficulty { start["difficulty"] = difficulty }
         if let pileOn { start["pileOn"] = pileOn }
         if planechase { start["planechase"] = true }
+        // for the record of games (Stats.swift): the decks by name, where they are known
+        let named: (String) -> String = { path in (self.myDecks + self.ourDecks).first { $0.path == path }?.name ?? path }
+        GameStats.shared.begin(mode: "commander", difficulty: difficulty ?? "normal", planechase: planechase,
+                               myDeck: named(human), aiDecks: ai.map(named))
         send(start)
     }
 
@@ -537,6 +541,7 @@ final class Engine: ObservableObject {
     }
 
     func backToLobby() {
+        GameStats.shared.leaving(state)
         send(["t": "quitMatch"])
         state = nil
         asks = []

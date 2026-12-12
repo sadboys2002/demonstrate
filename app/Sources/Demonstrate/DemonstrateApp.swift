@@ -50,6 +50,7 @@ struct DemonstrateApp: App {
                     DebugPilot.shared.attach(engine)
                     Emotes.shared.attach(engine)
                     Animations.shared.attach(engine)
+                    GameStats.shared.attach(engine)
                 }
         }
         .windowResizability(.contentMinSize)
@@ -420,6 +421,7 @@ struct CommanderSetup: View {
 ///   DEMONSTRATE_DECK=<name>         with AUTOSTART: my deck is that one from decks/ or My decks ("Atraxa Superfriends [B2]")
 ///   DEMONSTRATE_MENU=<page>         open the main menu on that page: play, commander, draft, stats, manage, decks, cubes, playmats, settings;
 ///                                   quick-commander or quick-draft presses that Quickplay row
+///   DEMONSTRATE_STATS=<json file>   keep the record of games there (a test run otherwise keeps it in memory only)
 ///   DEMONSTRATE_IMPORT=<file>       open the import sheet with that file's text (over Manage > Decks)
 ///   DEMONSTRATE_IMPORT_SAVE=1       with IMPORT: save it once the check has no errors (2: and start a game with it in my seat)
 ///   DEMONSTRATE_MY_DECKS_SHEET=1    open Manage > Decks on the first imported deck

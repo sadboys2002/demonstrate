@@ -18,13 +18,23 @@ up again. The engine takes 10–15 seconds to load the card pool, and the rows t
 - **Play:** **Commander Quickplay** starts a game at once with a random precon in every seat, at the difficulty and
   pile-on last set. **Draft Quickplay** starts a booster draft of a random set, among those Forge has pick rankings
   for. **Commander** and **Draft** open a page to set the game up first.
-- **Stats:** laid out for games played and how the AI opponents did. Nothing is recorded yet.
+- **Stats:** games played and won, by mode, by the AI's difficulty, by your Commander decks and by the AI's
+  commanders, how your losses came, and the latest games (see "Stats").
 - **Manage:** **Decks** (import, rename, re-import and delete your Commander decks), **Cubes** (import and delete
   draft sets of your own) and **Playmats** (add, use and delete pictures of your own).
 - **Settings:** card style, card pictures, the playmat and its strength, animations, emotes and keyword icons. The
   same settings are under Demonstrate > Settings (⌘,).
 
 After a game the menu is on the page the game was started from.
+
+### Stats
+
+Every game is written down once, when it ends, or when you leave a game you are already out of. A game that never
+got that far (the app quit, the engine restarted) isn't counted. The record says the mode, the difficulty, the turn
+it ended on, how it went for you and, for each player, the commander, the deck where the app knows its name, and
+why they were out. It is a JSON file, `~/Library/Application Support/Demonstrate/stats.json` (`Stats.swift`). **Clear
+Stats…** moves it to the Trash. A run with a test hook keeps its record in memory only; `DEMONSTRATE_STATS=<file>`
+reads and writes that file instead.
 
 **Play > Commander** picks a deck for you and for each opponent.
 Each menu has three groups: **My decks** (decks you imported), **Test decks** (the edge-case decks in `decks/`)
