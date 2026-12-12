@@ -502,7 +502,7 @@ struct LobbyView: View {
 ///   DEMONSTRATE_MY_DECKS_SHEET=1    open the My decks sheet in the lobby
 ///   DEMONSTRATE_LOBBY_DUMP=<json>   write the lobby's deck groups, the latest import check and save there whenever they change
 ///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
-///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25) and quit
+///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25; later if the card pool is still loading) and quit
 ///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
 ///   DEMONSTRATE_PLAYMAT=<mat>       my playmat for this run ("forge:bg_day.jpg", "card:Name", see Playmat);
 ///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
@@ -580,12 +580,27 @@ final class DebugPilot {
         }
         if let path = env["DEMONSTRATE_SNAPSHOT"] {
             let after = env["DEMONSTRATE_SNAPSHOT_AFTER"].flatMap(Double.init) ?? 25
-            DispatchQueue.main.asyncAfter(deadline: .now() + after) {
+            let started = Date()
+            var waited = false
+            func shoot() {
+                // the card pool can take longer to load than the wait: a picture of "Loading…" is no use, so wait for
+                // the engine (a minute more at most), then a few seconds for the lobby and its sheet to settle
+                if engine.status == .booting, Date().timeIntervalSince(started) < after + 60 {
+                    waited = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { shoot() }
+                    return
+                }
+                if waited {
+                    waited = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) { shoot() }
+                    return
+                }
                 Self.snapshot(to: path)
                 // an open sheet (the deck import) would hold up quitting
                 for w in NSApp.windows { if let sheet = w.attachedSheet { w.endSheet(sheet) } }
                 NSApp.terminate(nil)
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { shoot() }
         }
         if let path = env["DEMONSTRATE_SCRIPT"], let text = try? String(contentsOfFile: path, encoding: .utf8) {
             let steps = text.split(separator: "\n").compactMap { line -> [String: Any]? in

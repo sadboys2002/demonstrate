@@ -364,6 +364,10 @@ motion once Phase 2 turns those into tokens.
 - **Slower plugin runs:** with 726 tokens the push and the sheet redraw can run past the MCP client's 120 seconds.
   Penpot finishes them anyway; wait before the next plugin call, and check with a pull that Penpot matches.
 
+- **Review leftovers, fixed:** the app and the scan read Penpot's arithmetic (`{scale.font.11} * 1.5`, + - * / and
+  parentheses); a snapshot waits for the card pool instead of catching the loading screen; `tokens-pull.sh` checks
+  the certificate (no `curl -k`).
+
 ### Phase 5 (optional): A tuning panel inside the app
 Some of the feel only makes sense live: springs, hover states, emote timing. A debug window behind a menu item or
 `DEMONSTRATE_TUNE=1` could list the tokens with sliders and color wells, and write the same override file. Penpot

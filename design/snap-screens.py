@@ -8,7 +8,7 @@ them with a title, in order, with the build's version and the date.
 usage: design/snap-screens.py [--app <binary>] [name ...]
   --app   the app to run (default app/.build/release/Demonstrate; build it first with `swift build -c release`)
   names   only these screens (default all); see SCREENS below
-Takes about four minutes for all of them. Test runs leave your settings and decks alone (Prefs.testRun)."""
+Takes about six minutes for all of them. A picture is never of the loading screen: the app waits for the card pool. Test runs leave your settings and decks alone (Prefs.testRun)."""
 import datetime, json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

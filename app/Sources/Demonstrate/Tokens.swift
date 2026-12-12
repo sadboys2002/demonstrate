@@ -8,7 +8,7 @@ import SwiftUI
 /// A token file is in Penpot's format, Tokens Studio's flavor of the W3C design-token format, as Penpot's
 /// `get-file-tokens` returns it: one group per token set, `$metadata` naming the active sets and their order, groups
 /// nested by the dots of a token's name, and each token `{"$value": "#121A1C", "$type": "color"}`. A value may point
-/// at another token: `"{color.base.panel}"`.
+/// at another token, `"{color.base.panel}"`, and a number may be arithmetic on others, `"{scale.font.11} * 1.5"`.
 ///
 /// The files, later ones winning token by token:
 ///   1. the app's own: Contents/Resources/demonstrate/demonstrate.tokens.json in a packaged app (make_app.sh), or
@@ -153,15 +153,24 @@ final class Tokens {
         return out
     }
 
-    /// The token's value with aliases ("{other.token}") followed, or nil if one leads nowhere or round in a circle.
-    private static func resolve(_ name: String, in raw: [String: Raw]) -> String? {
-        var value = raw[name]?.value
-        for _ in 0..<16 {
-            guard let v = value else { return nil }
-            guard v.hasPrefix("{"), v.hasSuffix("}") else { return v }
-            value = raw[String(v.dropFirst().dropLast())]?.value
+    /// The token's value with every reference ("{other.token}") replaced by that token's value, or nil if one leads
+    /// nowhere or round in a circle. A value that is one reference becomes the other token's value as it is; inside a
+    /// longer value ("{scale.font.11} * 1.5", Penpot's math) each reference goes in between parentheses.
+    private static func resolve(_ name: String, in raw: [String: Raw], seen: Set<String> = []) -> String? {
+        guard let value = raw[name]?.value, !seen.contains(name) else { return nil }
+        guard value.contains("{") else { return value }
+        let inside = seen.union([name])
+        var out = ""
+        var rest = Substring(value)
+        while let open = rest.firstIndex(of: "{") {
+            guard let close = rest[open...].firstIndex(of: "}"),
+                  let inner = resolve(String(rest[rest.index(after: open)..<close]).trimmingCharacters(in: .whitespaces), in: raw, seen: inside)
+            else { return nil }
+            let whole = open == value.startIndex && rest.index(after: close) == value.endIndex
+            out += rest[..<open] + (whole ? inner : "(" + inner + ")")
+            rest = rest[rest.index(after: close)...]
         }
-        return nil
+        return out + rest
     }
 
     /// "#RGB", "#RRGGBB", "#RRGGBBAA", "rgb(r, g, b)" or "rgba(r, g, b, a)" (channels 0-255, alpha 0-1).
@@ -184,12 +193,64 @@ final class Tokens {
         return nil
     }
 
-    /// "11", "11px", "0.3", or "8%" (as 0.08).
+    /// "11", "11px", "0.3", "8%" (as 0.08), or arithmetic on such numbers with + - * / and parentheses, as Penpot
+    /// allows in a token's value: "(11) * 1.5", "4px + 2px".
     static func number(_ text: String) -> Double? {
-        var s = text.lowercased()
+        var s = text.lowercased().trimmingCharacters(in: .whitespaces)
+        if s.hasSuffix("%"), let n = Double(s.dropLast().trimmingCharacters(in: .whitespaces)) { return n / 100 }
         if s.hasSuffix("px") { s.removeLast(2) }
-        if s.hasSuffix("%") { return Double(s.dropLast().trimmingCharacters(in: .whitespaces)).map { $0 / 100 } }
-        return Double(s.trimmingCharacters(in: .whitespaces))
+        if let n = Double(s.trimmingCharacters(in: .whitespaces)) { return n }
+        var sum = Arithmetic(text.lowercased())
+        return sum.value()
+    }
+
+    /// A small calculator for token values: numbers (an optional "px" after one is ignored), + - * /, parentheses and a
+    /// leading minus. Anything else, or a division by zero, gives nil.
+    private struct Arithmetic {
+        private let chars: [Character]
+        private var at = 0
+
+        init(_ text: String) { chars = Array(text.replacingOccurrences(of: "px", with: "").filter { !$0.isWhitespace }) }
+
+        mutating func value() -> Double? {
+            guard !chars.isEmpty, let v = sum(), at == chars.count, v.isFinite else { return nil }
+            return v
+        }
+
+        private mutating func take(_ c: Character) -> Bool {
+            guard at < chars.count, chars[at] == c else { return false }
+            at += 1
+            return true
+        }
+
+        private mutating func sum() -> Double? {
+            guard var v = product() else { return nil }
+            while true {
+                if take("+") { guard let r = product() else { return nil }; v += r }
+                else if take("-") { guard let r = product() else { return nil }; v -= r }
+                else { return v }
+            }
+        }
+
+        private mutating func product() -> Double? {
+            guard var v = factor() else { return nil }
+            while true {
+                if take("*") { guard let r = factor() else { return nil }; v *= r }
+                else if take("/") { guard let r = factor(), r != 0 else { return nil }; v /= r }
+                else { return v }
+            }
+        }
+
+        private mutating func factor() -> Double? {
+            if take("-") { return factor().map { -$0 } }
+            if take("(") {
+                guard let v = sum(), take(")") else { return nil }
+                return v
+            }
+            let start = at
+            while at < chars.count, chars[at].isNumber || chars[at] == "." { at += 1 }
+            return at > start ? Double(String(chars[start..<at])) : nil
+        }
     }
 }
 

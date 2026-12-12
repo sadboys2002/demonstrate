@@ -95,13 +95,33 @@ for s in order:
 own = flatten(doc[SET])
 
 
-def resolve(name, hops=0):
+def resolve(name, seen=()):
+    """The token's value with references followed; arithmetic on them ("{scale.font.11} * 1.5") worked out, as the
+    app does (Tokens.swift). None if a reference leads nowhere or round in a circle."""
     t = tokens.get(name)
-    if t is None or hops > 16:
+    if t is None or name in seen:
         return None
     v = str(t["$value"])
     m = re.fullmatch(r"\{([^}]+)\}", v)
-    return resolve(m.group(1), hops + 1) if m else v
+    if m:
+        return resolve(m.group(1).strip(), seen + (name,))
+    if "{" not in v:
+        return v
+    parts = []
+    for piece in re.split(r"(\{[^}]+\})", v):
+        if piece.startswith("{"):
+            inner = resolve(piece[1:-1].strip(), seen + (name,))
+            if inner is None:
+                return None
+            piece = "(" + inner + ")"
+        parts.append(piece)
+    expr = "".join(parts).replace("px", "")
+    if not re.fullmatch(r"[0-9.+\-*/() ]+", expr):
+        return None
+    try:
+        return fmt(eval(expr, {"__builtins__": {}}))   # digits, + - * / and parentheses only
+    except Exception:
+        return None
 
 
 def setp(name, token):

@@ -30,7 +30,7 @@ trap 'rm -f "$TMP"' EXIT
 
 pull() {
   local code
-  code=$(curl -sk -m 10 -H "Authorization: Token $TOKEN" -H 'Accept: application/json' \
+  code=$(curl -s -m 10 -H "Authorization: Token $TOKEN" -H 'Accept: application/json' \
     "$PENPOT_URL/api/main/methods/get-file-tokens?file-id=$PENPOT_FILE_ID" -o "$TMP" -w '%{http_code}') || code=000
   if [[ $code != 200 ]]; then
     echo "$(date +%T) Penpot answered HTTP $code: $(head -c 200 "$TMP" 2>/dev/null)" >&2
