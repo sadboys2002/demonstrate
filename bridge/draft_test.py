@@ -11,8 +11,8 @@
   game    a draft game: my saved deck against an AI drafter's, 1v1 at 20 life with 40-card libraries and no
           commanders, played on for a few turns; a draft whose deck was never saved is refused
   tournament  three Swiss rounds after a draft: none until started, refused while my deck isn't saved, the first
-          round across the table, my games against the opponent paired with me (two conceded, one played out by
-          an AI in my seat), the AI's matches decided at once, no rematches, players with the same record paired;
+          round across the table, my games against the opponent paired with me (one conceded, one played out by
+          an AI in my seat, one won by an attack at an opponent left at 1 life), the AI's matches decided at once, no rematches, players with the same record paired;
           kept over a restart of the engine, over at the end with consistent standings; the saved drafts list and
           a saved draft opened again with my deck
   cube    a cube drafted to the end
@@ -258,9 +258,36 @@ def standings(b, name, **extra):
     return reply(b, ("draftStandings", "draftError"))
 
 
-def tournament_game(b, name, expect, human_ai=False):
-    """Plays my match of the round (conceded at the start, or played out by an AI in my seat); returns the
-    standings the engine sends by itself afterwards, and the game's winner."""
+def win_now(b):
+    """Plays on to my first main phase, then leaves my opponent at 1 life (the board setup hook) and attacks."""
+    def my_main(s): return s["activePlayer"] == s["me"] and s["phase"] == "MAIN1" and s["prompt"]["okEnabled"] and not s["stack"]
+    end, last = time.time() + 120, None
+    while time.time() < end:
+        b.pump(0.3); s = b.state
+        if not s: continue
+        if my_main(s): break
+        p = s["prompt"]; key = (s["turn"], s["phase"], p["message"], p["okEnabled"], len(s["stack"]))
+        if key != last or b.q.empty():
+            last = key
+            if p["okEnabled"]: b.send({"t": "ok"}); time.sleep(0.15)
+    else:
+        raise SystemExit("never reached my main phase")
+    # at 0 life the game would end inside Forge's board setup, which then trips over the player who left:
+    # one life and an attack instead
+    lines = [f"turn={s['turn']}", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true", "p0life=20", "p1life=1",
+             "p0battlefield=Grizzly Bears;Forest", "p1battlefield=Forest", "p0hand=", "p1hand="] + [f"p{i}library=" + ";".join(["Forest"] * 20) for i in range(2)]
+    b.send({"t": "setup", "lines": lines, "ai": "rules"})
+    s = b.wait(lambda s: any(c["name"] == "Grizzly Bears" for c in b.me()["battlefield"]) and s["prompt"]["okEnabled"], "the board", 20)
+    bears = next(c for c in b.me()["battlefield"] if c["name"] == "Grizzly Bears")
+    b.send({"t": "ok"})
+    b.wait(lambda s: s["phase"] == "COMBAT_DECLARE_ATTACKERS" and "attack" in s["prompt"]["message"].lower(), "declare attackers", 20)
+    b.send({"t": "card", "id": bears["id"]}); time.sleep(0.4)
+    b.send({"t": "ok"})
+
+
+def tournament_game(b, name, expect, human_ai=False, win=False):
+    """Plays my match of the round (conceded at the start, won by an attack at an opponent left at 1 life, or played out by
+    an AI in my seat); returns the standings the engine sends by itself afterwards, and the game's winner."""
     b.state = None
     msg = {"t": "start", "draft": {"name": name, "tournament": True}, "seed": 5}
     if human_ai: msg["humanAi"] = True
@@ -268,7 +295,8 @@ def tournament_game(b, name, expect, human_ai=False):
     b.wait(lambda s: s["turn"] >= 1 and len(s["players"]) == 2, "the tournament game to begin", 90, idle_ok=True)
     players = [p["name"] for p in b.state["players"]]
     check(expect in players, f"   my opponent is the one paired with me ({' vs '.join(players)})")
-    if not human_ai: b.send({"t": "concede"})
+    if win: win_now(b)
+    elif not human_ai: b.send({"t": "concede"})
     winner, st = None, None
     end = time.time() + (600 if human_ai else 60)
     while time.time() < end and st is None:
@@ -336,8 +364,10 @@ def tournament_part(b, done):
     check(len(set(met(t))) == len(met(t)), "still no rematches")
 
     b = restart(b)
-    t, _ = tournament_game(b, name, t["next"]["name"])
+    before = t["me"]["wins"]
+    t, winner = tournament_game(b, name, t["next"]["name"], win=True)
     report(t)
+    check(t["me"]["wins"] == before + 1, f"a won game counts as a win ({winner} won, {t['me']})")
     check(t["finished"] and t["next"] is None and t["round"] == 3, "after round 3 the tournament is over")
     st = t["standings"]
     check(all(p["wins"] + p["losses"] + p["draws"] == 3 for p in st), "everyone played three matches")
@@ -420,8 +450,9 @@ def app():
     g = json.load(open(state)) if os.path.exists(state) else {}
     players = g.get("players", [])
     drafter = (d.get("done", {}).get("drafters") or [{}, {}])[1].get("name")
-    check(len(players) == 2 and all(p["life"] == 20 for p in players) and players[1]["name"] == drafter,
-          f"Play starts a game against the drafter in seat 2, both at 20 ({[(p['name'], p['life']) for p in players]})")
+    # the picture is taken a few plays in (the AI may have gained life by then); exactly 20 is checked in "game"
+    check(len(players) == 2 and all(15 <= p["life"] <= 25 for p in players) and players[1]["name"] == drafter,
+          f"Play starts a game against the drafter in seat 2, at about 20 life ({[(p['name'], p['life']) for p in players]})")
     check(os.path.exists(f"{OUT}/game.png") and os.path.exists(f"{OUT}/game-over.png"), "pictures of the game and its end")
     check(d.get("status") == "drafting" and d.get("saved", {}).get("ok"), f"after the game: back at the deck, still saved ({d.get('status')})")
 

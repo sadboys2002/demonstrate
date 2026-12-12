@@ -1,6 +1,7 @@
 # Demonstrate
 
-Commander, one human against three AI opponents, as a native macOS app.
+Commander, one human against three AI opponents, as a native macOS app; and booster draft, with a three-round
+tournament against seven AI drafters (see "Booster draft").
 The rules, the full card pool and the AI come from [Forge](https://github.com/Card-Forge/forge),
 which runs as a hidden child process; everything you see is SwiftUI.
 
@@ -101,7 +102,7 @@ Forge separates its engine from its front ends behind two interfaces. The bridge
 The app answers with `ok`, `cancel`, `card`, `player`, `stack`, `mana` and `answer` messages.
 The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.java`.
 
-Booster draft (`Draft.java`, in the works, see `docs/draft-mode-plan.md`) has its own messages, documented at the top
+Booster draft (`Draft.java`, see `docs/draft-mode-plan.md`) has its own messages, documented at the top
 of that file: `draftSets` lists the 192 sets Forge has boosters for and its 96 cubes, `draftStart` opens the packs
 (seeded or not), `draftPick` takes a card, and the bridge answers with the next `draftPack` or, after the last pick,
 `draftDone` with your pool and the seven AI drafters' 40-card decks; `draftSuggest` and `draftSave` build and save your
@@ -481,8 +482,8 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   in, and a draft to the end into the deck builder, saving the suggestion; then Play, concede and back to the deck;
   a whole tournament to its end screen; Your Drafts in the lobby; and the draft opened again.
   `game` plays a draft game through the bridge (and refuses one whose deck was never saved). `tournament` plays
-  the three rounds through the bridge (two games conceded, one played out by an AI in your seat, the engine
-  restarted in between) and checks the pairings, the results, the standings, the saved drafts list and reopening.
+  the three rounds through the bridge (one game conceded, one played out by an AI in your seat, one won by an
+  attack, the engine restarted in between) and checks the pairings, the results, the standings, the saved drafts list and reopening.
   Pictures go to `build/draft_test/`. About five minutes, a minute without `app`.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);

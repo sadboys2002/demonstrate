@@ -3,7 +3,7 @@
 The last idea in IDEAS.md: a booster draft instead of Commander. You and seven AI drafters open packs, pick a card
 each and pass the rest on. You build a 40-card deck from your picks, then play 1v1 matches at 20 life.
 
-Phases 1 to 5 are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
+All six phases are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
 best-of-one, AI-against-AI matches decided by deck ratings, and every set plus the cubes.
 
 ## What Forge already does
@@ -147,7 +147,13 @@ The plan as written:
 - At the end: your final place and record, and the deck saved under My decks so you can replay it.
 - Test: a scripted tournament reaches the end screen with the right number of rounds and results.
 
-### Phase 6: finish
+### Phase 6: finish (done)
+README and IDEAS.md updated (draft mode is under Done there, with the "later" items below kept as ideas). All 22
+test suites ran one after another: 21 passed as they were; `draft_test` had one check that read life totals a few
+plays into a game (the AI had gained 3 life by then) and now allows for that, exactly 20 being checked through the
+bridge. The tournament test now also wins a round (an attack at an opponent left at 1 life), so a win is recorded
+in a test too.
+
 - README and IDEAS.md, and a complete run of all the test suites.
 
 ### Later, not in this plan

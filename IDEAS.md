@@ -5,14 +5,11 @@ settles, we review each one for feasibility and decide the order.
 
 ## Game modes
 
-### Draft mode
-A Magic draft instead of Commander.
-- Cards come from sealed booster packs of a set.
-- Every player opens a pack, picks one card and passes the rest on. Repeat
-  until the packs are empty.
-- After the draft, players play 1v1 matches as a bracket or round robin.
-- Decks are 40–60 cards, players start at 20 life, and there are no
-  commanders.
+### Later, from draft mode
+Left out of the draft plan (`docs/draft-mode-plan.md`, "Later, not in this plan"):
+- Best-of-three matches with sideboarding between games.
+- Commander draft (Commander Legends or Baldur's Gate packs) into a 4-player Commander game.
+- Sealed: open six packs and build, with the same deck builder.
 
 ## Done
 
@@ -39,3 +36,8 @@ Life gained and lost, poison counters, a Saga's next chapter, a card turning ove
 ### Planechase Commander
 A lobby switch for Commander with Planechase: random ten-card planar decks, the plane and the planar die in the side
 pane. See "Planechase" in README.md.
+
+### Draft mode
+Booster draft of any set Forge has boosters for (192) or one of its cubes (96) against seven AI drafters, a deck
+builder that starts from Forge's suggestion, practice games against any drafter, and a three-round Swiss tournament
+with standings; every draft is kept under Your Drafts. See "Booster draft" in README.md.
