@@ -54,6 +54,10 @@ final class Engine: ObservableObject {
     /// Forge's deck from my pool (draftSuggest), and the engine's answer to the latest save of my deck.
     @Published var draftSuggestion: DraftSuggestion?
     @Published var draftSaved: DraftSavedMessage?
+    /// My deck as the deck builder has it (kept here, not in the view: a game in between must not lose it).
+    @Published var draftBuild = DraftBuild()
+    /// The game being played is a draft game: leaving it goes back to the deck builder, not the lobby.
+    @Published var draftGame = false
     /// Test hook (DEMONSTRATE_DRAFT_SAVE): the deck builder saves Forge's suggestion as soon as it has it.
     var pilotSaveDeck = false
 
@@ -367,7 +371,7 @@ final class Engine: ObservableObject {
                 let m = try decoder.decode(NoticeMessage.self, from: line)
                 DispatchQueue.main.async {
                     self.notice = m.message
-                    if self.status == .starting { self.status = .lobby }
+                    if self.status == .starting { self.status = self.draftGame ? .drafting : .lobby }
                 }
             default:
                 break
@@ -390,6 +394,17 @@ final class Engine: ObservableObject {
     /// full desktop look-ahead), which test autostarts rely on. pileOn: how strongly the AIs attack the player closest
     /// to losing, in percent (100 as measured, 0 off); nil is 100.
     func startGame(human: String, ai: [String], difficulty: String? = nil, pileOn: Int? = nil, planechase: Bool = false) {
+        prepareGame()
+        draftGame = false
+        var start: [String: Any] = ["t": "start", "human": human, "ai": ai]
+        if let difficulty { start["difficulty"] = difficulty }
+        if let pileOn { start["pileOn"] = pileOn }
+        if planechase { start["planechase"] = true }
+        send(start)
+    }
+
+    /// What every new game starts from: no state, log, questions or result of the game before.
+    func prepareGame() {
         log = []
         state = nil
         asks = []
@@ -399,12 +414,7 @@ final class Engine: ObservableObject {
         watching = false
         crash = nil
         status = .starting
-        var start: [String: Any] = ["t": "start", "human": human, "ai": ai]
-        if let difficulty { start["difficulty"] = difficulty }
-        if let pileOn { start["pileOn"] = pileOn }
-        if planechase { start["planechase"] = true }
         dieRoll = nil
-        send(start)
     }
 
     func ok() { send(["t": "ok"]) }
@@ -497,6 +507,6 @@ final class Engine: ObservableObject {
         asks = []
         gameOver = false
         crash = nil
-        status = .lobby
+        status = draftGame ? .drafting : .lobby
     }
 }

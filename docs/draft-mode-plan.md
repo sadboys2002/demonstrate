@@ -3,7 +3,7 @@
 The last idea in IDEAS.md: a booster draft instead of Commander. You and seven AI drafters open packs, pick a card
 each and pass the rest on. You build a 40-card deck from your picks, then play 1v1 matches at 20 life.
 
-Phases 1 to 3 are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
+Phases 1 to 4 are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
 best-of-one, AI-against-AI matches decided by deck ratings, and every set plus the cubes.
 
 ## What Forge already does
@@ -102,7 +102,18 @@ The plan as written:
 - Saving checks the deck with Forge's own rules (40 cards at least).
 - Test: an auto-built deck and a hand-built one both save. A 39-card deck is refused.
 
-### Phase 4: one match
+### Phase 4: one match (done)
+Done as planned, with these differences:
+- The bridge's `start` takes `"draft": {"name", "opponent"}`: my deck as saved in the draft against the AI drafter
+  in that seat, `GameType.Draft` (1v1, 20 life). A draft whose deck was never saved, or breaks the 40-card minimum,
+  is refused with a sentence for the player.
+- The game screen needed no changes for one opponent: the opponent's panel takes the whole top half, and the
+  commander parts (command zone, commander damage) stay empty. Playmats show no commander art.
+- Play sits in the deck builder's side pane with the drafter to play against. "Back to the deck" (game over, the
+  Game menu) returns to the deck builder; the deck is kept by the engine, not the view, so the game doesn't lose it.
+- Test hooks: `DEMONSTRATE_DRAFT_PLAY=<seat>`, and a `{"back": true}` script step.
+
+The plan as written:
 - The bridge starts a 1v1 `GameType.Draft` game with your deck against one AI deck. The difficulty setting applies as
   in Commander.
 - The game screen with one opponent: one wide opponent panel, 20 life, and no command zone or commander bits.

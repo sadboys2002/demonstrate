@@ -8,10 +8,13 @@
   deck    my deck from the pool: Forge's suggestion (40 cards in two or three colors, all from my pool but the basic
           lands), saved and read back from the draft's file; a 39-card deck, a card I did not draft and a card more
           often than I drafted it are refused
+  game    a draft game: my saved deck against an AI drafter's, 1v1 at 20 life with 40-card libraries and no
+          commanders, played on for a few turns; a draft whose deck was never saved is refused
   cube    a cube drafted to the end
   errors  a pick with no draft going on, a set Forge has no boosters for
   app     the app (DEMONSTRATE_DRAFT): the lobby's Booster Draft list, the pick screen four picks in, a draft to
-          the end into the deck builder, which opens on Forge's suggestion and saves it; pictures go to build/draft_test/
+          the end into the deck builder, which opens on Forge's suggestion and saves it; Play against a drafter,
+          concede, back to the deck; pictures go to build/draft_test/
 usage: draft_test.py [part ...]   (default: all)   BRIDGE_CLASSPATH runs another bridge build; the app is
 app/.build/release/Demonstrate (./run.sh builds it), or DEMONSTRATE_APP."""
 import json, os, shutil, subprocess, sys, time
@@ -125,6 +128,17 @@ def main(parts):
         finally:
             forget(done)
 
+    if "game" in parts:
+        print("game")
+        packs, picks, done = draft(b, f"set:{SET}", 11)
+        try:
+            game_part(b, done)
+        finally:
+            forget(done)
+        b.send({"t": "quit"})
+        b = Bridge()
+        reply(b, ("ready",), 120)
+
     if "cube" in parts:
         print("cube")
         cube = next((c for c in cubes if "Pauper" in c["name"]), cubes[0])
@@ -197,6 +211,34 @@ def deck_part(b, done):
     check(not r["ok"] and "that many times" in r["message"], f"a card more often than I drafted it is refused ({r['message']!r})")
 
 
+def game_part(b, done):
+    name = done["name"]
+    b.notices = []
+    b.send({"t": "start", "draft": {"name": name, "opponent": 2}, "seed": 3})
+    err = reply(b, ("error", "state"), 60)
+    check(err["t"] == "error" and "Build and save it first" in err.get("message", ""),
+          f"a draft whose deck was never saved is refused ({err.get('message')!r})")
+    b.send({"t": "draftSuggest", "name": name, "landSet": done["landSet"]})
+    sug = reply(b, ("draftSuggested",))
+    ref = lambda c: {"name": c["name"], "set": c["set"], "number": c["number"]}
+    b.send({"t": "draftSave", "name": name, "main": [ref(c) for c in sug["main"]], "basics": sug["basics"], "landSet": done["landSet"]})
+    check(reply(b, ("draftSaved",))["ok"], "my deck saved")
+    b.state = None
+    b.send({"t": "start", "draft": {"name": name, "opponent": 2}, "seed": 3})
+    s = b.wait(lambda s: s["turn"] >= 1 and len(s["players"]) == 2, "the draft game to begin", 90, idle_ok=True)
+    me, opp = b.me(), b.opp(0)
+    drafter = done["drafters"][1]["name"]
+    print(f"   me {me['life']} life, hand {len(me['hand'])}, library {me['libraryCount']}; {opp['name']} {opp['life']} life, library {opp['libraryCount']}")
+    check(len(s["players"]) == 2 and opp["name"] == drafter, f"one opponent: the drafter in seat 2 ({opp['name']})")
+    check(me["life"] == 20 and opp["life"] == 20, "both at 20 life")
+    check(len(me["hand"]) + me["libraryCount"] + len(me["battlefield"]) + len(me["graveyard"]) + len(me.get("exile", [])) >= 39
+          and not me["commanders"] and not opp["commanders"], "40-card decks and no commanders")
+    s = b.wait(lambda s: s["turn"] >= 6 or s["gameOver"], "turn 6", 240, idle_ok=True)
+    check(s["turn"] >= 6 or s["gameOver"], f"the game plays on to turn {s['turn']} (life {[p['life'] for p in s['players']]})")
+    print("   their board:", [c["name"] for c in b.opp(0)["battlefield"]], "| last log:", [l[:70] for l in b.log[-6:]])
+    b.send({"t": "concede"})
+
+
 def run_app(name, after, **hooks):
     """Runs the app with draft hooks until its picture is taken; returns the draft dump."""
     exe = os.environ.get("DEMONSTRATE_APP") or f"{ROOT}/app/.build/release/Demonstrate"
@@ -235,6 +277,24 @@ def app():
           f"the deck builder opens on Forge's suggestion ({sug.get('colors')}, basics {sug.get('basics')})")
     check(saved.get("ok") and saved.get("cards") == 40, f"and saves it from the screen ({saved.get('message')!r})")
 
+    # a draft game from the deck builder: one opponent at 20 life, conceded, back to the deck
+    script = f"{OUT}/game.jsonl"
+    state = f"{OUT}/game-state.json"
+    if os.path.exists(state): os.remove(state)
+    open(script, "w").write("\n".join(json.dumps(x) for x in [
+        {"dump": state}, {"snapshot": f"{OUT}/game.png"}, {"send": {"t": "concede"}}, {"sleep": 3},
+        {"snapshot": f"{OUT}/game-over.png"}, {"back": True}, {"sleep": 3}]) + "\n")
+    d = run_app("back-to-deck", 85, DEMONSTRATE_DRAFT=f"set:{SET}", DEMONSTRATE_DRAFT_SEED="11", DEMONSTRATE_DRAFT_PICKS="all",
+                DEMONSTRATE_DRAFT_PLAY="2", DEMONSTRATE_SCRIPT=script)
+    forget(d.get("done", {}))
+    g = json.load(open(state)) if os.path.exists(state) else {}
+    players = g.get("players", [])
+    drafter = (d.get("done", {}).get("drafters") or [{}, {}])[1].get("name")
+    check(len(players) == 2 and all(p["life"] == 20 for p in players) and players[1]["name"] == drafter,
+          f"Play starts a game against the drafter in seat 2, both at 20 ({[(p['name'], p['life']) for p in players]})")
+    check(os.path.exists(f"{OUT}/game.png") and os.path.exists(f"{OUT}/game-over.png"), "pictures of the game and its end")
+    check(d.get("status") == "drafting" and d.get("saved", {}).get("ok"), f"after the game: back at the deck, still saved ({d.get('status')})")
+
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["sets", "draft", "seed", "deck", "cube", "errors", "app"])
+    main(sys.argv[1:] or ["sets", "draft", "seed", "deck", "game", "cube", "errors", "app"])

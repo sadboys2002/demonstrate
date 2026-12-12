@@ -63,7 +63,7 @@ struct DemonstrateApp: App {
                 Divider()
                 Button("Concede Game…") { engine.confirmingConcede = true }
                     .disabled(!engine.canAct)
-                Button("Back to the Lobby") { engine.backToLobby() }
+                Button(engine.draftGame ? "Back to the Deck" : "Back to the Lobby") { engine.backToLobby() }
                     .disabled(!(engine.status == .playing && (engine.gameOver || engine.state?.mePlayer?.lost == true)))
                 Divider()
                 Picker("Card Style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
@@ -189,7 +189,7 @@ struct GameOverOverlay: View {
                     }
                     .frame(maxWidth: 440, alignment: .leading)
                 }
-                Button("Back to the lobby") { engine.backToLobby() }
+                Button(engine.draftGame ? "Back to the deck" : "Back to the lobby") { engine.backToLobby() }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
             }
@@ -215,7 +215,7 @@ struct EliminatedOverlay: View {
                 Text("The other players are still playing.").font(.system(size: 13)).foregroundStyle(Theme.dim)
                 HStack(spacing: 10) {
                     Button("Keep watching") { engine.watching = true }
-                    Button("Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                    Button(engine.draftGame ? "Back to the deck" : "Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
                 }
                 .controlSize(.large)
             }
@@ -241,7 +241,7 @@ struct EngineErrorOverlay: View {
                 HStack {
                     Spacer()
                     Button("Carry on") { engine.crash = nil }
-                    Button("Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                    Button(engine.draftGame ? "Back to the deck" : "Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
                 }
                 .controlSize(.large)
             }
@@ -507,7 +507,7 @@ struct LobbyView: View {
 ///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
 ///   DEMONSTRATE_EMOTES=always       how often the opponents emote (always, normal, fewer, off); always: every trigger, at once
 ///   DEMONSTRATE_DRAFT=<what>        booster draft: "chooser" opens the lobby on it, "set:DOM" or "cube:<file>" starts one
-///                                   (DEMONSTRATE_DRAFT_SEED, _CHOICE, _PICKS=<n>|all, _SAVE, _DUMP=<json>; see attachDraft)
+///                                   (DEMONSTRATE_DRAFT_SEED, _CHOICE, _PICKS=<n>|all, _SAVE, _PLAY=<seat>, _DUMP=<json>; see attachDraft)
 final class DebugPilot {
     static let shared = DebugPilot()
     private var bag: Set<AnyCancellable> = []
@@ -596,12 +596,18 @@ final class DebugPilot {
     /// DEMONSTRATE_DRAFT: the lobby in Booster Draft mode ("chooser", with DEMONSTRATE_DRAFT_CHOICE preselected), or
     /// a draft started at once ("set:DOM", "cube:<file>", seeded by DEMONSTRATE_DRAFT_SEED). DEMONSTRATE_DRAFT_PICKS=<n>
     /// takes the first card of each pack n times ("all": to the end); DEMONSTRATE_DRAFT_SAVE=1 then saves the deck Forge
-    /// suggests in the deck builder; DEMONSTRATE_DRAFT_DUMP=<json> writes the screen, the pack, the picks, the finished
+    /// suggests in the deck builder, and DEMONSTRATE_DRAFT_PLAY=<seat> then plays it against that AI drafter;
+    /// DEMONSTRATE_DRAFT_DUMP=<json> writes the screen, the pack, the picks, the finished
     /// draft, the suggestion and the save whenever they change.
     private func attachDraft(_ engine: Engine, what: String, env: [String: String]) {
         Prefs.store.set("draft", forKey: "lobby.mode")
         if let choice = env["DEMONSTRATE_DRAFT_CHOICE"] { Prefs.store.set(choice, forKey: "draft.choice") }
-        engine.pilotSaveDeck = env["DEMONSTRATE_DRAFT_SAVE"] != nil
+        engine.pilotSaveDeck = env["DEMONSTRATE_DRAFT_SAVE"] != nil || env["DEMONSTRATE_DRAFT_PLAY"] != nil
+        if let seat = env["DEMONSTRATE_DRAFT_PLAY"].flatMap(Int.init) {
+            engine.$draftSaved.compactMap { $0 }.filter(\.ok).first().receive(on: DispatchQueue.main).sink { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { engine.playDraft(opponent: seat) }
+            }.store(in: &bag)
+        }
         if what != "chooser" {
             engine.$status.filter { $0 == .lobby }.first().sink { _ in
                 DispatchQueue.main.async { engine.startDraft(id: what, seed: env["DEMONSTRATE_DRAFT_SEED"].flatMap(Int.init)) }
@@ -616,7 +622,8 @@ final class DebugPilot {
         if let path = env["DEMONSTRATE_DRAFT_DUMP"] {
             engine.$draftPack.map { _ in () }.merge(with: engine.$draftDone.map { _ in () }, engine.$draftSets.map { _ in () },
                                                     engine.$status.map { _ in () }, engine.$draftError.map { _ in () },
-                                                    engine.$draftSuggestion.map { _ in () }, engine.$draftSaved.map { _ in () })
+                                                    engine.$draftSuggestion.map { _ in () }, engine.$draftSaved.map { _ in () },
+                                                    engine.$state.map { _ in () })
                 .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
                 .sink { Self.dumpDraft(engine, to: path) }.store(in: &bag)
         }
@@ -635,6 +642,10 @@ final class DebugPilot {
         }
         if let s = engine.draftSuggestion {
             out["suggestion"] = ["main": s.main.map(\.name), "basics": s.basics, "colors": s.colors] as [String: Any]
+        }
+        if let g = engine.state {
+            out["game"] = ["draftGame": engine.draftGame, "turn": g.turn,
+                           "players": g.players.map { ["name": $0.name, "life": $0.life, "library": $0.libraryCount, "commanders": $0.commanders.count] as [String: Any] }] as [String: Any]
         }
         if let r = engine.draftSaved {
             out["saved"] = ["ok": r.ok, "cards": r.cards ?? 0, "message": r.message ?? ""] as [String: Any]
@@ -690,6 +701,7 @@ final class DebugPilot {
     //                                            ("ai": "rules" keeps the opponents on Forge's fixed rules)
     //   {"send": {"t": "crashTest"}}             any raw message to the engine
     //   {"ok": true} / {"cancel": true}          press a prompt button
+    //   {"back": true}                           leave the game as its Back to the lobby button does (to the deck after a draft game)
     //   {"card": "Name", "of": 0, "n": 0}        click the n-th card of that name (battlefield, then hand, then command zone);
     //                                            "of" 0 is me, 1-3 the opponents
     //   {"remove": "Name"}                       take my creature out of combat
@@ -758,6 +770,9 @@ final class DebugPilot {
             engine.send(raw)
         } else if step["ok"] != nil {
             engine.ok()
+        } else if step["back"] != nil {
+            // what "Back to the lobby" does after a game (back to the deck builder after a draft game)
+            engine.backToLobby()
         } else if step["cancel"] != nil {
             engine.cancel()
         } else if let style = (step["tiles"] as? String).flatMap(TileStyle.init(rawValue:)) {

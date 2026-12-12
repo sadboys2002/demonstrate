@@ -155,6 +155,15 @@ struct DraftDone: Decodable {
     var drafters: [Drafter]
 }
 
+/// My deck in the deck builder: places in the pool (its cards without the basic lands), basic land counts, the deck
+/// as last saved, and whether Forge's suggestion was asked for yet.
+struct DraftBuild: Equatable {
+    var deck: Set<Int> = []
+    var basics: [String: Int] = [:]
+    var savedAs: String?
+    var suggested = false
+}
+
 struct DraftSuggestion: Decodable, Equatable {
     var name: String
     var main: [DraftCard]
@@ -178,6 +187,8 @@ extension Engine {
     }
 
     func startDraft(id: String, seed: Int? = nil) {
+        draftBuild = DraftBuild()
+        draftGame = false
         draftPack = nil
         draftDone = nil
         draftError = nil
@@ -203,6 +214,19 @@ extension Engine {
         draftWaiting = false
         draftSuggestion = nil
         draftSaved = nil
+        draftBuild = DraftBuild()
+        draftGame = false
+    }
+
+    /// Plays my saved deck against the AI drafter in that seat (1 to 7), 1v1 at 20 life.
+    func playDraft(opponent seat: Int) {
+        guard let d = draftDone else { return }
+        prepareGame()
+        draftGame = true
+        var m: [String: Any] = ["t": "start", "draft": ["name": d.name, "opponent": seat]]
+        if let level = Prefs.store.string(forKey: "lobby.aiLevel"), ["easy", "normal", "hard"].contains(level) { m["difficulty"] = level }
+        else { m["difficulty"] = "normal" }
+        send(m)
     }
 
     /// Asks Forge to build a deck from my pool; the answer comes as draftSuggestion.
@@ -642,15 +666,30 @@ struct ManaCurve: View {
 struct DeckBuilderView: View {
     @EnvironmentObject var engine: Engine
     let done: DraftDone
-    /// Places in `pool` of the cards in the deck.
-    @State private var deck: Set<Int> = []
-    @State private var basics: [String: Int] = [:]
     @State private var hovered: DraftCard?
     @State private var filter: DraftGroup?
-    /// The deck as it was last saved, to tell unsaved changes.
-    @State private var savedAs: String?
     @State private var confirmLeave = false
-    @State private var asked = false
+    @AppStorage("draft.opponent") private var opponent = 1
+
+    // the deck itself is kept by the engine (Engine.draftBuild), so a game in between does not lose it
+    /// Places in `pool` of the cards in the deck.
+    private var deck: Set<Int> {
+        get { engine.draftBuild.deck }
+        nonmutating set { engine.draftBuild.deck = newValue }
+    }
+    private var basics: [String: Int] {
+        get { engine.draftBuild.basics }
+        nonmutating set { engine.draftBuild.basics = newValue }
+    }
+    /// The deck as it was last saved, to tell unsaved changes.
+    private var savedAs: String? {
+        get { engine.draftBuild.savedAs }
+        nonmutating set { engine.draftBuild.savedAs = newValue }
+    }
+    private var asked: Bool {
+        get { engine.draftBuild.suggested }
+        nonmutating set { engine.draftBuild.suggested = newValue }
+    }
 
     static let basicNames = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
     static let basicSymbols = ["Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest": "G"]
@@ -816,7 +855,7 @@ struct DeckBuilderView: View {
 
     private var pane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DraftInspector(card: hovered).frame(height: 330, alignment: .top)
+            DraftInspector(card: hovered).frame(height: 290, alignment: .top)
             Divider().overlay(Theme.panelEdge)
             Text("Basic lands").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
             ForEach(Self.basicNames, id: \.self) { name in
@@ -843,10 +882,23 @@ struct DeckBuilderView: View {
             } else if unsaved {
                 Text("Not saved yet.").font(.system(size: 12)).foregroundStyle(Theme.dim)
             }
-            if savedAs == signature {
-                Text("Playing it against the other drafters comes next.").font(.system(size: 11)).foregroundStyle(Theme.dim)
+            Divider().overlay(Theme.panelEdge)
+            HStack(spacing: 8) {
+                Picker("Against", selection: $opponent) {
+                    ForEach(done.drafters) { d in
+                        Text("\(d.name) (\(d.colors.isEmpty ? "colorless" : d.colors))").tag(d.seat)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                Button("Play") { engine.playDraft(opponent: opponent) }
+                    .controlSize(.large)
+                    .disabled(savedAs != signature || total < 40)
+                    .help(savedAs != signature ? "Save the deck first" : "A game against this drafter's deck, one on one at 20 life")
             }
-            Spacer()
+            if savedAs != signature && total >= 40 {
+                Text("Save the deck to play it.").font(.system(size: 11)).foregroundStyle(Theme.dim)
+            }
+            Spacer(minLength: 0)
         }
         .padding(14)
         .background(Theme.panel.opacity(0.6))

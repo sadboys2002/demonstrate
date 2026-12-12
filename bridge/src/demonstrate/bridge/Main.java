@@ -38,7 +38,8 @@ import forge.util.MyRandom;
  *                  ("humanAi":true gives the first seat to an AI as well: nobody is asked anything, the game is only watched;
  *                   "difficulty":"easy"|"normal"|"hard" sets the opponents' look-ahead, left out: Forge's own setting;
  *                   "pileOn":0..200, how strongly the AIs attack the player closest to losing, percent, left out: 100;
- *                   "planechase":true adds Planechase, see Planechase; the state then has "planechase", see StateWriter)
+ *                   "planechase":true adds Planechase, see Planechase; the state then has "planechase", see StateWriter;
+ *                   "draft":{"name","opponent"} plays my deck of a saved draft against an AI drafter's, 1v1, see Draft)
  *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
  *                  {"t":"importCheck"|"importSave"|"myDecks"|"deckView"|"deckRename", ...}   deck import, see DeckImport
  *                  {"t":"draftSets"|"draftStart"|"draftPick"|"draftSuggest"|"draftSave", ...}   booster draft, see Draft
@@ -269,8 +270,12 @@ public final class Main {
             List<RegisteredPlayer> players = new ArrayList<>();
 
             boolean humanAi = cmd.has("humanAi") && cmd.get("humanAi").getAsBoolean();
-            Deck humanDeck = loadDeck(cmd.get("human").getAsString());
-            RegisteredPlayer human = RegisteredPlayer.forCommander(humanDeck);
+            // "draft": {"name":"<saved draft>","opponent":seat} plays my deck of that draft against that AI drafter's,
+            // one on one at 20 life by Forge's draft rules (GameType.Draft); "human" and "ai" are not needed then
+            JsonObject draft = cmd.has("draft") ? cmd.getAsJsonObject("draft") : null;
+            List<Deck> draftDecks = draft == null ? null : Draft.matchDecks(draft);
+            Deck humanDeck = draftDecks != null ? draftDecks.get(0) : loadDeck(cmd.get("human").getAsString());
+            RegisteredPlayer human = draftDecks != null ? new RegisteredPlayer(humanDeck) : RegisteredPlayer.forCommander(humanDeck);
             java.util.Set<String> names = new java.util.HashSet<>();
             human.setPlayer(humanAi ? GamePlayerUtil.createAiPlayer(aiName(humanDeck, names), 0) : GamePlayerUtil.getGuiPlayer());
             players.add(human);
@@ -305,12 +310,19 @@ public final class Main {
             }
 
             int i = 1;
-            for (JsonElement e : cmd.getAsJsonArray("ai")) {
-                Deck d = loadDeck(e.getAsString());
-                RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
-                rp.setPlayer(GamePlayerUtil.createAiPlayer(aiName(d, names), i));
+            if (draftDecks != null) {
+                Deck d = draftDecks.get(1);
+                RegisteredPlayer rp = new RegisteredPlayer(d);
+                rp.setPlayer(GamePlayerUtil.createAiPlayer(aiName(d, names), 1));
                 players.add(rp);
-                i++;
+            } else {
+                for (JsonElement e : cmd.getAsJsonArray("ai")) {
+                    Deck d = loadDeck(e.getAsString());
+                    RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
+                    rp.setPlayer(GamePlayerUtil.createAiPlayer(aiName(d, names), i));
+                    players.add(rp);
+                    i++;
+                }
             }
 
             BridgeGui previous = gui;
@@ -322,13 +334,14 @@ public final class Main {
             if (g != null) {
                 g.setAiSearch(search);
             }
-            EnumSet<GameType> variants = planechase ? EnumSet.of(GameType.Commander, GameType.Planechase) : EnumSet.of(GameType.Commander);
+            EnumSet<GameType> variants = draftDecks != null ? (planechase ? EnumSet.of(GameType.Planechase) : null)
+                    : planechase ? EnumSet.of(GameType.Commander, GameType.Planechase) : EnumSet.of(GameType.Commander);
             if (planechase) {
                 for (RegisteredPlayer rp : players) {
                     rp.setPlanes(Planechase.planarDeck());
                 }
             }
-            GameRules rules = HostedMatch.getDefaultRules(GameType.Commander);
+            GameRules rules = HostedMatch.getDefaultRules(draftDecks != null ? GameType.Draft : GameType.Commander);
             rules.setGamesPerMatch(1);
             rules.setWarnAboutAICards(false); // three pop-ups listing cards the AI plays badly, before every game
             HostedMatch hm = new HostedMatch();
@@ -337,6 +350,10 @@ public final class Main {
             if (humanAi) {
                 dropPlaybackPauses(hm);
             }
+        } catch (IllegalArgumentException ex) {
+            // a draft game refused (Draft.matchDecks): the reason is meant for the player
+            System.err.println("[bridge] start refused: " + ex.getMessage());
+            error(ex.getMessage());
         } catch (Throwable ex) {
             ex.printStackTrace();
             error("could not start game: " + ex);

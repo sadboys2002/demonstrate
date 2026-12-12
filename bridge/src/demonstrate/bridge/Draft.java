@@ -467,6 +467,25 @@ final class Draft {
         return o;
     }
 
+    /**
+     * The two decks of a draft game: mine as saved in the draft, and the AI drafter's in that seat (1 to 7). Refused
+     * when mine breaks Forge's limited rules (fewer than 40 cards: a draft whose deck was never built).
+     */
+    static List<Deck> matchDecks(JsonObject draft) {
+        DeckGroup g = group(draft);
+        int seat = draft.has("opponent") ? draft.get("opponent").getAsInt() : 1;
+        List<Deck> ai = g.getAiDecks();
+        if (seat < 1 || seat > ai.size()) {
+            throw new IllegalArgumentException("The draft has no AI drafter in seat " + seat + ".");
+        }
+        Deck mine = g.getHumanDeck();
+        String problem = forge.deck.DeckFormat.Limited.getDeckConformanceProblem(mine);
+        if (problem != null) {
+            throw new IllegalArgumentException("Your deck " + problem + ". Build and save it first.");
+        }
+        return List.of(mine, ai.get(seat - 1));
+    }
+
     // ------------------------------------------------------------------ cards
 
     static JsonArray cards(List<PaperCard> list) {
