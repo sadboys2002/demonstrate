@@ -16,10 +16,10 @@ struct PlanePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.space("plane.rows", 6)) {
             HStack {
-                Text("PLANECHASE").font(.system(size: Metric.font("plane.header", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                Text("PLANECHASE").font(.system(size: Metric.font("plane.header", 11), weight: .heavy)).foregroundStyle(Theme.dim)
                 Spacer()
                 if let me = state.me, let left = state.planechase?.planarDecks[String(me)] {
-                    Text("\(left) in your planar deck").font(.system(size: Metric.font("plane.deckCount", 10))).foregroundStyle(Theme.dim)
+                    Text("\(left) in your planar deck").font(.system(size: Metric.font("plane.deckCount", 11))).foregroundStyle(Theme.dim)
                 }
             }
             ForEach(state.planes) { plane in
@@ -72,7 +72,7 @@ struct PlanePanel: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(plane.name).font(.system(size: Metric.font("plane.name", 13), weight: .semibold)).foregroundStyle(Theme.ink)
                 Spacer()
-                Text(plane.type.replacingOccurrences(of: " - ", with: " — ")).font(.system(size: Metric.font("plane.type", 10))).foregroundStyle(Theme.dim)
+                Text(plane.type.replacingOccurrences(of: " - ", with: " — ")).font(.system(size: Metric.font("plane.type", 11))).foregroundStyle(Theme.dim)
             }
             if picture == nil {
                 Text(plane.plainText).font(.system(size: Metric.font("plane.text", 11))).foregroundStyle(Theme.ink)

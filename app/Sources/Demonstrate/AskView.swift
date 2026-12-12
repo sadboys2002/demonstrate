@@ -34,7 +34,7 @@ struct AskOverlay: View {
         case "distribute": DistributeAsk(ask: ask)
         case "input": InputAsk(ask: ask)
         default:
-            Button("OK") { engine.answer(ask, value: nil) }.keyboardShortcut(.defaultAction)
+            Button("OK") { engine.answer(ask, value: nil) }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
         }
     }
 }
@@ -98,7 +98,7 @@ struct ConfirmAsk: View {
                 Spacer()
                 ForEach(Array((ask.options ?? ["OK"]).enumerated()), id: \.offset) { i, label in
                     if i == (ask.default ?? 0) {
-                        Button(label) { engine.answer(ask, value: i) }.keyboardShortcut(.defaultAction)
+                        Button(label) { engine.answer(ask, value: i) }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     } else {
                         Button(label) { engine.answer(ask, value: i) }
                     }
@@ -143,13 +143,13 @@ struct ChooseAsk: View {
             HStack {
                 Spacer()
                 if informational {
-                    Button("OK") { engine.answer(ask, value: [Int]()) }.keyboardShortcut(.defaultAction)
+                    Button("OK") { engine.answer(ask, value: [Int]()) }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
                 } else {
                     if minCount == 0 {
                         Button(single ? "None" : "Choose none") { engine.answer(ask, value: [Int]()) }.keyboardShortcut(.cancelAction)
                     }
                     Button("Confirm") { engine.answer(ask, value: picked) }
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                         .disabled(picked.isEmpty || picked.count < minCount || picked.count > maxCount)
                 }
             }
@@ -202,7 +202,7 @@ struct OrderAsk: View {
                 .font(.system(size: Metric.font("help", 11))).foregroundStyle(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
             if let top = ask.top, !top.isEmpty {
-                Text(top.uppercased()).font(.system(size: Metric.font("dialog.topLabel", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                Text(top.uppercased()).font(.system(size: Metric.font("dialog.topLabel", 11), weight: .heavy)).foregroundStyle(Theme.dim)
             }
             ScrollView {
                 VStack(spacing: Metric.space("dialog.listRows", 4)) {
@@ -219,7 +219,7 @@ struct OrderAsk: View {
                                 Toggle("Include", isOn: Binding(
                                     get: { !excluded.contains(i) },
                                     set: { if $0 { excluded.remove(i) } else { excluded.insert(i) } }))
-                                    .toggleStyle(.checkbox).labelsHidden().help("Include")
+                                    .toggleStyle(DemoToggleStyle(bare: true)).help("Include")
                             }
                             Button { move(pos, -1) } label: { Image(systemName: "chevron.up") }
                                 .disabled(pos == 0 || items[i].movable == false)
@@ -236,7 +236,7 @@ struct OrderAsk: View {
             HStack {
                 if ask.canRemember == true {
                     Toggle("Don't ask again for these abilities", isOn: $remember)
-                        .toggleStyle(.checkbox).font(.system(size: Metric.font("dialog.remember", 12)))
+                        .font(.system(size: Metric.font("dialog.remember", 12)))
                         .help("For the rest of this game, when exactly these abilities trigger together again, they go in this order without a question.")
                 }
                 Spacer()
@@ -244,7 +244,7 @@ struct OrderAsk: View {
                     let chosen = order.filter { !excluded.contains($0) }
                     engine.answer(ask, value: remember ? ["order": chosen, "remember": true] as [String: Any] : chosen)
                 }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .disabled(!valid)
             }
             .controlSize(.large)
@@ -321,16 +321,11 @@ struct DistributeAsk: View {
                         HStack {
                             ItemRow(item: item)
                             if let lethal = item.lethal {
-                                Text("lethal \(lethal)").font(.system(size: Metric.font("dialog.lethal", 10))).foregroundStyle(Theme.dim)
+                                Text("lethal \(lethal)").font(.system(size: Metric.font("dialog.lethal", 11))).foregroundStyle(Theme.dim)
                             }
                             if i < amounts.count {
-                                Stepper(value: Binding(get: { amounts[i] }, set: { amounts[i] = $0 }),
-                                        in: 0...min(item.maxAmount ?? total, amounts[i] + (total - assigned))) {
-                                    Text("\(amounts[i])")
-                                        .font(.system(size: Metric.font("dialog.amount", 15), weight: .bold, design: .rounded))
-                                        .foregroundStyle(Theme.ink)
-                                        .frame(width: Metric.size("dialog.amountWidth", 28))
-                                }
+                                StepControl(value: Binding(get: { amounts[i] }, set: { amounts[i] = $0 }),
+                                            range: 0...min(item.maxAmount ?? total, amounts[i] + (total - assigned)), label: item.label)
                             }
                         }
                         .padding(Metric.space("dialog.row", 6))
@@ -345,7 +340,7 @@ struct DistributeAsk: View {
                     Button("Skip") { engine.answer(ask, value: nil) }.keyboardShortcut(.cancelAction)
                 }
                 Button("Confirm") { engine.answer(ask, value: amounts) }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .disabled(!valid)
             }
             .controlSize(.large)
@@ -376,19 +371,20 @@ struct InputAsk: View {
                 Text(Card.plain(m)).font(.system(size: Metric.font("dialog.message", 13))).foregroundStyle(Theme.ink)
             }
             if let options = ask.options, !options.isEmpty {
-                Picker("Value", selection: $text) {
-                    ForEach(options, id: \.self) { Text($0).tag($0) }
+                PopUp(label: text) {
+                    Picker("Value", selection: $text) {
+                        ForEach(options, id: \.self) { Text($0).tag($0) }
+                    }
                 }
-                .labelsHidden()
             } else {
                 TextField(ask.numeric == true ? "Number" : "Value", text: $text)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(DemoFieldStyle())
                     .onSubmit { engine.answer(ask, value: text) }
             }
             HStack {
                 Spacer()
                 Button("Cancel") { engine.answer(ask, value: nil) }.keyboardShortcut(.cancelAction)
-                Button("OK") { engine.answer(ask, value: text) }.keyboardShortcut(.defaultAction)
+                Button("OK") { engine.answer(ask, value: text) }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
             }
             .controlSize(.large)
         }

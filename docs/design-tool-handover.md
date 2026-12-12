@@ -30,8 +30,9 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | Review | The app and the scan read Penpot arithmetic (`{scale.font.11} * 1.5`); a snapshot waits for the card pool; the pull checks the certificate | 02aa9ae, 718704c |
 | 5 | The tuning panel (`TuningPanel.swift`): Design > Tuning Panel (Option-Command-T) or `DEMONSTRATE_TUNE=1` | 29d3550 |
 | Menu | The main menu (`MainMenu.swift`) in place of the lobby: Play, Stats, Manage, Settings in a right-hand pane, with `menu.*` tokens; the sheet's lobby section redrawn as the menu pane; nine menu screens in `snap-screens.py` | 7d1580f |
+| Restyle | The clean modern look from the design critique: `Style.swift` (accent color, button hierarchy, the app's own pop-up, segmented, switch, stepper and field, surfaces with depth), the menu, Commander setup, Settings and the game's side column rebuilt on it; text floor of 11; `design/brand-guide.py` writes `docs/brand-guide.html` | this commit |
 
-- **The token file** holds 762 tokens: 36 colors, 685 roles and 41 scale steps. Type sizes, spacing and radii point at
+- **The token file** holds 856 tokens: 40 colors, 766 roles and 50 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
   at the last pull (2026-12-12).
 - **The installed app** in `~/Applications/Demonstrate.app` is version cd86e84, with everything up to the main

@@ -180,6 +180,25 @@ cd vendor/forge && JAVA_HOME=../../tools/jdk/Contents/Home ../../tools/maven/bin
 
 Then run `bridge/build.sh`.
 
+## The look
+
+Clean and modern on dark: one accent color, calm surfaces lit from above, the system typeface at a wide range of
+sizes, and the card art left to carry the color. `Style.swift` holds what every screen shares:
+
+- **Colors by meaning.** The accent (`Theme.accent`, `Theme.accentInk`) is the app's own: the one main button of a
+  screen, a chosen segment, a switch that is on, whose turn it is. Green, gold, blue and red keep their meanings in a
+  game (playable, selectable, chosen, danger) and are not used for decoration.
+- **Buttons.** Every button gets `DemoButtonStyle` from the window (`demonstrateStyle()`); the main action of a screen
+  or dialog adds `.buttonStyle(.primary)`. A sheet or popover needs `demonstrateStyle()` of its own.
+- **Controls** in place of the stock macOS ones: `PopUp` (wraps a `Picker`), `Segmented`, `SwitchToggleStyle` and
+  `DemoToggleStyle` (a tick box), `StepControl`, `DemoFieldStyle`.
+- **Surfaces.** `TableBackground`, and `.surface(.row | .panel | .floating, radius:)` for the three levels of depth;
+  `GroupCard`, `SettingRow` and `SideCard` build the settings pages and the game's side column from them.
+- **Text** a player has to read is never under 11 points outside the card tiles.
+
+`docs/brand-guide.html` shows all of it (wordmark, colors and their meanings, type sizes, radii, controls, voice).
+It is built from the token file: `python3 design/brand-guide.py` after the tokens change.
+
 ## Card styles
 
 Settings (in the main menu, or ⌘,) and the Game menu choose how cards are drawn: **Illustrated** (the default: name, art crop,

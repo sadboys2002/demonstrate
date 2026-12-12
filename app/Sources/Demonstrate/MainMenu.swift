@@ -99,8 +99,9 @@ struct MainMenuView: View {
             pane
                 .frame(width: Metric.size("menu.pane", 620))
                 .frame(maxHeight: .infinity)
-                .background(Theme.panel)
-                .overlay(alignment: .leading) { Rectangle().fill(Theme.panelEdge).frame(width: Metric.border("panelEdge", 1)) }
+                .background(LinearGradient(colors: [Theme.panel, Theme.table], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                    .shadow(color: .black.opacity(0.5), radius: 24, x: -6))
+                .overlay(alignment: .leading) { Rectangle().fill(Theme.panelEdge).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
         }
         .sheet(item: $nav.sheet) { which in
             switch which {
@@ -111,6 +112,7 @@ struct MainMenuView: View {
                     engine.pilotSaved(saved)
                 }
                 .environmentObject(engine)
+                .demonstrateStyle()
             }
         }
         .onAppear(perform: ready)
@@ -153,7 +155,7 @@ struct MainMenuView: View {
                 .opacity(nav.path.isEmpty ? 0 : 1)
                 .disabled(nav.path.isEmpty)
                 .accessibilityHidden(nav.path.isEmpty)
-                Text(title).font(.system(size: Metric.font("menu.pageTitle", 22), weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(title).font(.display(Metric.font("menu.pageTitle", 28), .bold)).tracking(-0.2).foregroundStyle(Theme.ink).lineLimit(1)
             }
             page.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -174,19 +176,19 @@ struct MainMenuView: View {
         switch nav.path.last {
         case nil:
             MenuList {
-                MenuRow(title: "Play", detail: "A game of Commander or a booster draft") { nav.open(.play) }
-                MenuRow(title: "Stats", detail: "Games played and how the AI opponents did") { nav.open(.stats) }
-                MenuRow(title: "Manage", detail: "Your decks, cubes and playmats") { nav.open(.manage) }
-                MenuRow(title: "Settings", detail: "Card style, pictures, playmat, animations") { nav.open(.settings) }
+                MenuRow(title: "Play", detail: "A game of Commander or a booster draft", symbol: "play.fill", prominent: true) { nav.open(.play) }
+                MenuRow(title: "Stats", detail: "Games played and how the AI opponents did", symbol: "chart.bar.fill") { nav.open(.stats) }
+                MenuRow(title: "Manage", detail: "Your decks, cubes and playmats", symbol: "square.stack.3d.up.fill") { nav.open(.manage) }
+                MenuRow(title: "Settings", detail: "Card style, pictures, playmat, animations", symbol: "slider.horizontal.3") { nav.open(.settings) }
             }
         case .play:
             MenuList {
                 MenuRow(title: "Commander Quickplay", detail: loading ? "Loading the card pool…" : "A random precon for you and three AI opponents",
-                        icon: "play.fill", disabled: engine.decks.count < 4, action: quickCommander)
+                        symbol: "bolt.fill", icon: "play.fill", prominent: true, disabled: engine.decks.count < 4, action: quickCommander)
                 MenuRow(title: "Draft Quickplay", detail: engine.draftSets == nil ? "Reading the sets…" : "A booster draft of a random set, with seven AI drafters",
-                        icon: "play.fill", disabled: engine.draftSets == nil, action: quickDraft)
-                MenuRow(title: "Commander", detail: "Choose the decks, the difficulty and the variant", disabled: loading) { nav.open(.commander) }
-                MenuRow(title: "Draft", detail: "Choose a set or a cube, or open a saved draft", disabled: loading) { nav.open(.draft) }
+                        symbol: "bolt.fill", icon: "play.fill", disabled: engine.draftSets == nil, action: quickDraft)
+                MenuRow(title: "Commander", detail: "Choose the decks, the difficulty and the variant", symbol: "person.3.fill", disabled: loading) { nav.open(.commander) }
+                MenuRow(title: "Draft", detail: "Choose a set or a cube, or open a saved draft", symbol: "rectangle.stack.fill", disabled: loading) { nav.open(.draft) }
             }
         case .commander:
             ScrollView { CommanderSetup().frame(maxWidth: .infinity, alignment: .leading) }
@@ -197,9 +199,9 @@ struct MainMenuView: View {
         case .manage:
             MenuList {
                 MenuRow(title: "Decks", detail: loading ? "Loading the card pool…" : engine.myDecks.isEmpty ? "Import a Commander deck of your own" : count(engine.myDecks.count, "imported deck"),
-                        disabled: loading) { nav.open(.decks) }
-                MenuRow(title: "Cubes", detail: loading ? "Loading the card pool…" : "Import a draft set of your own", disabled: loading) { nav.open(.cubes) }
-                MenuRow(title: "Playmats", detail: "Pictures of your own under your side of the table") { nav.open(.playmats) }
+                        symbol: "rectangle.portrait.on.rectangle.portrait.fill", disabled: loading) { nav.open(.decks) }
+                MenuRow(title: "Cubes", detail: loading ? "Loading the card pool…" : "Import a draft set of your own", symbol: "cube.fill", disabled: loading) { nav.open(.cubes) }
+                MenuRow(title: "Playmats", detail: "Pictures of your own under your side of the table", symbol: "photo.fill") { nav.open(.playmats) }
             }
         case .decks:
             DecksPage()
@@ -247,7 +249,7 @@ struct MenuHero: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.space("menu.hero.stack", 8)) {
-            Text("Demonstrate").font(.system(size: Metric.font("menu.hero.title", 30), weight: .heavy)).foregroundStyle(Theme.ink)
+            Wordmark(size: Metric.font("menu.hero.title", 44))
             Text("Commander and booster draft against AI opponents")
                 .font(.system(size: Metric.font("menu.hero.subtitle", 15))).foregroundStyle(Theme.dim)
             HStack(spacing: Metric.space("menu.hero.loading", 8)) {
@@ -266,8 +268,8 @@ struct MenuHero: View {
         .background {
             // under the title bar too, like the pane beside it
             ZStack {
-                PlaymatPicture(mat: backdrop).opacity(0.5)
-                LinearGradient(colors: [Theme.table.opacity(0.1), Theme.table], startPoint: .top, endPoint: .bottom)
+                PlaymatPicture(mat: backdrop).opacity(0.85)
+                LinearGradient(colors: [Theme.table.opacity(0), Theme.table.opacity(0.55), Theme.table], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom)
             }
             .ignoresSafeArea()
         }
@@ -283,39 +285,64 @@ struct MenuList<Content: View>: View {
     }
 }
 
-/// One choice of a menu page: its name, a line about it, and an arrow (or a play mark when it starts a game).
+/// One choice of a menu page: its mark, its name, a line about it, and an arrow (or a play mark when it starts a game).
+/// A `prominent` row is the one the page is there for, in the accent.
 struct MenuRow: View {
     let title: String
     var detail = ""
+    var symbol = ""
     var icon = "chevron.right"
+    var prominent = false
     var disabled = false
     let action: () -> Void
     @State private var hover = false
 
     var body: some View {
+        let radius = Metric.radius("menu.row", 14)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let tile = Metric.size("menu.row.symbol", 40)
         Button(action: action) {
-            HStack(spacing: Metric.space("menu.row.gap", 12)) {
+            HStack(spacing: Metric.space("menu.row.gap", 14)) {
+                if !symbol.isEmpty {
+                    Image(systemName: symbol).font(.system(size: tile * 0.42, weight: .semibold))
+                        .foregroundStyle(prominent ? Theme.onAccent : Theme.accentInk)
+                        .frame(width: tile, height: tile)
+                        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.rowSymbol", 10), style: .continuous)
+                            .fill(prominent ? Color.white.opacity(0.18) : Theme.accent.opacity(0.22)))
+                }
                 VStack(alignment: .leading, spacing: Metric.space("menu.row.lines", 3)) {
-                    Text(title).font(.system(size: Metric.font("menu.row.title", 18), weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(title).font(.display(prominent ? Metric.font("menu.row.titleProminent", 20) : Metric.font("menu.row.title", 18), .semibold))
+                        .foregroundStyle(prominent ? Theme.onAccent : Theme.ink).lineLimit(1)
                     if !detail.isEmpty {
-                        Text(detail).font(.system(size: Metric.font("menu.row.detail", 12))).foregroundStyle(Theme.dim).lineLimit(1)
+                        Text(detail).font(.system(size: Metric.font("menu.row.detail", 12)))
+                            .foregroundStyle(prominent ? Theme.onAccent.opacity(0.8) : Theme.dim).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: icon).font(.system(size: Metric.font("menu.row.icon", 13), weight: .semibold))
-                    .foregroundStyle(icon == "play.fill" ? Theme.actionable : Theme.dim)
+                    .foregroundStyle(prominent ? Theme.onAccent : Theme.dim)
+                    .offset(x: hover && !disabled ? 3 : 0)
             }
-            .padding(.horizontal, Metric.space("menu.row.padX", 18))
-            .padding(.vertical, Metric.space("menu.row.padY", 14))
+            .padding(.horizontal, Metric.space("menu.row.padX", 16))
+            .padding(.vertical, prominent ? Metric.space("menu.row.padYProminent", 20) : Metric.space("menu.row.padY", 14))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(hover && !disabled ? 0.11 : 0.05)))
-            .overlay(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).strokeBorder(Theme.panelEdge))
-            .contentShape(Rectangle())
+            .background {
+                if prominent {
+                    shape.fill(LinearGradient(colors: [Theme.accent, Theme.accent.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .shadow(color: Theme.accent.opacity(hover ? 0.55 : 0.35), radius: hover ? 18 : 12, y: 6)
+                } else {
+                    shape.fill(Color.white.opacity(hover && !disabled ? 0.11 : 0.055))
+                }
+            }
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(prominent ? 0.35 : 0.12), Color.white.opacity(0.03)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: Metric.border("surface.edge", 1)))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1)
         .onHover { hover = $0 }
+        .animation(.easeOut(duration: Metric.time("button.hover", 0.12)), value: hover)
     }
 }
 
@@ -467,7 +494,7 @@ struct CubesPage: View {
                 ScrollView {
                     VStack(spacing: Metric.space("menu.rows", 10)) {
                         ForEach(mine) { cube in
-                            HStack(spacing: Metric.space("menu.row.gap", 12)) {
+                            HStack(spacing: Metric.space("menu.row.gap", 14)) {
                                 VStack(alignment: .leading, spacing: Metric.space("menu.row.lines", 3)) {
                                     Text(cube.name).font(.system(size: Metric.font("menu.item.title", 15), weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                                     Text("\(cube.cards ?? 0) cards · \(cube.packs) packs of \(cube.packSize ?? 15)")
@@ -479,9 +506,9 @@ struct CubesPage: View {
                                 }
                                 Button("Delete…", role: .destructive) { deleting = cube }
                             }
-                            .padding(.horizontal, Metric.space("menu.row.padX", 18))
+                            .padding(.horizontal, Metric.space("menu.row.padX", 16))
                             .padding(.vertical, Metric.space("menu.item.padY", 10))
-                            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
+                            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
                         }
                     }
                 }
@@ -654,6 +681,6 @@ struct MenuEmpty: View {
         Text(text).font(.system(size: Metric.font("menu.empty", 13))).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
             .padding(Metric.space("menu.empty", 24))
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
     }
 }

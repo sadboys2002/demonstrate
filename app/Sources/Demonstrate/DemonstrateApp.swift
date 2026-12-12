@@ -41,6 +41,7 @@ struct DemonstrateApp: App {
                 .defaultAppStorage(Prefs.store)
                 .environmentObject(engine)
                 .frame(minWidth: 1280, minHeight: 800)
+                .demonstrateStyle()
                 .preferredColorScheme(.dark)
                 .onAppear {
                     CardImages.shared.cacheDir = engine.root?.appendingPathComponent("engine/cache/demonstrate-images")
@@ -81,7 +82,11 @@ struct DemonstrateApp: App {
             CommandMenu("Design") { TuningMenuButton() }
         }
         Settings {
-            SettingsView().preferredColorScheme(.dark)
+            ScrollView { SettingsView().padding(Metric.space("settings", 20)) }
+                .frame(width: Metric.size("settings.width", 520), height: Metric.size("settings.height", 640))
+                .background(Theme.panel)
+                .demonstrateStyle()
+                .preferredColorScheme(.dark)
         }
     }
 }
@@ -92,7 +97,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Theme.table.ignoresSafeArea()
+            TableBackground()
             switch engine.status {
             case .booting, .lobby:
                 // the menu is there at once; Play waits for the card pool
@@ -212,7 +217,7 @@ struct GameOverOverlay: View {
                     .frame(maxWidth: Metric.size("overlay.gameOver.linesWidth", 440), alignment: .leading)
                 }
                 Button(engine.backTitle) { engine.backToLobby() }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .controlSize(.large)
             }
             .padding(Metric.space("overlay.padding", 30))
@@ -237,7 +242,7 @@ struct EliminatedOverlay: View {
                 Text("The other players are still playing.").font(.system(size: Metric.font("overlay.eliminated.note", 13))).foregroundStyle(Theme.dim)
                 HStack(spacing: Metric.space("overlay.buttons", 10)) {
                     Button("Keep watching") { engine.watching = true }
-                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
                 }
                 .controlSize(.large)
             }
@@ -263,7 +268,7 @@ struct EngineErrorOverlay: View {
                 HStack {
                     Spacer()
                     Button("Carry on") { engine.crash = nil }
-                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
                 }
                 .controlSize(.large)
             }
@@ -315,58 +320,41 @@ struct CommanderSetup: View {
 
     /// The seats, the opponents' play and the variant.
     @ViewBuilder private var commanderLobby: some View {
-            Grid(alignment: .leading, horizontalSpacing: Metric.space("lobby.grid.columns", 14), verticalSpacing: Metric.space("lobby.grid.rows", 10)) {
-                deckRow("You", $human)
-                Divider().overlay(Theme.panelEdge)
-                deckRow("Opponent 1", $ai1)
-                deckRow("Opponent 2", $ai2)
-                deckRow("Opponent 3", $ai3)
-                Divider().overlay(Theme.panelEdge)
-                GridRow(alignment: .top) {
-                    Text("Difficulty").font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: Metric.space("lobby.noteGap", 4)) {
-                        Picker("Difficulty", selection: $difficulty) {
-                            ForEach(Self.difficulties, id: \.level) { Text($0.label).tag($0.level) }
+            GroupCard(title: "Seats") {
+                deckRow("You", $human, seat: 0)
+                RowDivider()
+                deckRow("Opponent 1", $ai1, seat: 1)
+                deckRow("Opponent 2", $ai2, seat: 2)
+                deckRow("Opponent 3", $ai3, seat: 3)
+            }
+            GroupCard(title: "Opponents' play") {
+                SettingRow(title: "Difficulty", help: Self.difficulties.first { $0.level == difficulty }?.note ?? "", stacked: true) {
+                    Segmented(selection: $difficulty, options: Self.difficulties.map { ($0.level, $0.label) }, fill: true)
+                        .accessibilityLabel("Difficulty")
+                }
+                RowDivider()
+                SettingRow(title: "Pile-on", help: pileOnNote, stacked: true) {
+                    HStack(spacing: Metric.space("lobby.pileOn.row", 10)) {
+                        Slider(value: $pileOn, in: 0...200, step: 25) {
+                            Text("Pile-on")
+                        } minimumValueLabel: {
+                            Text("Off").font(.system(size: Metric.font("lobby.sliderLabel", 11))).foregroundStyle(Theme.dim)
+                        } maximumValueLabel: {
+                            Text("Double").font(.system(size: Metric.font("lobby.sliderLabel", 11))).foregroundStyle(Theme.dim)
                         }
-                        .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(width: Metric.size("lobby.segmented", 300))
-                        Text(Self.difficulties.first { $0.level == difficulty }?.note ?? "")
-                            .font(.system(size: Metric.font("lobby.note", 11))).foregroundStyle(Theme.dim)
+                        Text("\(Int(pileOn.rounded()))%").font(.system(size: Metric.font("lobby.pileOn.value", 13), weight: .semibold).monospacedDigit()).foregroundStyle(Theme.ink)
+                            .frame(width: Metric.size("lobby.pileOn.valueWidth", 44), alignment: .trailing)
+                        Button("Standard") { pileOn = 100 }.controlSize(.small)
+                            .opacity(Int(pileOn.rounded()) != 100 ? 1 : 0).disabled(Int(pileOn.rounded()) == 100)
                     }
                 }
-                GridRow(alignment: .top) {
-                    Text("Pile-on").font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: Metric.space("lobby.noteGap", 4)) {
-                        HStack(spacing: Metric.space("lobby.pileOn.row", 10)) {
-                            Slider(value: $pileOn, in: 0...200, step: 25) {
-                                Text("Pile-on")
-                            } minimumValueLabel: {
-                                Text("Off").font(.system(size: Metric.font("lobby.sliderLabel", 11)))
-                            } maximumValueLabel: {
-                                Text("Double").font(.system(size: Metric.font("lobby.sliderLabel", 11)))
-                            }
-                            .labelsHidden()
-                            .frame(width: Metric.size("lobby.slider", 300))
-                            Text("\(Int(pileOn.rounded()))%").font(.system(size: Metric.font("lobby.pileOn.value", 12)).monospacedDigit()).foregroundStyle(Theme.ink)
-                                .frame(width: Metric.size("lobby.pileOn.valueWidth", 44), alignment: .leading)
-                            if Int(pileOn.rounded()) != 100 {
-                                Button("Standard") { pileOn = 100 }.controlSize(.small)
-                            }
-                        }
-                        Text(pileOnNote).font(.system(size: Metric.font("lobby.note", 11))).foregroundStyle(Theme.dim)
-                            .fixedSize(horizontal: false, vertical: true).frame(width: Metric.size("lobby.fieldWidth", 440), alignment: .leading)
-                    }
-                }
-                GridRow(alignment: .top) {
-                    Text("Variant").font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: Metric.space("lobby.noteGap", 4)) {
-                        Toggle("Planechase", isOn: $planechase)
-                        Text(planechase ? "Each player brings ten planar cards drawn at random. Roll the planar die in your main phase: chaos sets off the plane, the planeswalker symbol moves on to the next."
-                                        : "Plain Commander.")
-                            .font(.system(size: Metric.font("lobby.note", 11))).foregroundStyle(Theme.dim)
-                            .fixedSize(horizontal: false, vertical: true).frame(width: Metric.size("lobby.fieldWidth", 440), alignment: .leading)
-                    }
+            }
+            GroupCard(title: "Variant") {
+                SettingRow(title: "Planechase",
+                           help: planechase ? "Each player brings ten planar cards drawn at random. Roll the planar die in your main phase: chaos sets off the plane, the planeswalker symbol moves on to the next."
+                                            : "Off: plain Commander.") {
+                    Toggle("Planechase", isOn: $planechase).toggleStyle(SwitchToggleStyle())
                 }
             }
             if let deck = (engine.myDecks + engine.ourDecks).first(where: { $0.path == human }), !deck.tags.isEmpty {
@@ -374,35 +362,39 @@ struct CommanderSetup: View {
                 Text(deck.tags.keys.sorted().map { "\($0): \(deck.tags[$0]!.joined(separator: ", "))" }.joined(separator: "\n"))
                     .font(.system(size: Metric.font("lobby.deckTags", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Spacer()
-                Button("Start game") {
-                    engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
-                                     difficulty: Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal",
-                                     pileOn: Int(pileOn.rounded()), planechase: planechase)
-                }
-                .keyboardShortcut(.defaultAction)
-                .controlSize(.large)
-                .disabled(engine.decks.isEmpty)
+            Button {
+                engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
+                                 difficulty: Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal",
+                                 pileOn: Int(pileOn.rounded()), planechase: planechase)
+            } label: {
+                Label("Start game", systemImage: "play.fill").frame(maxWidth: .infinity)
             }
+            .keyboardShortcut(.defaultAction).buttonStyle(.primary)
+            .controlSize(.extraLarge)
+            .disabled(engine.decks.isEmpty)
     }
 
-    private func deckRow(_ label: String, _ selection: Binding<String>) -> some View {
-        GridRow {
-            Text(label).font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+    private func deckRow(_ label: String, _ selection: Binding<String>, seat: Int) -> some View {
+        HStack(spacing: Metric.space("lobby.seat.gap", 12)) {
+            SeatBadge(seat: seat)
+            Text(label).font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink)
+                .frame(width: Metric.size("lobby.seat.label", 84), alignment: .leading)
             // a saved deck that is no longer offered (deleted, renamed, or a test's own) shows as a random precon,
             // which is what Start game makes of it anyway; the saved choice is only replaced when another is picked
-            Picker(label, selection: Binding(get: { known(selection.wrappedValue) ? selection.wrappedValue : "" },
-                                             set: { selection.wrappedValue = $0 })) {
-                Text(Self.random).tag("")
-                ForEach(DeckGroups.all(engine), id: \.title) { group in
-                    Section(group.title) {
-                        ForEach(group.decks, id: \.tag) { Text($0.label).tag($0.tag) }
+            let groups = DeckGroups.all(engine)
+            let chosen = groups.lazy.flatMap(\.decks).first { $0.tag == selection.wrappedValue }?.label
+            PopUp(label: chosen ?? Self.random, dimmed: chosen == nil) {
+                Picker(label, selection: Binding(get: { known(selection.wrappedValue) ? selection.wrappedValue : "" },
+                                                 set: { selection.wrappedValue = $0 })) {
+                    Text(Self.random).tag("")
+                    ForEach(groups, id: \.title) { group in
+                        Section(group.title) {
+                            ForEach(group.decks, id: \.tag) { Text($0.label).tag($0.tag) }
+                        }
                     }
                 }
             }
-            .labelsHidden()
-            .frame(width: Metric.size("lobby.fieldWidth", 440))
+            .accessibilityLabel(label)
         }
     }
 

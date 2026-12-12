@@ -285,7 +285,7 @@ struct StatsPage: View {
                     if stats.records.isEmpty {
                         Text("No games yet").font(.system(size: Metric.font("menu.stats.line", 13))).foregroundStyle(Theme.dim)
                             .frame(maxWidth: .infinity, minHeight: Metric.size("menu.stats.empty", 60))
-                            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
+                            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
                     } else {
                         let recent = Array(stats.records.reversed())
                         ForEach(allGames ? recent : Array(recent.prefix(Self.short))) { game($0) }
@@ -313,7 +313,7 @@ struct StatsPage: View {
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: Metric.space("menu.stats.rows", 6)) {
-            Text(title.uppercased()).font(.system(size: Metric.font("menu.sectionTitle", 10), weight: .semibold)).foregroundStyle(Theme.dim)
+            Text(title.uppercased()).font(.system(size: Metric.font("menu.sectionTitle", 11), weight: .semibold)).foregroundStyle(Theme.dim)
             content()
         }
     }
@@ -327,7 +327,7 @@ struct StatsPage: View {
                 }
                 .padding(Metric.space("menu.stats.tile", 12))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
+                .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
                 .accessibilityElement(children: .combine)
             }
         }
@@ -350,7 +350,7 @@ struct StatsPage: View {
         .font(.system(size: Metric.font("menu.stats.line", 13)))
         .padding(.horizontal, Metric.space("menu.stats.linePadX", 12))
         .padding(.vertical, Metric.space("menu.stats.linePadY", 8))
-        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
         .accessibilityElement(children: .combine)
     }
 
@@ -375,7 +375,7 @@ struct StatsPage: View {
         let kind = r.mode == "draft" ? (r.tournament ? "Draft tournament" : "Draft game") : (r.planechase ? "Planechase" : "Commander")
         return HStack(alignment: .top, spacing: Metric.space("menu.stats.gameGap", 10)) {
             Text(r.result == "won" ? "WON" : r.result == "lost" ? "LOST" : "DRAW")
-                .font(.system(size: Metric.font("menu.stats.tag", 10), weight: .heavy)).foregroundStyle(color)
+                .font(.system(size: Metric.font("menu.stats.tag", 11), weight: .heavy)).foregroundStyle(color)
                 .frame(width: Metric.size("menu.stats.tagWidth", 36), alignment: .leading)
                 .padding(.top, Metric.space("menu.stats.tagTop", 2))
             VStack(alignment: .leading, spacing: Metric.space("menu.stats.gameLines", 2)) {
@@ -389,7 +389,7 @@ struct StatsPage: View {
         }
         .padding(.horizontal, Metric.space("menu.stats.linePadX", 12))
         .padding(.vertical, Metric.space("menu.stats.linePadY", 8))
-        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 8)).fill(Color.white.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
         .accessibilityElement(children: .combine)
     }
 }

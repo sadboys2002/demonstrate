@@ -383,7 +383,7 @@ struct TokenNotice: View {
                 Text(problem == nil ? "Design override: \(tokens.overrides.joined(separator: ", "))"
                                     : "Design tokens: \(problem!.split(separator: "\n").count) not read")
             }
-            .font(.system(size: Metric.font("tokenNotice.text", 10), weight: .medium))
+            .font(.system(size: Metric.font("tokenNotice.text", 11), weight: .medium))
             .foregroundStyle(problem == nil ? Theme.dim : Theme.danger)
             .padding(.horizontal, Metric.space("tokenNotice.padX", 8))
             .padding(.vertical, Metric.space("tokenNotice.padY", 3))

@@ -796,43 +796,39 @@ struct SettingsView: View {
     @ObservedObject private var anim = Animations.shared
 
     var body: some View {
-        Form {
-            Picker("Card style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
-                ForEach(TileStyle.allCases) { Text($0 == .standard ? "\($0.label) (default)" : $0.label).tag($0) }
+        VStack(alignment: .leading, spacing: Metric.space("settingsGroups", 20)) {
+            GroupCard(title: "Cards") {
+                SettingRow(title: "Card style", help: tiles.style.summary, stacked: true) {
+                    Segmented(selection: Binding(get: { tiles.style }, set: { tiles.choose($0) }),
+                              options: TileStyle.allCases.map { ($0, $0.label) }, fill: true)
+                }
+                RowDivider()
+                SettingRow(title: "Card pictures from Scryfall", help: "Off: cards are drawn without pictures, on the table and in the side pane.") {
+                    Toggle("Card pictures from Scryfall", isOn: $showImages).toggleStyle(SwitchToggleStyle())
+                }
+                RowDivider()
+                SettingRow(title: "Keyword icons on permanents",
+                           help: "Flying, trample, deathtouch, protection and the rest as small icons on the table; hover one for its name. The side pane lists them in words.") {
+                    Toggle("Keyword icons on permanents", isOn: $showIcons).toggleStyle(SwitchToggleStyle())
+                }
             }
-            .pickerStyle(.radioGroup)
-            Text(tiles.style.summary)
-                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Toggle("Show card pictures from Scryfall", isOn: $showImages)
-            Text("Off: cards are drawn without pictures, on the table and in the side pane.")
-                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Divider()
-            LabeledContent("Playmat") { PlaymatPicker() }
-            Picker("Playmat strength", selection: $mats.strength) {
-                ForEach(PlaymatSettings.Strength.allCases) { Text($0.label).tag($0) }
+            GroupCard(title: "Table") {
+                SettingRow(title: "Playmat", help: "The picture under your side of the table, and under the opponents'.", stacked: true) { PlaymatPicker() }
+                RowDivider()
+                SettingRow(title: "Playmat strength", help: "How much of the mats shows through under the cards.") {
+                    Segmented(selection: $mats.strength, options: PlaymatSettings.Strength.allCases.map { ($0, $0.label) })
+                }
             }
-            .pickerStyle(.segmented)
-            Text("How much of the mats shows through under the cards.")
-                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Divider()
-            Toggle("Animations", isOn: $anim.enabled)
-            Text("Life gained and lost, poison counters, a Saga's next chapter, a card turning over, two cards melding.")
-                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Divider()
-            Picker("Opponents' emotes", selection: $emotes.chat) {
-                ForEach(Emotes.Chat.allCases.filter { $0 != .always }) { Text($0.label).tag($0) }
+            GroupCard(title: "Motion") {
+                SettingRow(title: "Animations", help: "Life gained and lost, poison counters, a Saga's next chapter, a card turning over, two cards melding.") {
+                    Toggle("Animations", isOn: $anim.enabled).toggleStyle(SwitchToggleStyle())
+                }
+                RowDivider()
+                SettingRow(title: "Opponents' emotes", help: "The opponents react to big moments with an emoji now and then, and may answer yours.") {
+                    Segmented(selection: $emotes.chat, options: Emotes.Chat.allCases.filter { $0 != .always }.map { ($0, $0.label) })
+                }
             }
-            .pickerStyle(.segmented)
-            Text("The opponents react to big moments with an emoji now and then, and may answer yours.")
-                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Divider()
-            Toggle("Show keyword icons on permanents", isOn: $showIcons)
-            Text("Flying, trample, deathtouch, protection and the rest as small icons on the table, Forge's own set; "
-                 + "hover one for its name. The side pane lists them in words.")
-                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(Metric.space("settings", 20))
-        .frame(width: Metric.size("settings.width", 480))
     }
 }
 
@@ -879,9 +875,7 @@ struct CardInspector: View {
                     Text("\(p)/\(t)").font(.system(size: Metric.font("inspector.strength", 13), weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
                 }
             } else {
-                Text("Click a card to read it")
-                    .font(.system(size: Metric.font("inspector.text", 12)))
-                    .foregroundStyle(Theme.dim)
+                EmptyState(symbol: "rectangle.portrait.on.rectangle.portrait", text: "Click a card to read it")
                     .frame(maxWidth: .infinity, minHeight: Metric.size("inspector.emptyHeight", 80))
             }
         }

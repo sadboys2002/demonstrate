@@ -32,7 +32,7 @@ struct GameView: View {
             Sidebar(state: state)
                 .frame(width: Metric.size("sidebar.width", 300))
         }
-        .background(Theme.table)
+        .background(TableBackground())
         .overlay {
             if engine.flash {
                 Rectangle().strokeBorder(Theme.danger, lineWidth: Metric.border("flash", 5)).allowsHitTesting(false)
@@ -59,9 +59,13 @@ struct PanelBox<Content: View>: View {
                     Theme.panel
                     PlaymatBackdrop(mat: mat, commander: commander)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: Metric.radius("seat.panel", 10)))
+                .clipShape(RoundedRectangle(cornerRadius: Metric.radius("seat.panel", 14), style: .continuous))
+                .shadow(color: highlighted ? Theme.accent.opacity(0.35) : .black.opacity(0.35), radius: Metric.size("surface.panel.shadow", 10), y: highlighted ? 0 : Metric.size("surface.panel.shadowY", 4))
             }
-            .overlay(RoundedRectangle(cornerRadius: Metric.radius("seat.panel", 10)).strokeBorder(highlighted ? Theme.selectable : Theme.panelEdge, lineWidth: highlighted ? Metric.border("seat.panelLit", 2) : Metric.border("panelEdge", 1)))
+            // whose turn it is: the accent around their side of the table
+            .overlay(RoundedRectangle(cornerRadius: Metric.radius("seat.panel", 14), style: .continuous)
+                .strokeBorder(highlighted ? AnyShapeStyle(Theme.accentInk) : AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom)),
+                              lineWidth: highlighted ? Metric.border("seat.panelLit", 2) : Metric.border("panelEdge", 1)))
     }
 }
 
@@ -94,7 +98,7 @@ struct PlayerHeader: View {
             // the room of the counts beside it, and their numbers were squeezed away.
             let digits = String(abs(player.life)).count
             Text("\(player.life)")
-                .font(.system(size: digits <= 3 ? Metric.font("seat.life", 22) : digits == 4 ? Metric.font("seat.lifeFourDigits", 18) : Metric.font("seat.lifeFiveDigits", 13), weight: .bold, design: .rounded))
+                .font(.system(size: digits <= 3 ? Metric.font("seat.life", 24) : digits == 4 ? Metric.font("seat.lifeFourDigits", 18) : Metric.font("seat.lifeFiveDigits", 13), weight: .bold, design: .rounded))
                 .foregroundStyle(player.lost ? Theme.dim : keptIn != nil ? Theme.chosen : Theme.ink)
                 .lineLimit(1)
                 .fixedSize()
@@ -105,33 +109,33 @@ struct PlayerHeader: View {
             VStack(alignment: .leading, spacing: Metric.space("seat.rows", 1)) {
                 HStack(spacing: Metric.space("seat.nameRow", 5)) {
                     Text(player.name)
-                        .font(.system(size: Metric.font("seat.name", 13), weight: .semibold))
+                        .font(.system(size: Metric.font("seat.name", 14), weight: .semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                     if state.activePlayer == player.id {
-                        Text("TURN").font(.system(size: Metric.font("seat.badge", 9), weight: .heavy)).foregroundStyle(.black)
+                        Text("TURN").font(.system(size: Metric.font("seat.badge", 10), weight: .heavy)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, Metric.space("seat.badgeX", 4)).padding(.vertical, Metric.space("seat.badgeY", 1))
-                            .background(Capsule().fill(Theme.actionable))
+                            .background(Capsule().fill(Theme.accent))
                     }
                     if player.hasPriority {
                         Circle().fill(Theme.selectable).frame(width: Metric.size("seat.priorityDot", 7), height: Metric.size("seat.priorityDot", 7)).help("Has priority")
                     }
                     if player.lost && state.lossLabel(player) == nil {
-                        Text("OUT").font(.system(size: Metric.font("seat.badge", 9), weight: .heavy)).foregroundStyle(Theme.danger)
+                        Text("OUT").font(.system(size: Metric.font("seat.badge", 10), weight: .heavy)).foregroundStyle(Theme.danger)
                     }
                     if attackTarget {
-                        Text("ATTACKING").font(.system(size: Metric.font("seat.badge", 9), weight: .heavy)).foregroundStyle(.white)
+                        Text("ATTACKING").font(.system(size: Metric.font("seat.badge", 10), weight: .heavy)).foregroundStyle(.white)
                             .padding(.horizontal, Metric.space("seat.badgeX", 4)).padding(.vertical, Metric.space("seat.badgeY", 1))
                             .background(Capsule().fill(Theme.danger))
                     }
                     if picked {
-                        Text("CHOSEN").font(.system(size: Metric.font("seat.badge", 9), weight: .heavy)).foregroundStyle(.black)
+                        Text("CHOSEN").font(.system(size: Metric.font("seat.badge", 10), weight: .heavy)).foregroundStyle(.black)
                             .padding(.horizontal, Metric.space("seat.badgeX", 4)).padding(.vertical, Metric.space("seat.badgeY", 1))
                             .background(Capsule().fill(Theme.chosen))
                     }
                     if incoming > 0 {
                         Label("\(incoming)", systemImage: "bolt.fill")
-                            .font(.system(size: Metric.font("seat.incoming", 10), weight: .bold)).foregroundStyle(Theme.danger)
+                            .font(.system(size: Metric.font("seat.incoming", 11), weight: .bold)).foregroundStyle(Theme.danger)
                             .labelStyle(.titleAndIcon)
                             .help("\(incoming) attacking creature\(incoming == 1 ? "" : "s") coming at \(player.name)")
                     }
@@ -139,7 +143,7 @@ struct PlayerHeader: View {
                 if player.lost, let why = state.lossLabel(player) {
                     // on a line of its own: beside the name there is no room for both in an opponent's panel
                     Text("OUT · \(why)")
-                        .font(.system(size: Metric.font("seat.status", 9), weight: .heavy)).foregroundStyle(Theme.danger)
+                        .font(.system(size: Metric.font("seat.status", 11), weight: .heavy)).foregroundStyle(Theme.danger)
                         .lineLimit(1)
                         .help(state.lossSentence(player) ?? "")
                 }
@@ -157,7 +161,7 @@ struct PlayerHeader: View {
                 }
                 .lineLimit(1)
                 .fixedSize()
-                .font(.system(size: Metric.font("seat.counts", 10)))
+                .font(.system(size: Metric.font("seat.counts", 11)))
                 .foregroundStyle(Theme.dim)
                 .labelStyle(.titleAndIcon)
                 if player.libraryCount == 0, !player.lost {
@@ -169,7 +173,7 @@ struct PlayerHeader: View {
                         ?? LibraryCount.sentence(0, victim: who)
                     // the card's name is in the tooltip: with it the line was wider than my 210-point bar
                     Text(wins != nil ? "NO LIBRARY · next draw wins" : "NO LIBRARY · out at next draw")
-                        .font(.system(size: Metric.font("seat.status", 9), weight: .heavy)).foregroundStyle(wins != nil ? .black : .white)
+                        .font(.system(size: Metric.font("seat.status", 11), weight: .heavy)).foregroundStyle(wins != nil ? .black : .white)
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, Metric.space("seat.statusX", 5)).padding(.vertical, Metric.space("seat.statusY", 1))
                         .background(Capsule().fill(wins != nil ? Theme.actionable : Theme.danger))
@@ -183,7 +187,7 @@ struct PlayerHeader: View {
                         if let energy = player.counters["Energy"] {
                             // a resource, not a threat: its own chip instead of the red of poison and the like
                             Label("\(energy)", systemImage: "bolt.circle.fill")
-                                .font(.system(size: Metric.font("seat.counters", 10), weight: .bold)).foregroundStyle(Theme.selectable)
+                                .font(.system(size: Metric.font("seat.counters", 11), weight: .bold)).foregroundStyle(Theme.selectable)
                                 .help("\(energy) energy counter\(energy == 1 ? "" : "s") ({E})")
                                 .accessibilityLabel(Text("\(energy) energy"))
                         }
@@ -194,7 +198,7 @@ struct PlayerHeader: View {
                             Text("\(v) \(k)").foregroundStyle(Theme.danger)
                         }
                     }
-                    .font(.system(size: Metric.font("seat.counters", 10)))
+                    .font(.system(size: Metric.font("seat.counters", 11)))
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                     .fixedSize()
@@ -235,11 +239,11 @@ struct ManaPoolChip: View {
         VStack(alignment: .leading, spacing: Metric.space("manaPool.rows", 1)) {
             if !player.floating.isEmpty {
                 HStack(spacing: Metric.space("manaPool.items", 5)) {
-                    Text("MANA").font(.system(size: Metric.font("manaPool.label", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                    Text("MANA").font(.system(size: Metric.font("manaPool.label", 11), weight: .heavy)).foregroundStyle(Theme.dim)
                     ForEach(player.floating, id: \.type) { m in
                         HStack(spacing: Metric.space("manaPool.count", 1.5)) {
                             ManaCostView(symbols: [m.type], size: Metric.size("mana.pool", 13))
-                            Text("\(m.count)").font(.system(size: Metric.font("manaPool.count", 10), weight: .bold)).foregroundStyle(Theme.ink)
+                            Text("\(m.count)").font(.system(size: Metric.font("manaPool.count", 11), weight: .bold)).foregroundStyle(Theme.ink)
                         }
                     }
                 }
@@ -303,7 +307,7 @@ struct ShieldChip: View {
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: Metric.font("shield.line", 10), weight: holding ? .heavy : .semibold))
+        .font(.system(size: Metric.font("shield.line", 11), weight: holding ? .heavy : .semibold))
         .foregroundStyle(holding ? Color.black : tint)
         .padding(.horizontal, holding ? Metric.space("shield.pillX", 5) : 0)
         .padding(.vertical, holding ? Metric.space("shield.pillY", 1) : 0)
@@ -331,7 +335,7 @@ struct CommanderDamageChip: View {
 
     var body: some View {
         Text(damage.close ? "⚔ \(damage.amount)/\(CommanderDamage.lethal)" : "⚔ \(damage.amount)")
-            .font(.system(size: Metric.font("seat.commanderDamage", 10), weight: damage.close ? .heavy : .semibold))
+            .font(.system(size: Metric.font("seat.commanderDamage", 11), weight: damage.close ? .heavy : .semibold))
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
@@ -366,7 +370,7 @@ struct PoisonChip: View {
 
     var body: some View {
         Text(close ? "☠ \(amount)/\(Self.lethal) poison" : "☠ \(amount) poison")
-            .font(.system(size: Metric.font("seat.poison", 10), weight: close ? .heavy : .semibold))
+            .font(.system(size: Metric.font("seat.poison", 11), weight: close ? .heavy : .semibold))
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
@@ -529,7 +533,7 @@ struct OpponentPanel: View {
                 PlayerHeader(state: state, player: player)
                 if !state.commandShown(player).isEmpty {
                     HStack(alignment: .center, spacing: Metric.space("commandZone.cards", 6)) {
-                        Text("COMMAND\nZONE").font(.system(size: Metric.font("commandZone.opponent", 8), weight: .heavy)).foregroundStyle(Theme.dim)
+                        Text("COMMAND\nZONE").font(.system(size: Metric.font("commandZone.opponent", 11), weight: .heavy)).foregroundStyle(Theme.dim)
                         ForEach(state.commandShown(player)) { CardTile(card: $0) }
                     }
                     .padding(Metric.space("commandZone.inset", 4))
@@ -555,7 +559,7 @@ struct MyBoard: View {
                 VStack(alignment: .leading, spacing: Metric.space("myBoard.rows", 6)) {
                     PlayerHeader(state: state, player: me)
                     if !state.commandShown(me).isEmpty {
-                        Text("COMMAND ZONE").font(.system(size: Metric.font("commandZone.mine", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                        Text("COMMAND ZONE").font(.system(size: Metric.font("commandZone.mine", 11), weight: .heavy)).foregroundStyle(Theme.dim)
                         ForEach(state.commandShown(me)) { CardTile(card: $0, large: true) }
                     }
                     Spacer(minLength: 0)
@@ -618,7 +622,7 @@ struct OffBoardSelectables: View {
         let elsewhere = state.players.flatMap { $0.graveyard + $0.exile }.filter { wanted.contains($0.id) && !onBoard.contains($0.id) }
         if !elsewhere.isEmpty {
             HStack(spacing: Metric.space("offBoard.gap", 6)) {
-                Text("GRAVEYARD\n& EXILE").font(.system(size: Metric.font("offBoard.label", 9), weight: .heavy)).foregroundStyle(Theme.selectable)
+                Text("GRAVEYARD\n& EXILE").font(.system(size: Metric.font("offBoard.label", 11), weight: .heavy)).foregroundStyle(Theme.selectable)
                 ScrollView(.horizontal) {
                     HStack(spacing: Metric.space("offBoard.cards", 5)) { ForEach(elsewhere) { CardTile(card: $0) } }.padding(Metric.space("offBoard.inset", 4))
                 }
@@ -636,10 +640,10 @@ struct TurnStrip: View {
     var body: some View {
         HStack(spacing: Metric.space("turnStrip.items", 4)) {
             Text("Turn \(state.turn)")
-                .font(.system(size: Metric.font("turnStrip.turn", 11), weight: .semibold))
+                .font(.system(size: Metric.font("turnStrip.turn", 13), weight: .semibold))
                 .foregroundStyle(Theme.ink)
             Text(state.player(state.activePlayer)?.name ?? "")
-                .font(.system(size: Metric.font("turnStrip.player", 11)))
+                .font(.system(size: Metric.font("turnStrip.player", 12)))
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
             Spacer(minLength: Metric.space("turnStrip.spacer", 6))
@@ -647,11 +651,11 @@ struct TurnStrip: View {
                 let current = state.phase == p.key
                 let stops = (state.activePlayer == state.me ? engine.myStops : engine.theirStops).contains(p.key)
                 Text(p.label)
-                    .font(.system(size: Metric.font("turnStrip.phase", 10), weight: current ? .bold : .regular))
-                    .foregroundStyle(current ? .black : stops ? Theme.ink : Theme.dim)
+                    .font(.system(size: Metric.font("turnStrip.phase", 11), weight: current ? .bold : .regular))
+                    .foregroundStyle(current ? Theme.onAccent : stops ? Theme.ink : Theme.dim)
                     .padding(.horizontal, Metric.space("turnStrip.phaseX", 6))
                     .padding(.vertical, Metric.space("turnStrip.phaseY", 2))
-                    .background(Capsule().fill(current ? Theme.actionable : .clear))
+                    .background(Capsule().fill(current ? Theme.accent : .clear))
                     .overlay(alignment: .bottom) {
                         if stops && !current { Capsule().fill(Theme.selectable).frame(width: Metric.size("turnStrip.stopMarkWidth", 12), height: Metric.size("turnStrip.stopMarkHeight", 2)) }
                     }
@@ -662,7 +666,7 @@ struct TurnStrip: View {
                 Label("Stops", systemImage: "hand.raised")
             }
             .buttonStyle(.plain)
-            .font(.system(size: Metric.font("turnStrip.stops", 10), weight: .medium))
+            .font(.system(size: Metric.font("turnStrip.stops", 11), weight: .medium))
             .foregroundStyle(Theme.ink)
             .padding(.leading, Metric.space("turnStrip.stopsLead", 6))
             .help("Choose the steps where the game waits for you")
@@ -674,7 +678,9 @@ struct TurnStrip: View {
             }
         }
         .padding(.horizontal, Metric.space("turnStrip.x", 8))
-        .frame(height: Metric.size("turnStrip.height", 22))
+        .frame(height: Metric.size("turnStrip.height", 28))
+        .background(Capsule().fill(Color.black.opacity(0.22)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.07), lineWidth: Metric.border("panelEdge", 1)))
     }
 }
 
@@ -686,22 +692,55 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.space("sidebar.sections", 10)) {
-            CardInspector(card: engine.inspected)
-                .frame(maxWidth: .infinity)
-            Divider().overlay(Theme.panelEdge)
-            if state.planechase != nil {
-                PlanePanel(state: state)
-                Divider().overlay(Theme.panelEdge)
+            SideCard {
+                CardInspector(card: engine.inspected)
+                    .frame(maxWidth: .infinity)
             }
-            CombatList(state: state)
-            StackView(state: state)
-            PromptView(state: state)
-            Divider().overlay(Theme.panelEdge)
-            LogView()
+            if state.planechase != nil {
+                SideCard { PlanePanel(state: state) }
+            }
+            // what the game is asking, with what it is about above it: the one place to act
+            SideCard(lit: true) {
+                VStack(alignment: .leading, spacing: Metric.space("sidebar.action", 10)) {
+                    CombatList(state: state)
+                    StackView(state: state)
+                    PromptView(state: state)
+                }
+            }
+            SideCard(title: "Log") { LogView() }
+                .frame(maxHeight: .infinity)
         }
-        .padding(Metric.space("sidebar.inset", 12))
+        .padding(Metric.space("sidebar.inset", 10))
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.panel)
+        .background(Color.black.opacity(0.22).ignoresSafeArea())
+        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.06)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
+    }
+}
+
+/// One block of the side column, on its own card; `lit` is the block that wants an answer.
+struct SideCard<Content: View>: View {
+    var title = ""
+    var lit = false
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let radius = Metric.radius("sidebar.card", 12)
+        VStack(alignment: .leading, spacing: Metric.space("sidebar.cardTitle", 8)) {
+            if !title.isEmpty {
+                Text(title.uppercased()).font(.system(size: Metric.font("sidebar.heading", 11), weight: .semibold)).tracking(0.6).foregroundStyle(Theme.dim)
+            }
+            content
+        }
+        .padding(Metric.space("sidebar.cardInset", 12))
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .surface(.panel, radius: radius)
+        .overlay {
+            if lit {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [Theme.accentInk.opacity(0.9), Theme.accent.opacity(0.35)], startPoint: .top, endPoint: .bottom),
+                                  lineWidth: Metric.border("sidebar.cardLit", 1.5))
+            }
+        }
     }
 }
 
@@ -712,7 +751,7 @@ struct StackView: View {
     var body: some View {
         if !state.stack.isEmpty {
             VStack(alignment: .leading, spacing: Metric.space("stack.items", 4)) {
-                Text("STACK").font(.system(size: Metric.font("sidebar.heading", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                Text("STACK").font(.system(size: Metric.font("sidebar.heading", 11), weight: .heavy)).foregroundStyle(Theme.dim)
                 ForEach(groups) { group in
                     let item = group.first
                     let selectable = group.ids.contains { state.prompt.selectableStack.contains($0) }
@@ -722,21 +761,21 @@ struct StackView: View {
                                 .font(.system(size: Metric.font("stack.name", 12), weight: .semibold)).foregroundStyle(Theme.ink)
                             if group.ids.count > 1 {
                                 Text("×\(group.ids.count)")
-                                    .font(.system(size: Metric.font("stack.count", 10), weight: .heavy)).foregroundStyle(.black)
+                                    .font(.system(size: Metric.font("stack.count", 10), weight: .heavy)).foregroundStyle(Theme.onAccent)
                                     .padding(.horizontal, Metric.space("stack.countX", 5)).padding(.vertical, Metric.space("stack.countY", 1))
-                                    .background(Capsule().fill(Theme.actionable))
+                                    .background(Capsule().fill(Theme.accent))
                                     .help("\(group.ids.count) of the same ability, one after another")
                             }
                         }
                         Text(Card.plain(item.text ?? ""))
                             .font(.system(size: Metric.font("stack.text", 11))).foregroundStyle(Theme.dim).lineLimit(3)
                         Text(state.player(item.controller)?.name ?? "")
-                            .font(.system(size: Metric.font("stack.controller", 10))).foregroundStyle(Theme.dim.opacity(0.8))
+                            .font(.system(size: Metric.font("stack.controller", 11))).foregroundStyle(Theme.dim.opacity(0.8))
                         let targets = item.targetCards.compactMap { state.card($0)?.name }
                             + item.targetPlayers.compactMap { state.player($0).map { $0.id == state.me ? "you" : $0.name } }
                         if !targets.isEmpty {
                             Text("→ " + targets.joined(separator: ", "))
-                                .font(.system(size: Metric.font("stack.targets", 10), weight: .semibold)).foregroundStyle(Theme.selectable).lineLimit(2)
+                                .font(.system(size: Metric.font("stack.targets", 11), weight: .semibold)).foregroundStyle(Theme.selectable).lineLimit(2)
                         }
                     }
                     .padding(Metric.space("stack.inset", 6))
@@ -779,11 +818,21 @@ struct PromptView: View {
     var body: some View {
         let prompt = state.prompt
         VStack(alignment: .leading, spacing: Metric.space("prompt.rows", 8)) {
-            Text(prompt.message.isEmpty ? "…" : Card.plain(prompt.message))
-                .font(.system(size: Metric.font("prompt.message", 13)))
-                .foregroundStyle(Theme.ink)
+            if let status = Self.status(prompt.message) {
+                // the engine's four lines (priority, turn, phase, stack) as a headline and one line under it
+                VStack(alignment: .leading, spacing: Metric.space("prompt.status", 3)) {
+                    Text(status.title).font(.display(Metric.font("prompt.title", 17), .bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(status.detail).font(.system(size: Metric.font("prompt.detail", 12))).foregroundStyle(Theme.dim).lineLimit(2)
+                }
                 .frame(maxWidth: .infinity, minHeight: Metric.size("prompt.messageMin", 44), alignment: .topLeading)
-                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+            } else {
+                Text(prompt.message.isEmpty ? "…" : Card.plain(prompt.message))
+                    .font(.system(size: Metric.font("prompt.message", 14), weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: Metric.size("prompt.messageMin", 44), alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let why = prompt.autoWhy {
                 // Auto is greyed out: say what it could not do, so the mana in the pool is not a puzzle
                 Text(Card.plain(why))
@@ -796,7 +845,7 @@ struct PromptView: View {
             }
             if let me = state.mePlayer, !me.mana.isEmpty {
                 HStack(spacing: Metric.space("prompt.mana", 6)) {
-                    Text("MANA").font(.system(size: Metric.font("sidebar.heading", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                    Text("MANA").font(.system(size: Metric.font("sidebar.heading", 11), weight: .heavy)).foregroundStyle(Theme.dim)
                     ForEach(["W", "U", "B", "R", "G", "C"], id: \.self) { c in
                         if let n = me.mana[c], n > 0 {
                             Button {
@@ -815,7 +864,7 @@ struct PromptView: View {
             }
             if state.declaringAttackers {
                 VStack(alignment: .leading, spacing: Metric.space("prompt.aim", 4)) {
-                    Text("AIM ATTACKERS AT").font(.system(size: Metric.font("sidebar.heading", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                    Text("AIM ATTACKERS AT").font(.system(size: Metric.font("sidebar.heading", 11), weight: .heavy)).foregroundStyle(Theme.dim)
                     FlowLayout(spacing: Metric.space("prompt.aimChips", 5)) {
                         ForEach(state.opponents.filter { !$0.lost }) { opp in
                             let on = prompt.chosenPlayers.contains(opp.id)
@@ -840,7 +889,7 @@ struct PromptView: View {
                                 HStack(spacing: Metric.space("prompt.walkerGap", 4)) {
                                     Text(walker.name.components(separatedBy: ",").first ?? walker.name)
                                     Text(walker.loyalty ?? "")
-                                        .font(.system(size: Metric.font("prompt.walkerLoyalty", 10), weight: .heavy, design: .rounded))
+                                        .font(.system(size: Metric.font("prompt.walkerLoyalty", 11), weight: .heavy, design: .rounded))
                                         .padding(.horizontal, Metric.space("prompt.loyaltyX", 4)).padding(.bottom, Metric.space("prompt.loyaltyBottom", 1))
                                         .background(LoyaltyShape().fill(.black.opacity(0.6)))
                                 }
@@ -857,7 +906,7 @@ struct PromptView: View {
                         }
                     }
                     Text("Click a creature to attack with it, again to take it back. A planeswalker (dashed edge) can be attacked in place of its controller: click it, or its name here.")
-                        .font(.system(size: Metric.font("prompt.howTo", 10))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: Metric.font("prompt.howTo", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
             } else if state.declaringBlockers {
                 let walkers = state.mePlayer?.battlefield.filter { !state.attackers(of: $0).isEmpty } ?? []
@@ -875,10 +924,10 @@ struct PromptView: View {
                     }
                 }
                 Text("Click an attacker, then the creatures that block it. Click a blocker again to take it back.")
-                    .font(.system(size: Metric.font("prompt.howTo", 10))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("prompt.howTo", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             } else if prompt.message.contains("for proliferate") {
                 Text("Click the permanents and players (yellow edge) that should get one more of each counter they have; blue is chosen. Nothing is chosen for you: leave out what you do not want to grow, such as your own poison.")
-                    .font(.system(size: Metric.font("prompt.howTo", 10))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("prompt.howTo", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: Metric.space("prompt.buttons", 8)) {
                 if state.mePlayer?.lost == true {
@@ -887,8 +936,16 @@ struct PromptView: View {
                     Spacer()
                 } else {
                     // Return and Escape belong to whatever is on top: a dialog, a popover, an overlay
-                    Button(prompt.okLabel ?? "OK") { engine.ok() }
+                    Button { engine.ok() } label: {
+                        HStack(spacing: Metric.space("prompt.key", 6)) {
+                            Text(prompt.okLabel ?? "OK")
+                            if engine.promptHasKeys {
+                                Image(systemName: "return").font(.system(size: Metric.font("prompt.key", 10), weight: .bold)).opacity(0.75)
+                            }
+                        }
+                    }
                         .keyboardShortcut(engine.promptHasKeys ? .defaultAction : nil)
+                        .buttonStyle(.primary)
                         .disabled(!prompt.okEnabled)
                         .help(prompt.autoWhy.map(Card.plain) ?? "")
                     Button(prompt.cancelLabel ?? "Cancel") { engine.cancel() }
@@ -937,6 +994,21 @@ struct PromptView: View {
     }
 }
 
+extension PromptView {
+    /// "Priority: You / Turn: 5 (You) / Phase: Main phase, precombat / Stack: Empty" as a headline and a line.
+    static func status(_ message: String) -> (title: String, detail: String)? {
+        var fields: [String: String] = [:]
+        for line in Card.plain(message).split(separator: "\n") {
+            guard let colon = line.range(of: ": ") else { return nil }
+            fields[String(line[..<colon.lowerBound])] = String(line[colon.upperBound...])
+        }
+        guard let who = fields["Priority"], let phase = fields["Phase"] else { return nil }
+        var detail = phase
+        if let stack = fields["Stack"], stack != "Empty" { detail += " · on the stack: \(stack)" }
+        return (who == "You" ? "Your move" : "\(who) has priority", detail)
+    }
+}
+
 struct LogView: View {
     @EnvironmentObject var engine: Engine
 
@@ -947,7 +1019,7 @@ struct LogView: View {
                     ForEach(engine.log.filter { $0.type != "PHASE" && $0.type != "MANA" }) { entry in
                         Text(Card.plain(entry.text))
                             .font(.system(size: Metric.font("log.entry", 11)))
-                            .foregroundStyle(entry.type == "TURN" ? Theme.actionable : Theme.dim)
+                            .foregroundStyle(entry.type == "TURN" ? Theme.accentInk : Theme.dim)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .id(entry.id)
                     }
@@ -969,7 +1041,7 @@ struct CombatList: View {
     var body: some View {
         if !state.combat.isEmpty {
             VStack(alignment: .leading, spacing: Metric.space("combat.items", 4)) {
-                Text("COMBAT").font(.system(size: Metric.font("sidebar.heading", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                Text("COMBAT").font(.system(size: Metric.font("sidebar.heading", 11), weight: .heavy)).foregroundStyle(Theme.dim)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metric.space("combat.rows", 3)) {
                         ForEach(state.combat, id: \.attacker) { entry in
@@ -979,13 +1051,13 @@ struct CombatList: View {
                                 HStack(spacing: Metric.space("combat.inline", 4)) {
                                     Image(systemName: "bolt.fill").font(.system(size: Metric.font("combat.icon", 8))).foregroundStyle(Theme.danger)
                                     Text(label(attacker)).font(.system(size: Metric.font("combat.attacker", 11), weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                    Text("→ " + state.defenderName(entry)).font(.system(size: Metric.font("combat.defender", 10))).foregroundStyle(Theme.dim).lineLimit(1)
+                                    Text("→ " + state.defenderName(entry)).font(.system(size: Metric.font("combat.defender", 11))).foregroundStyle(Theme.dim).lineLimit(1)
                                 }
                                 if !entry.blockers.isEmpty {
                                     HStack(spacing: Metric.space("combat.inline", 4)) {
                                         Image(systemName: "shield.fill").font(.system(size: Metric.font("combat.icon", 8))).foregroundStyle(Theme.chosen)
                                         Text(entry.blockers.map { label(state.card($0)) }.joined(separator: ", "))
-                                            .font(.system(size: Metric.font("combat.blockers", 10))).foregroundStyle(Theme.ink).lineLimit(2)
+                                            .font(.system(size: Metric.font("combat.blockers", 11))).foregroundStyle(Theme.ink).lineLimit(2)
                                     }
                                     .padding(.leading, Metric.space("combat.blockerIndent", 10))
                                 }
@@ -1022,14 +1094,14 @@ struct StopsEditor: View {
             Grid(alignment: .leading, horizontalSpacing: Metric.space("stops.columns", 16), verticalSpacing: Metric.space("stops.gridRows", 4)) {
                 GridRow {
                     Text("")
-                    Text("My turn").font(.system(size: Metric.font("stops.header", 10), weight: .semibold))
-                    Text("Opponents' turns").font(.system(size: Metric.font("stops.header", 10), weight: .semibold))
+                    Text("My turn").font(.system(size: Metric.font("stops.header", 11), weight: .semibold))
+                    Text("Opponents' turns").font(.system(size: Metric.font("stops.header", 11), weight: .semibold))
                 }
                 ForEach(phaseOrder.filter { $0.key != "UNTAP" && $0.key != "CLEANUP" }, id: \.key) { p in
                     GridRow {
                         Text(p.label).font(.system(size: Metric.font("stops.phase", 12)))
-                        Toggle("My turn, \(p.label)", isOn: binding(\.myStops, p.key)).labelsHidden()
-                        Toggle("Opponents' turns, \(p.label)", isOn: binding(\.theirStops, p.key)).labelsHidden()
+                        Toggle("My turn, \(p.label)", isOn: binding(\.myStops, p.key)).toggleStyle(DemoToggleStyle(bare: true))
+                        Toggle("Opponents' turns, \(p.label)", isOn: binding(\.theirStops, p.key)).toggleStyle(DemoToggleStyle(bare: true))
                     }
                 }
             }
@@ -1042,7 +1114,7 @@ struct StopsEditor: View {
                 .font(.system(size: Metric.font("stops.note", 11))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .toggleStyle(.checkbox)
+        .demonstrateStyle()
         .padding(Metric.space("stops.inset", 14))
     }
 

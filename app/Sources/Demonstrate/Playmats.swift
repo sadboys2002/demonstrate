@@ -230,6 +230,7 @@ struct PlaymatPicker: View {
         HStack(alignment: .top, spacing: Metric.space("playmat.previewGap", 12)) {
             preview
             VStack(alignment: .leading, spacing: Metric.space("playmat.rows", 6)) {
+                PopUp(label: settings.mine.label) {
                 Picker("Playmat", selection: Binding(get: { settings.mine.stored }, set: choose)) {
                     Text("None").tag("")
                     Text("My commander's art").tag("commander")
@@ -243,11 +244,16 @@ struct PlaymatPicker: View {
                         Text("A picture of my own…").tag(Self.pickFile)
                     }
                 }
-                .labelsHidden()
+                }
                 .frame(width: Metric.size("playmat.picker", 250))
                 if showOthers {
-                    Picker("Opponents", selection: $settings.others) {
-                        ForEach(PlaymatSettings.Others.allCases) { Text($0.label).tag($0) }
+                    HStack(spacing: Metric.space("playmat.opponentsGap", 8)) {
+                        Text("Opponents").font(.system(size: Metric.font("playmat.label", 13))).foregroundStyle(Theme.dim)
+                        PopUp(label: settings.others.label) {
+                            Picker("Opponents", selection: $settings.others) {
+                                ForEach(PlaymatSettings.Others.allCases) { Text($0.label).tag($0) }
+                            }
+                        }
                     }
                     .frame(width: Metric.size("playmat.opponents", 330))
                 }
@@ -266,7 +272,7 @@ struct PlaymatPicker: View {
                 HStack {
                     Spacer()
                     Button("Cancel") { askingCard = false }
-                    Button("Use", action: useCard).keyboardShortcut(.defaultAction)
+                    Button("Use", action: useCard).keyboardShortcut(.defaultAction).buttonStyle(.primary)
                         .disabled(cardName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -278,9 +284,9 @@ struct PlaymatPicker: View {
         ZStack {
             RoundedRectangle(cornerRadius: Metric.radius("playmat.preview", 6)).fill(Theme.panel)
             if settings.mine == .none {
-                Text("No mat").font(.system(size: Metric.font("playmat.previewNote", 10))).foregroundStyle(Theme.dim)
+                Text("No mat").font(.system(size: Metric.font("playmat.previewNote", 11))).foregroundStyle(Theme.dim)
             } else if settings.mine == .commander && commander == nil {
-                Text("Your commander's art").font(.system(size: Metric.font("playmat.previewNote", 10))).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                Text("Your commander's art").font(.system(size: Metric.font("playmat.previewNote", 11))).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
             } else {
                 PlaymatPicture(mat: settings.mine, commander: commander)
             }

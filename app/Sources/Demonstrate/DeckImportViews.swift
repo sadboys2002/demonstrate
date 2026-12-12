@@ -85,7 +85,7 @@ struct ImportSheet: View {
                 GridRow {
                     Text("Name").foregroundStyle(Theme.dim).gridColumnAlignment(.trailing)
                     TextField("Deck name", text: Binding(get: { name }, set: { name = $0; nameEdited = true; schedule() }))
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(DemoFieldStyle())
                 }
                 GridRow {
                     Text("Commander").foregroundStyle(Theme.dim)
@@ -108,7 +108,7 @@ struct ImportSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(check?.exists != nil && fresh ? "Replace" : "Save") { save() }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .disabled(!canSave)
             }
         }
@@ -135,15 +135,20 @@ struct ImportSheet: View {
                 .foregroundStyle(Theme.ink).lineLimit(1)
         } else if let candidates = check?.candidates, !candidates.isEmpty {
             HStack(spacing: Metric.space("import.pickers", 10)) {
-                Picker("Commander", selection: Binding(get: { commander }, set: { commander = $0; partner = ""; schedule() })) {
-                    Text("Choose…").tag("")
-                    ForEach(candidates.keys.sorted(), id: \.self) { Text($0).tag($0) }
+                PopUp(label: commander.isEmpty ? "Choose…" : commander, dimmed: commander.isEmpty) {
+                    Picker("Commander", selection: Binding(get: { commander }, set: { commander = $0; partner = ""; schedule() })) {
+                        Text("Choose…").tag("")
+                        ForEach(candidates.keys.sorted(), id: \.self) { Text($0).tag($0) }
+                    }
                 }
-                .labelsHidden().frame(width: Metric.size("import.commanderPicker", 250))
+                .frame(width: Metric.size("import.commanderPicker", 250))
                 if let partners = candidates[commander], !partners.isEmpty {
-                    Picker("With", selection: Binding(get: { partner }, set: { partner = $0; schedule() })) {
-                        Text("No second commander").tag("")
-                        ForEach(partners, id: \.self) { Text($0).tag($0) }
+                    Text("With").foregroundStyle(Theme.dim)
+                    PopUp(label: partner.isEmpty ? "No second commander" : partner, dimmed: partner.isEmpty) {
+                        Picker("With", selection: Binding(get: { partner }, set: { partner = $0; schedule() })) {
+                            Text("No second commander").tag("")
+                            ForEach(partners, id: \.self) { Text($0).tag($0) }
+                        }
                     }
                     .frame(width: Metric.size("import.partnerPicker", 300))
                 }
@@ -286,7 +291,7 @@ struct DeckCheckView: View {
 
     @ViewBuilder private func section(_ title: String, _ cards: [String]) -> some View {
         if !cards.isEmpty {
-            Text(title.uppercased()).font(.system(size: Metric.font("deckCheck.sectionTitle", 10), weight: .semibold)).foregroundStyle(Theme.dim)
+            Text(title.uppercased()).font(.system(size: Metric.font("deckCheck.sectionTitle", 11), weight: .semibold)).foregroundStyle(Theme.dim)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Metric.size("deckCheck.listColumn", 210)), alignment: .leading)], alignment: .leading, spacing: Metric.space("deckCheck.listRows", 2)) {
                 ForEach(cards, id: \.self) { Text($0).font(.system(size: Metric.font("deckCheck.listCard", 11))).lineLimit(1) }
             }

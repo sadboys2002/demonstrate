@@ -484,13 +484,8 @@ struct DraftChooser: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.space("draft.chooser.stack", 12)) {
-            Picker("", selection: $tab) {
-                Text("New Draft").tag("new")
-                Text(engine.draftList.map { "Your Drafts (\($0.count))" } ?? "Your Drafts").tag("saved")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: Metric.size("draft.chooser.tabs", 280))
+            Segmented(selection: $tab, options: [("new", "New Draft"), ("saved", engine.draftList.map { "Your Drafts (\($0.count))" } ?? "Your Drafts")], fill: true)
+                .frame(width: Metric.size("draft.chooser.tabs", 280))
             if tab == "saved" {
                 savedDrafts
             } else {
@@ -538,7 +533,7 @@ struct DraftChooser: View {
             Button("Open") {
                 if let name = savedChoice ?? list.first?.id { engine.openDraft(name: name) }
             }
-            .keyboardShortcut(.defaultAction)
+            .keyboardShortcut(.defaultAction).buttonStyle(.primary)
             .controlSize(.large)
             .disabled(list.isEmpty)
         }
@@ -548,7 +543,7 @@ struct DraftChooser: View {
         VStack(alignment: .leading, spacing: Metric.space("draft.chooser.stack", 12)) {
             if let lists = engine.draftSets {
                 TextField("Search by name, set code or year", text: $search)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(DemoFieldStyle())
                 List(selection: Binding(get: { chosen?.id }, set: { choice = $0 ?? choice })) {
                     if !sets.isEmpty {
                         Section("Sets, newest first (\(sets.count))") {
@@ -579,7 +574,7 @@ struct DraftChooser: View {
                     Button("Start draft") {
                         if let c = chosen { engine.startDraft(id: c.id) }
                     }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .controlSize(.large)
                     .disabled(chosen == nil)
                 }
@@ -597,7 +592,7 @@ struct DraftChooser: View {
         HStack(spacing: Metric.space("draft.set.row", 8)) {
             Text(s.name).font(.system(size: Metric.font("draft.set.name", 13))).foregroundStyle(Theme.ink).lineLimit(1)
             if let code = s.code {
-                Text(code).font(.system(size: Metric.font("draft.set.code", 10), design: .monospaced)).foregroundStyle(Theme.dim)
+                Text(code).font(.system(size: Metric.font("draft.set.code", 11), design: .monospaced)).foregroundStyle(Theme.dim)
             }
             Spacer()
             if s.isCube {
@@ -721,7 +716,7 @@ struct DraftPickView: View {
             }
             Spacer()
             Button("Pick") { if let selected { engine.draftPick(selected) } }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                 .controlSize(.large)
                 .disabled(selected == nil || engine.draftWaiting)
         }
@@ -919,11 +914,11 @@ struct ManaCurve: View {
         HStack(alignment: .bottom, spacing: Metric.space("draft.curve.gap", 6)) {
             ForEach(0..<6, id: \.self) { i in
                 VStack(spacing: Metric.space("draft.curve.bar", 2)) {
-                    Text(counts[i] > 0 ? "\(counts[i])" : "").font(.system(size: Metric.font("draft.curve.label", 9)).monospacedDigit()).foregroundStyle(Theme.dim)
+                    Text(counts[i] > 0 ? "\(counts[i])" : "").font(.system(size: Metric.font("draft.curve.label", 11)).monospacedDigit()).foregroundStyle(Theme.dim)
                     RoundedRectangle(cornerRadius: Metric.radius("draft.curve.bar", 2))
-                        .fill(Theme.actionable.opacity(0.75))
+                        .fill(Theme.accent)
                         .frame(height: max(2, CGFloat(counts[i]) / CGFloat(top) * 38))
-                    Text(Self.labels[i]).font(.system(size: Metric.font("draft.curve.label", 9))).foregroundStyle(Theme.dim)
+                    Text(Self.labels[i]).font(.system(size: Metric.font("draft.curve.label", 11))).foregroundStyle(Theme.dim)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -1025,7 +1020,7 @@ struct DeckBuilderView: View {
             Button("Suggest a Deck") { engine.suggestDraftDeck() }
                 .help("Forge builds 40 cards from your pool in its two best colors by its rankings")
             Button("Clear") { deck = []; basics = [:] }.disabled(total == 0)
-            Button("Save Deck") { engine.saveDraftDeck(deckCards, basics: basics) }
+            Button("Save Deck") { engine.saveDraftDeck(deckCards, basics: basics) }.buttonStyle(.primary)
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(total == 0)
             Button("Back to the Lobby") { if unsaved { confirmLeave = true } else { engine.leaveDraft() } }
@@ -1137,9 +1132,7 @@ struct DeckBuilderView: View {
                     ManaCostView(symbols: [Self.basicSymbols[name]!], size: Metric.size("draft.basics.symbol", 13))
                     Text(name).font(.system(size: Metric.font("draft.basics.name", 12))).foregroundStyle(Theme.ink)
                     Spacer()
-                    Stepper(value: Binding(get: { basics[name] ?? 0 }, set: { basics[name] = max(0, $0) }), in: 0...40) {
-                        Text("\(basics[name] ?? 0)").font(.system(size: Metric.font("draft.basics.count", 12)).monospacedDigit()).foregroundStyle(Theme.ink).frame(width: Metric.size("draft.basics.countWidth", 22), alignment: .trailing)
-                    }
+                    StepControl(value: Binding(get: { basics[name] ?? 0 }, set: { basics[name] = max(0, $0) }), range: 0...40, label: name)
                 }
             }
             Divider().overlay(Theme.panelEdge)
@@ -1159,9 +1152,12 @@ struct DeckBuilderView: View {
             Divider().overlay(Theme.panelEdge)
             tournament
             HStack(spacing: Metric.space("draft.practice.row", 8)) {
-                Picker("Practice", selection: $opponent) {
-                    ForEach(done.drafters) { d in
-                        Text("\(d.name) (\(d.colors.isEmpty ? "colorless" : d.colors))").tag(d.seat)
+                Text("Practice").font(.system(size: Metric.font("draft.practice.label", 13))).foregroundStyle(Theme.dim)
+                PopUp(label: done.drafters.first { $0.seat == opponent }.map { "\($0.name) (\($0.colors.isEmpty ? "colorless" : $0.colors))" } ?? "Choose…") {
+                    Picker("Practice", selection: $opponent) {
+                        ForEach(done.drafters) { d in
+                            Text("\(d.name) (\(d.colors.isEmpty ? "colorless" : d.colors))").tag(d.seat)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -1192,13 +1188,13 @@ struct DeckBuilderView: View {
             if let t = engine.draftTournament {
                 Button(t.finished ? "Results" : "Continue") { engine.draftScreen = .tournament }
                     .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .disabled(!t.finished && !ready)
                     .help(!t.finished && !ready ? "Save the deck first" : "")
             } else {
                 Button("Start") { engine.requestTournament(start: true) }
                     .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .disabled(!ready || !engine.draftTournamentKnown)
                     .help(!ready ? "Save the deck first" : "Three rounds against the other drafters")
             }
@@ -1388,7 +1384,7 @@ struct TournamentView: View {
                     Text("Play Round \(tournament.round)").frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                 if engine.draftBuild.savedAs != engine.draftBuild.signature {
                     Text("Your deck has changes that aren't saved: the deck as last saved plays.")
                         .font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
