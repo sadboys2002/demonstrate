@@ -111,13 +111,47 @@ Game rule thresholds such as `lethal` and `warnAt` aren't design values. They st
 
 ## Phases
 
-### Phase 0: Spike, no app code (about an hour, with you)
-Starts once Penpot is running and the MCP plugin is connected (see [Setting up Penpot](#setting-up-penpot)).
-- Check that Claude Code can reach Penpot's MCP server: list the files, read a board, change a shape.
-- Import a first token set built from today's `Theme` values. Export it again and check the round trip, so we know
-  the exact JSON shape before writing the parser.
-- With your access token, call the 2.20 token API and see what it returns.
-- Upload one screenshot from `DEMONSTRATE_SNAPSHOT` as a board, to try the reference-board path.
+### Phase 0: Spike, no app code (in progress, 2026-12-12)
+- [x] Claude Code reaches Penpot's MCP server and can read and change the open file.
+- [x] A first token set built from today's `Theme` values is in Penpot, along with samples of the other types.
+- [x] One app screenshot is on a board on a "Reference" page.
+- [ ] The 2.20 token API (`get-file-tokens`): needs your access token, so you run that step (see below).
+- [ ] Check whether editing a token in Penpot's own UI updates the shapes bound to it.
+
+#### What Phase 0 found
+
+- **Versions.** Penpot is 2.20.0. The local MCP server is `@penpot/mcp@2.20.0`, chosen to match. npm's `stable`
+  tag still points at 2.15.4. The plugin connects from `https://penpot.lab.orb.local` with no extra settings.
+- **MCP tools.** The server offers five:
+  - `execute_code`: runs JavaScript against Penpot's Plugin API in the open file.
+  - `high_level_overview` and `penpot_api_info`: documentation.
+  - `export_shape`: saves a shape as a PNG or SVG file.
+  - `import_image`: puts a local picture on the canvas as an image-filled rectangle.
+
+  A Claude session started after the server was registered gets these as tools. This session started earlier, so
+  it reached the same server with plain JSON-RPC over HTTP.
+- **Token storage.** Penpot keeps every value as a string. Colors are `"#RRGGBB"` or `"#RRGGBBAA"`; for example,
+  `panelEdge`, which is white at 8%, is `"#FFFFFF14"`. Sizes and numbers have no unit: `"11"`, `"0.3"`. Aliases
+  look like `"{color.base.panel}"`, and Penpot resolves them.
+- **Token types.** The Plugin API offers 17: color, dimension, spacing, sizing, borderRadius, borderWidth, opacity,
+  number, rotation, fontSizes, fontWeights, fontFamilies, letterSpacing, textCase, textDecoration, typography and
+  shadow. There's no duration type, so springs and timings are `number` tokens, as planned.
+- **Binding shapes to tokens.** `applyToken` binds a fill or a radius, and the shape takes the token's value.
+  **The catch:** when a token's value changes through the Plugin API, shapes already bound to it don't update.
+  Turning the set off and on doesn't help either; unbinding and binding again does. So when Claude changes tokens
+  through MCP, it must also run a "bind again" pass over the component sheet (Phase 3). Changes made in Penpot's
+  own token panel still need checking.
+- **Reference boards.** `import_image` with a file path works. The existing snapshot
+  `build/planechase_test/before.png` is 1280×828, which is 1x, so Phase 3 should capture at 2x.
+- **The token API.** `GET /api/main/methods/get-file-tokens?fileId=…` with `Authorization: Token <access token>`.
+  Penpot's API documentation says it returns "the design tokens of a file as a DTCG document". Without a token it
+  answers 401. The real response shape is still to be seen.
+- **What's in the file now.** The `demonstrate` file has a token set "Demonstrate" with 37 tokens: the 27 colors
+  from `Theme`, `Animations` and `CardViews`, plus 10 samples of other types and aliases. Page 1 has a test board,
+  "Phase 0 token test", and the "Reference" page has one game screenshot.
+- **The source.** The colors were read from the current Swift code with a small script and turned into hex values;
+  in the code they are `Color(red:green:blue:)`. They aren't committed yet. Phase 1 writes the token file into the
+  repo.
 
 ## Setting up Penpot
 
