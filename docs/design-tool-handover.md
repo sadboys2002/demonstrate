@@ -20,29 +20,47 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | Phase | What | Commit |
 |---|---|---|
 | 0 | Spike: MCP reads and writes the file, the token API works, token binding works, with one catch (below) | plan docs |
-| 1 | `Tokens.swift`: 31 color tokens from `app/Resources/demonstrate.tokens.json`, reloaded live (twice a second) | b181316 |
-| 4 (colors) | `design/tokens-pull.sh [--watch]`, `tokens-keep.sh`, `tokens-push.sh`, `tokens-normalize.py` | 8cae856 |
-| 2 | `Metric` in Tokens.swift: 441 roles in 530 calls (type sizes, spacing, radii, sizes, line widths, motion) across the game views; `design/tokens-scan.py` keeps the token file in step | 51ee0f5 |
-| 3 | `design/snap-screens.py` (20 screens), `screens-upload.py` (Penpot "Reference" page), `component-sheet.js` (Penpot "Components" page, every shape bound to tokens); pushes now re-bind bound shapes | 679536d |
+| 1 | `Tokens.swift`: color tokens from `app/Resources/demonstrate.tokens.json`, reloaded live (twice a second) | b181316 |
+| 4 | `design/tokens-pull.sh [--watch]`, `tokens-keep.sh`, `tokens-push.sh`, `tokens-normalize.py` | 8cae856 |
+| 2 | `Metric` in Tokens.swift: type sizes, spacing, radii, sizes, line widths and motion as roles across the game views; `design/tokens-scan.py` keeps the token file in step | 51ee0f5 |
+| 3 | `design/snap-screens.py` (20 screens), `screens-upload.py` (Penpot "Reference" page), `component-sheet.js` (Penpot "Components" page, shapes bound to tokens); pushes re-bind bound shapes | 679536d |
+| Review | `tokens-keep.sh` stops if it would drop tokens (`--force`); `tokens-push.sh --dry-run`; `tokens-scan.py --sync-code`; the sparkle and drop steps are `size.*` tokens | 23542db |
+| Type scale | 10 steps (8, 9, 10, 11, 12, 13, 15, 18, 22, 30) in place of 22; the code's fallbacks synced | cfefa4a |
+| 2, the rest | The lobby, overlays and draft screens (`DemonstrateApp.swift`, `Draft.swift`) read tokens; rarity colors are tokens; `TokenNotice` shows on screen when an override is in use or a token file has a problem; the sheet has lobby and draft sections | 58d25c4 |
+| Review | The app and the scan read Penpot arithmetic (`{scale.font.11} * 1.5`); a snapshot waits for the card pool; the pull checks the certificate | 02aa9ae, 718704c |
+| 5 | The tuning panel (`TuningPanel.swift`): Design > Tuning Panel (Option-Command-T) or `DEMONSTRATE_TUNE=1` | 29d3550 |
 
-- **The token file** holds 522 tokens: 31 colors, 441 roles and 50 scale steps. Type sizes, spacing and radii point at
-  a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matches the repo file byte for byte.
-- **The installed app** in `~/Applications/Demonstrate.app` is version 51ee0f5 (Phase 2), so it reads color and size
-  tokens. Phase 3 changed no app code.
-- **Checked each time:** snapshot comparisons showed no visible change. A live override changed the running app and
-  reverted to the exact picture.
+- **The token file** holds 726 tokens: 36 colors, 650 roles and 40 scale steps. Type sizes, spacing and radii point at
+  a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
+  at the last pull (2026-12-12).
+- **The installed app** in `~/Applications/Demonstrate.app` is version 29d3550, with everything up to the tuning
+  panel. There is no override file in Application Support.
+- **Penpot's Reference page** was retaken at 58d25c4. Nothing visible in those 20 screens has changed since.
+- **Checked each time:** snapshot comparisons, a live override that changed the running app and reverted exactly, and
+  a pull that matched the repo after each push.
 
 ## How tuning works
 
+In Penpot:
 1. Run `design/tokens-pull.sh --watch`. It writes `~/Library/Application Support/Demonstrate/tokens.json`, which every
-   copy of the app watches (test runs ignore it).
+   copy of the app watches (test runs ignore it). The app shows "Design override: tokens.json" in its corner.
 2. Change tokens in Penpot's Tokens panel. The app and the Components page follow within about 2 seconds.
-3. To keep the result: `design/tokens-keep.sh`, then commit `app/Resources/demonstrate.tokens.json`.
-4. To undo: `design/tokens-push.sh` puts Penpot back to the repo's values.
-5. After changing `Metric` calls in code: run `design/tokens-scan.py --write`, then `design/tokens-push.sh`.
-6. To refresh the reference screens: `swift build -c release` in `app/`, then `design/snap-screens.py` (about 6 min),
-   then `design/screens-upload.py`.
-7. To redraw the sheet: `design/penpot-mcp.py code design/component-sheet.js`.
+
+In the app:
+1. Open Design > Tuning Panel. Change a token with its color well, step menu, slider or field. It writes the same
+   override file, as a whole token document, and the app redraws at once.
+2. Don't run the watch at the same time: it writes the same file and would undo the panel's changes.
+
+Either way:
+- To keep the result: `design/tokens-keep.sh`, then `design/tokens-scan.py --sync-code`, then commit the token file
+  and the Swift files the sync touched. After keeping the panel's changes, `design/tokens-push.sh` sends them to
+  Penpot.
+- To undo: Reset All in the panel or delete the override file; `design/tokens-push.sh` puts Penpot back to the
+  repo's values (`--dry-run` shows what it would change first).
+- After changing `Metric` calls in code: run `design/tokens-scan.py --write`, then `design/tokens-push.sh`.
+- To refresh the reference screens: `swift build -c release` in `app/`, then `design/snap-screens.py` (about 6 min),
+  then `design/screens-upload.py`.
+- To redraw the sheet: `design/penpot-mcp.py code design/component-sheet.js`.
 
 ## Gotchas learned
 
@@ -52,48 +70,50 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 - **Plugin API:** a token value changed through the plugin doesn't redraw bound shapes, and applying a token a shape
   already has **removes** it. Bindings also land a moment later, so a re-bind is apply, pause, apply, pause. The push
   does this.
+- **Slow plugin runs:** with 726 tokens the push and the sheet redraw can pass the MCP client's 120-second limit. The
+  client reports a timeout, but Penpot carries on and finishes. Wait before the next plugin call (it queues behind
+  the running one and times out too), then confirm with a pull that Penpot matches the repo.
 - Penpot refuses an alias whose target doesn't exist yet, so the push adds targets first.
 - `createText("")` returns null, and the default font has no weight 500.
+- A bound fill is solid: a shape that should be a wash of a token color can't be bound to it.
+- `export_shape` only works for shapes on the page that is open in Penpot.
 - `tools/` is gitignored (it's the local JDK and Maven), so the scripts live in `design/`.
 - `make_app.sh` doesn't update `~/Applications/Demonstrate.app`. Quit it, move it to the Trash, then
   `ditto build/Demonstrate.app ~/Applications/Demonstrate.app`.
+- A test run (any `DEMONSTRATE_` test hook) reads no override file unless `DEMONSTRATE_TOKENS=<file>` is set, hides
+  `TokenNotice` unless `DEMONSTRATE_TOKEN_NOTICE=1`, and the tuning panel can't write without `DEMONSTRATE_TOKENS`.
+  `DEMONSTRATE_TUNE_SET="name=value;name=value"` makes changes the panel's way, and a snapshot also writes
+  `<name>.tuning.png` when the panel is open.
 
 ## Still open
 
-- **Lobby and draft sizes: done (58d25c4).** `DemonstrateApp.swift` and `Draft.swift` read tokens; 650 roles, 726
-  tokens in the repo and in Penpot. The sheet has lobby and draft sections, and the Reference page was retaken.
-  `TokenNotice` shows on screen when an override is in use or a token file has a problem.
-- **Slow plugin runs:** the push and the sheet redraw can pass the client's 120-second limit and still finish in
-  Penpot. Wait, then confirm with a pull.
-- **Review leftovers: all fixed.** The app and the scan read Penpot arithmetic, snapshots wait for the card pool,
-  and the pull checks the certificate.
-- **Open question 3, type scale: settled.** 10 steps (8, 9, 10, 11, 12, 13, 15, 18, 22, 30) in place of 22; 37
-  `font.*` roles re-pointed, the code's fallbacks synced. The repo file and Penpot both hold 509 tokens. The installed
-  app in `~/Applications` is version 29d3550, with everything up to the tuning panel.
-- **Added in 23542db:** `tokens-keep.sh` stops if it would drop tokens (`--force`), `tokens-push.sh --dry-run`,
-  `tokens-scan.py --sync-code`; the sparkle and drop steps are `size.*` tokens now.
-- **Open question 5, the tuning panel: built.** Design > Tuning Panel (Option-Command-T) or `DEMONSTRATE_TUNE=1`.
-  It writes the same override file as the pull, as a whole document, so keep and push work on it. Don't run it with
-  `tokens-pull.sh --watch`. Its sliders, color wells and menus haven't been tried by hand yet.
-- Not tokenized, on purpose: opacities, dash patterns, rotation angles, sparkle and drop math, and AI emote pacing.
+- **The tuning panel hasn't been operated by hand.** Its sliders, color wells, step menus and the Design menu item
+  were checked only through snapshots and `DEMONSTRATE_TUNE_SET`. The user is trying it in the installed app.
+- **Not seen at their new sizes:** the tournament screens and the game-over, eliminated and engine-error overlays
+  have no snapshot.
+- **The component sheet's sizing helper** (`value()` in `component-sheet.js`) reads plain values and whole-value
+  aliases only, so a token given as arithmetic would size the sheet's fixed-position shapes wrongly. No token uses
+  arithmetic today.
+- **Nothing is pushed.** Every design-tool commit waits for the user's testing.
+- Not tokenized, on purpose: opacities, dash patterns, rotation angles, sparkle and drop math, AI emote pacing, the
+  window's minimum size, and the draft card face's sizes that scale with the card's width.
 
 ## House rules for this checkout
 
 - Several chats share `/Volumes/ExDev/demonstrate`. Stay on `main` and never switch branches, stash or reset. Don't
   touch the ai-lab worktree.
-- Commit only your own files, by path. End each message with
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commit only your own files, by path. End each message with the co-author line your own session gives you.
 - **Never push:** nothing goes up until the user has tested it.
-- Don't edit `Draft.swift`, `Engine.swift` or `DemonstrateApp.swift` while the draft session is working on them.
+- Check `git status` before editing `Draft.swift`, `Engine.swift` or `DemonstrateApp.swift`: another chat may have
+  them open.
 - Don't sign up for or install anything that needs an account without asking.
 
 ## Prompt for the new chat
 
 > Continue the Demonstrate design-tool work. Read `docs/design-tool-handover.md` first, then `docs/design-tool-plan.md`.
-> Phases 0–3 and the color part of Phase 4 are done and committed locally. Penpot runs at penpot.lab.orb.local. The
-> local Penpot MCP server is `npx -y @penpot/mcp@2.20.0`; check it's running, and ask me to connect the plugin if
-> `design/penpot-mcp.py list` or a push fails. Follow the house rules in the handover: stay on main, commit only your
-> files, never push.
-> Next: [pick one: (a) propose a tighter type scale of about 9 steps by re-pointing font.* roles in Penpot, so I can
-> review it on the Components page and in the app; (b) build the Phase 5 in-app tuning panel; (c) tokenize the lobby
-> and draft screens if the draft session is finished].
+> Every phase of the plan is done and committed locally: tokens for the whole app, the Penpot sync, the reference
+> screens and component sheet, the 10-step type scale and the in-app tuning panel. Penpot runs at
+> penpot.lab.orb.local. The local Penpot MCP server is `npx -y @penpot/mcp@2.20.0`; check it's running, and ask me to
+> connect the plugin if `design/penpot-mcp.py list` or a push fails. Follow the house rules in the handover: stay on
+> main, commit only your files, never push.
+> Next: [say what you found when trying the tuning panel and the new sizes, or what you want tuned].
