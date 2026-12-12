@@ -42,11 +42,11 @@ struct DraftCard: Decodable, Hashable {
 
     var rarityColor: Color {
         switch rarity {
-        case "U": return Color(red: 0.70, green: 0.78, blue: 0.86)
-        case "R": return Color(red: 0.89, green: 0.74, blue: 0.36)
-        case "M": return Color(red: 0.93, green: 0.45, blue: 0.20)
-        case "S": return Color(red: 0.70, green: 0.50, blue: 0.90)
-        default: return Color(white: 0.55)
+        case "U": return Theme.token("color.rarity.uncommon", 0.70, 0.78, 0.86)
+        case "R": return Theme.token("color.rarity.rare", 0.89, 0.74, 0.36)
+        case "M": return Theme.token("color.rarity.mythic", 0.93, 0.45, 0.20)
+        case "S": return Theme.token("color.rarity.special", 0.70, 0.50, 0.90)
+        default: return Theme.token("color.rarity.common", 0.55, 0.55, 0.55)
         }
     }
 
@@ -446,14 +446,14 @@ struct DraftChooser: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metric.space("draft.chooser.stack", 12)) {
             Picker("", selection: $tab) {
                 Text("New Draft").tag("new")
                 Text(engine.draftList.map { "Your Drafts (\($0.count))" } ?? "Your Drafts").tag("saved")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 280)
+            .frame(width: Metric.size("draft.chooser.tabs", 280))
             if tab == "saved" {
                 savedDrafts
             } else {
@@ -475,28 +475,28 @@ struct DraftChooser: View {
         let list = engine.draftList ?? []
         List(selection: Binding(get: { savedChoice ?? list.first?.id }, set: { savedChoice = $0 })) {
             ForEach(list) { d in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(d.name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(d.status).font(.system(size: 11)).foregroundStyle(d.tournament.map { $0.finished ? Theme.dim : Theme.actionable } ?? Theme.dim)
+                VStack(alignment: .leading, spacing: Metric.space("draft.saved.rowGap", 2)) {
+                    Text(d.name).font(.system(size: Metric.font("draft.saved.name", 13), weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(d.status).font(.system(size: Metric.font("draft.saved.status", 11))).foregroundStyle(d.tournament.map { $0.finished ? Theme.dim : Theme.actionable } ?? Theme.dim)
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, Metric.space("draft.saved.rowPad", 2))
                 .tag(d.id)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { engine.openDraft(name: d.name) }
             }
         }
         .listStyle(.inset(alternatesRowBackgrounds: true))
-        .frame(height: 340 + 32 + 26)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .frame(height: Metric.size("draft.chooser.listHeight", 340) + Metric.size("draft.chooser.noteHeight", 32) + Metric.size("draft.saved.extraHeight", 26))
+        .clipShape(RoundedRectangle(cornerRadius: Metric.radius("draft.chooser.list", 6)))
         .overlay {
             if engine.draftList == nil {
                 ProgressView().controlSize(.small)
             } else if list.isEmpty {
-                Text("No drafts yet. Every draft you finish is kept here.").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                Text("No drafts yet. Every draft you finish is kept here.").font(.system(size: Metric.font("draft.chooser.empty", 12))).foregroundStyle(Theme.dim)
             }
         }
         HStack {
-            Text("Kept in Forge's draft folder").font(.system(size: 11)).foregroundStyle(Theme.dim)
+            Text("Kept in Forge's draft folder").font(.system(size: Metric.font("draft.chooser.count", 11))).foregroundStyle(Theme.dim)
             Spacer()
             Button("Open") {
                 if let name = savedChoice ?? list.first?.id { engine.openDraft(name: name) }
@@ -508,7 +508,7 @@ struct DraftChooser: View {
     }
 
     @ViewBuilder private var newDraft: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metric.space("draft.chooser.stack", 12)) {
             if let lists = engine.draftSets {
                 TextField("Search by name, set code or year", text: $search)
                     .textFieldStyle(.roundedBorder)
@@ -525,19 +525,19 @@ struct DraftChooser: View {
                     }
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
-                .frame(height: 340)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .frame(height: Metric.size("draft.chooser.listHeight", 340))
+                .clipShape(RoundedRectangle(cornerRadius: Metric.radius("draft.chooser.list", 6)))
                 .overlay {
                     if sets.isEmpty && cubes.isEmpty {
-                        Text("Nothing matches “\(search)”.").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                        Text("Nothing matches “\(search)”.").font(.system(size: Metric.font("draft.chooser.empty", 12))).foregroundStyle(Theme.dim)
                     }
                 }
                 Text(note(chosen))
-                    .font(.system(size: 12)).foregroundStyle(Theme.dim)
+                    .font(.system(size: Metric.font("draft.chooser.note", 12))).foregroundStyle(Theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: Metric.size("draft.chooser.noteHeight", 32), alignment: .topLeading)
                 HStack {
-                    Text("\(lists.sets.count) sets and \(lists.cubes.count) cubes").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                    Text("\(lists.sets.count) sets and \(lists.cubes.count) cubes").font(.system(size: Metric.font("draft.chooser.count", 11))).foregroundStyle(Theme.dim)
                     Spacer()
                     Button("Start draft") {
                         if let c = chosen { engine.startDraft(id: c.id) }
@@ -547,26 +547,26 @@ struct DraftChooser: View {
                     .disabled(chosen == nil)
                 }
             } else {
-                HStack(spacing: 10) {
+                HStack(spacing: Metric.space("draft.chooser.loading", 10)) {
                     ProgressView().controlSize(.small)
-                    Text("Reading the sets Forge has boosters for…").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                    Text("Reading the sets Forge has boosters for…").font(.system(size: Metric.font("draft.chooser.empty", 12))).foregroundStyle(Theme.dim)
                 }
-                .frame(maxWidth: .infinity, minHeight: 200)
+                .frame(maxWidth: .infinity, minHeight: Metric.size("draft.chooser.loadingHeight", 200))
             }
         }
     }
 
     private func row(_ s: DraftSet) -> some View {
-        HStack(spacing: 8) {
-            Text(s.name).font(.system(size: 12.5)).foregroundStyle(Theme.ink).lineLimit(1)
+        HStack(spacing: Metric.space("draft.set.row", 8)) {
+            Text(s.name).font(.system(size: Metric.font("draft.set.name", 13))).foregroundStyle(Theme.ink).lineLimit(1)
             if let code = s.code {
-                Text(code).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.dim)
+                Text(code).font(.system(size: Metric.font("draft.set.code", 10), design: .monospaced)).foregroundStyle(Theme.dim)
             }
             Spacer()
             if s.isCube {
-                Text("\(s.cards ?? 0) cards").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                Text("\(s.cards ?? 0) cards").font(.system(size: Metric.font("draft.set.detail", 11))).foregroundStyle(Theme.dim)
             } else {
-                Text(s.year).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.dim)
+                Text(s.year).font(.system(size: Metric.font("draft.set.detail", 11)).monospacedDigit()).foregroundStyle(Theme.dim)
             }
         }
     }
@@ -601,7 +601,7 @@ struct DraftView: View {
                 DeckBuilderView(done: done)
             }
         } else if let error = engine.draftError {
-            VStack(spacing: 16) {
+            VStack(spacing: Metric.space("status.retry", 16)) {
                 StatusView(title: "The draft could not go on", detail: error, spinning: false)
                 Button("Back to the lobby") { engine.leaveDraft() }.controlSize(.large)
             }
@@ -627,15 +627,15 @@ struct DraftPickView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Metric.space("draft.pick.stack", 10)) {
                 header
                 PackGrid(cards: pack.cards, selected: $selected, hovered: $hovered, waiting: engine.draftWaiting) { engine.draftPick($0) }
                 footer
             }
-            .padding(16)
+            .padding(Metric.space("draft.pick.padding", 16))
             Divider().overlay(Theme.panelEdge)
             DraftPicksPane(picks: pack.picks, shown: shownCard, inspected: $inspected)
-                .frame(width: 310)
+                .frame(width: Metric.size("draft.pane.width", 310))
         }
         .onChange(of: pack) { _, _ in
             selected = nil
@@ -660,27 +660,27 @@ struct DraftPickView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(pack.name).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.ink)
+        HStack(alignment: .firstTextBaseline, spacing: Metric.space("draft.header.gap", 12)) {
+            Text(pack.name).font(.system(size: Metric.font("draft.pick.title", 18), weight: .bold)).foregroundStyle(Theme.ink)
             Text("Pack \(pack.pack) of \(pack.packs), pick \(pack.pick)")
-                .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.ink)
-            Text("· passing \(pack.pack % 2 == 1 ? "left" : "right")").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                .font(.system(size: Metric.font("draft.pick.progress", 15), weight: .medium)).foregroundStyle(Theme.ink)
+            Text("· passing \(pack.pack % 2 == 1 ? "left" : "right")").font(.system(size: Metric.font("draft.pick.passing", 12))).foregroundStyle(Theme.dim)
             Spacer()
-            Text("\(pack.picks.count) of \(total) picks").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.dim)
+            Text("\(pack.picks.count) of \(total) picks").font(.system(size: Metric.font("draft.pick.count", 12)).monospacedDigit()).foregroundStyle(Theme.dim)
             Button("Leave Draft…") { confirmLeave = true }
         }
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metric.space("draft.pick.footer", 12)) {
             if engine.draftWaiting {
                 ProgressView().controlSize(.small)
-                Text("The other drafters are picking…").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                Text("The other drafters are picking…").font(.system(size: Metric.font("draft.pick.hint", 12))).foregroundStyle(Theme.dim)
             } else if let selected, pack.cards.indices.contains(selected) {
-                Text("Take \(pack.cards[selected].name)?").font(.system(size: 13)).foregroundStyle(Theme.ink)
+                Text("Take \(pack.cards[selected].name)?").font(.system(size: Metric.font("draft.pick.take", 13))).foregroundStyle(Theme.ink)
             } else {
                 Text("Click a card to choose it, click it again (or press Return) to take it.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.dim)
+                    .font(.system(size: Metric.font("draft.pick.hint", 12))).foregroundStyle(Theme.dim)
             }
             Spacer()
             Button("Pick") { if let selected { engine.draftPick(selected) } }
@@ -699,7 +699,7 @@ struct PackGrid: View {
     var waiting = false
     var take: (Int) -> Void
 
-    private static let spacing: CGFloat = 10
+    private static var spacing: CGFloat { Metric.space("draft.pack.grid", 10) }
     private static let ratio: CGFloat = 63.0 / 88.0
 
     /// The widest card with every card in view: the best of every column count.
@@ -713,15 +713,16 @@ struct PackGrid: View {
             let w = min(byWidth, byHeight)
             if w > best.width { best = (cols, w) }
         }
-        return (best.columns, min(best.width, 300).rounded(.down))
+        return (best.columns, min(best.width, Metric.size("draft.pack.cardMax", 300)).rounded(.down))
     }
 
     var body: some View {
         GeometryReader { geo in
             let fit = Self.layout(count: cards.count, in: geo.size)
-            // too small to read with every card in view: as many columns as fit at 140, and scroll
-            let width = max(fit.width, 140)
-            let columns = fit.width >= 140 ? fit.columns : max(1, Int((geo.size.width + Self.spacing) / (width + Self.spacing)))
+            // too small to read with every card in view: as many columns as fit at the smallest width, and scroll
+            let floor = Metric.size("draft.pack.cardMin", 140)
+            let width = max(fit.width, floor)
+            let columns = fit.width >= floor ? fit.columns : max(1, Int((geo.size.width + Self.spacing) / (width + Self.spacing)))
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: Self.spacing), count: columns), spacing: Self.spacing) {
                     ForEach(Array(cards.enumerated()), id: \.offset) { i, c in
@@ -739,7 +740,7 @@ struct PackGrid: View {
             }
             .disabled(waiting)
             .opacity(waiting ? 0.45 : 1)
-            .animation(.easeOut(duration: 0.15), value: waiting)
+            .animation(.easeOut(duration: Metric.time("draft.pack.waitFade", 0.15)), value: waiting)
         }
     }
 }
@@ -765,16 +766,16 @@ struct DraftCardFace: View {
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: corner))
-        .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(selected ? Theme.chosen : .black.opacity(0.5), lineWidth: selected ? 4 : 1))
+        .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(selected ? Theme.chosen : .black.opacity(0.5), lineWidth: selected ? Metric.border("draft.face.chosen", 4) : Metric.border("draft.face.plain", 1)))
         .shadow(color: selected ? Theme.chosen.opacity(0.6) : .black.opacity(0.4), radius: selected ? 10 : 4, y: 2)
         .scaleEffect(selected ? 1.03 : 1)
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: selected)
+        .animation(.spring(response: Metric.time("draft.face.pick.response", 0.25), dampingFraction: Metric.time("draft.face.pick.damping", 0.7)), value: selected)
         .contentShape(Rectangle())
         .help("\(card.name) · \(card.rarityName)")
     }
 
     private var textFace: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Metric.space("draft.face.stack", 4)) {
             HStack(alignment: .top) {
                 Text(card.name).font(.system(size: max(10, width * 0.075), weight: .semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(2)
@@ -782,7 +783,7 @@ struct DraftCardFace: View {
                 ManaCostView(symbols: card.costSymbols, size: max(9, width * 0.065))
             }
             Text(card.type).font(.system(size: max(9, width * 0.058))).foregroundStyle(Theme.dim).lineLimit(2)
-            Rectangle().fill(card.rarityColor).frame(height: 2)
+            Rectangle().fill(card.rarityColor).frame(height: Metric.size("draft.face.rarityBar", 2))
             Text(Card.plain(card.text)).font(.system(size: max(9, width * 0.058))).foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if let p = card.power, let t = card.toughness {
@@ -802,40 +803,40 @@ struct DraftPicksPane: View {
     @Binding var inspected: DraftCard?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metric.space("draft.pane.stack", 12)) {
             DraftInspector(card: shown)
-                .frame(height: 360, alignment: .top)
+                .frame(height: Metric.size("draft.picks.inspector", 360), alignment: .top)
             Divider().overlay(Theme.panelEdge)
             HStack(alignment: .firstTextBaseline) {
-                Text("Your picks").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-                Text("\(picks.count)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.dim)
+                Text("Your picks").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
+                Text("\(picks.count)").font(.system(size: Metric.font("draft.picks.count", 12)).monospacedDigit()).foregroundStyle(Theme.dim)
                 Spacer()
                 ColorTally(cards: picks)
             }
             ManaCurve(cards: picks)
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Metric.space("draft.picks.groups", 10)) {
                     if picks.isEmpty {
-                        Text("Nothing yet.").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                        Text("Nothing yet.").font(.system(size: Metric.font("draft.picks.empty", 12))).foregroundStyle(Theme.dim)
                     }
                     ForEach(DraftGroup.allCases, id: \.self) { g in
                         let cards = picks.filter { $0.group == g }.sorted { ($0.cmc, $0.name) < ($1.cmc, $1.name) }
                         if !cards.isEmpty {
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 5) {
-                                    if let s = g.symbol { ManaCostView(symbols: [s], size: 11) }
-                                    Text("\(g.title) \(cards.count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
+                            VStack(alignment: .leading, spacing: Metric.space("draft.picks.rows", 3)) {
+                                HStack(spacing: Metric.space("draft.picks.groupHead", 5)) {
+                                    if let s = g.symbol { ManaCostView(symbols: [s], size: Metric.size("draft.picks.groupSymbol", 11)) }
+                                    Text("\(g.title) \(cards.count)").font(.system(size: Metric.font("draft.picks.group", 11), weight: .semibold)).foregroundStyle(Theme.dim)
                                 }
                                 ForEach(Array(cards.enumerated()), id: \.offset) { _, c in
-                                    HStack(spacing: 6) {
-                                        Circle().fill(c.rarityColor).frame(width: 5, height: 5)
-                                        Text(c.name).font(.system(size: 12)).foregroundStyle(Theme.ink).lineLimit(1)
+                                    HStack(spacing: Metric.space("draft.picks.row", 6)) {
+                                        Circle().fill(c.rarityColor).frame(width: Metric.size("draft.picks.rarityDot", 5), height: Metric.size("draft.picks.rarityDot", 5))
+                                        Text(c.name).font(.system(size: Metric.font("draft.picks.name", 12))).foregroundStyle(Theme.ink).lineLimit(1)
                                         Spacer(minLength: 4)
-                                        ManaCostView(symbols: c.costSymbols, size: 10)
+                                        ManaCostView(symbols: c.costSymbols, size: Metric.size("draft.picks.cost", 10))
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture { inspected = c }
-                                    .background(inspected == c ? Theme.chosen.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 3))
+                                    .background(inspected == c ? Theme.chosen.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: Metric.radius("draft.picks.row", 3)))
                                 }
                             }
                         }
@@ -844,7 +845,7 @@ struct DraftPicksPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(14)
+        .padding(Metric.space("draft.pane.padding", 14))
         .background(Theme.panel.opacity(0.6))
     }
 }
@@ -854,13 +855,13 @@ struct ColorTally: View {
     let cards: [DraftCard]
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Metric.space("draft.tally.gap", 6)) {
             ForEach(["W", "U", "B", "R", "G"], id: \.self) { c in
                 let n = cards.filter { !$0.land && $0.colors.contains(c) }.count
                 if n > 0 {
-                    HStack(spacing: 2) {
-                        ManaCostView(symbols: [c], size: 10)
-                        Text("\(n)").font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.ink)
+                    HStack(spacing: Metric.space("draft.tally.pair", 2)) {
+                        ManaCostView(symbols: [c], size: Metric.size("draft.tally.symbol", 10))
+                        Text("\(n)").font(.system(size: Metric.font("draft.tally.count", 11)).monospacedDigit()).foregroundStyle(Theme.ink)
                     }
                 }
             }
@@ -878,19 +879,19 @@ struct ManaCurve: View {
             cards.filter { !$0.land && min(max($0.cmc, 1), 6) - 1 == i }.count
         }
         let top = max(counts.max() ?? 0, 1)
-        HStack(alignment: .bottom, spacing: 6) {
+        HStack(alignment: .bottom, spacing: Metric.space("draft.curve.gap", 6)) {
             ForEach(0..<6, id: \.self) { i in
-                VStack(spacing: 2) {
-                    Text(counts[i] > 0 ? "\(counts[i])" : "").font(.system(size: 9).monospacedDigit()).foregroundStyle(Theme.dim)
-                    RoundedRectangle(cornerRadius: 2)
+                VStack(spacing: Metric.space("draft.curve.bar", 2)) {
+                    Text(counts[i] > 0 ? "\(counts[i])" : "").font(.system(size: Metric.font("draft.curve.label", 9)).monospacedDigit()).foregroundStyle(Theme.dim)
+                    RoundedRectangle(cornerRadius: Metric.radius("draft.curve.bar", 2))
                         .fill(Theme.actionable.opacity(0.75))
                         .frame(height: max(2, CGFloat(counts[i]) / CGFloat(top) * 38))
-                    Text(Self.labels[i]).font(.system(size: 9)).foregroundStyle(Theme.dim)
+                    Text(Self.labels[i]).font(.system(size: Metric.font("draft.curve.label", 9))).foregroundStyle(Theme.dim)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
-        .frame(height: 62)
+        .frame(height: Metric.size("draft.curve.height", 62))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Mana curve: " + zip(Self.labels, counts).map { "\($0) \($1)" }.joined(separator: ", "))
     }
@@ -942,15 +943,15 @@ struct DeckBuilderView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metric.space("draft.builder.stack", 12)) {
                 header
                 deckColumns
                 Divider().overlay(Theme.panelEdge)
                 sideboard
             }
-            .padding(16)
+            .padding(Metric.space("draft.builder.padding", 16))
             Divider().overlay(Theme.panelEdge)
-            pane.frame(width: 310)
+            pane.frame(width: Metric.size("draft.pane.width", 310))
         }
         .onChange(of: engine.draftSuggestion) { _, s in
             guard let s else { return }
@@ -975,14 +976,14 @@ struct DeckBuilderView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Build your deck").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
-                Text(done.name).font(.system(size: 12)).foregroundStyle(Theme.dim)
+        HStack(alignment: .firstTextBaseline, spacing: Metric.space("draft.header.gap", 12)) {
+            VStack(alignment: .leading, spacing: Metric.space("draft.header.titleGap", 2)) {
+                Text("Build your deck").font(.system(size: Metric.font("draft.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
+                Text(done.name).font(.system(size: Metric.font("draft.subtitle", 12))).foregroundStyle(Theme.dim)
             }
             Spacer()
             Text(countText)
-                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                .font(.system(size: Metric.font("draft.builder.count", 13), weight: .semibold).monospacedDigit())
                 .foregroundStyle(total >= 40 ? Theme.actionable : Theme.ink)
             Button("Suggest a Deck") { engine.suggestDraftDeck() }
                 .help("Forge builds 40 cards from your pool in its two best colors by its rankings")
@@ -1002,18 +1003,18 @@ struct DeckBuilderView: View {
 
     /// The deck in columns by mana value, lands last, each column a stack of overlapping cards.
     private var deckColumns: some View {
-        let width: CGFloat = 112
-        let strip: CGFloat = 24
+        let width = Metric.size("draft.deck.cardWidth", 112)
+        let strip = Metric.size("draft.deck.strip", 24)
         return ScrollView([.vertical, .horizontal]) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: Metric.space("draft.deck.columns", 10)) {
                 ForEach(0..<7, id: \.self) { col in
                     let cards = deck.sorted().filter { i in
                         let c = pool[i]
                         return col == 6 ? c.land : (!c.land && min(max(c.cmc, 1), 6) - 1 == col)
                     }.sorted { (pool[$0].colors, pool[$0].name) < (pool[$1].colors, pool[$1].name) }
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Metric.space("draft.deck.column", 4)) {
                         Text(col == 6 ? "Lands \(cards.count + basicCount)" : "\(Self.columns[col])  \(cards.count)")
-                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
+                            .font(.system(size: Metric.font("draft.deck.columnHead", 11), weight: .semibold)).foregroundStyle(Theme.dim)
                         VStack(spacing: -(width * 88 / 63 - strip)) {
                             ForEach(cards, id: \.self) { i in
                                 card(pool[i], width: width) { deck.remove(i) }
@@ -1021,32 +1022,32 @@ struct DeckBuilderView: View {
                         }
                         if col == 6 && basicCount > 0 {
                             Text(Self.basicNames.filter { (basics[$0] ?? 0) > 0 }.map { "\(basics[$0]!) \($0)" }.joined(separator: "\n"))
-                                .font(.system(size: 11)).foregroundStyle(Theme.ink)
+                                .font(.system(size: Metric.font("draft.deck.basics", 11))).foregroundStyle(Theme.ink)
                         }
                     }
                     .frame(width: width, alignment: .topLeading)
                 }
             }
-            .padding(.bottom, 4)
+            .padding(.bottom, Metric.space("draft.deck.bottom", 4))
             .overlay {
                 if total == 0 {
                     Text("Click a card in the sideboard to add it, or use Suggest a Deck.")
-                        .font(.system(size: 12)).foregroundStyle(Theme.dim)
+                        .font(.system(size: Metric.font("draft.deck.empty", 12))).foregroundStyle(Theme.dim)
                 }
             }
         }
-        .frame(minHeight: 200, maxHeight: .infinity)
+        .frame(minHeight: Metric.size("draft.deck.minHeight", 200), maxHeight: .infinity)
         .layoutPriority(1)
     }
 
     private var sideboard: some View {
         let rest = pool.indices.filter { !deck.contains($0) && (filter == nil || pool[$0].group == filter) }
             .sorted { (pool[$0].group.rawValue, pool[$0].cmc, pool[$0].name) < (pool[$1].group.rawValue, pool[$1].cmc, pool[$1].name) }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text("Sideboard \(pool.count - deck.count)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+        return VStack(alignment: .leading, spacing: Metric.space("draft.sideboard.stack", 8)) {
+            HStack(spacing: Metric.space("draft.sideboard.head", 6)) {
+                Text("Sideboard \(pool.count - deck.count)").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
                 if draftedBasics > 0 {
-                    Text("(\(draftedBasics) basic lands drafted left out: basics are free)").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                    Text("(\(draftedBasics) basic lands drafted left out: basics are free)").font(.system(size: Metric.font("draft.sideboard.note", 11))).foregroundStyle(Theme.dim)
                 }
                 Spacer()
                 chip(nil, "All")
@@ -1055,25 +1056,25 @@ struct DeckBuilderView: View {
                 }
             }
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 110), spacing: 8)], alignment: .leading, spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Metric.size("draft.sideboard.cardWidth", 100), maximum: Metric.size("draft.sideboard.cardMax", 110)), spacing: Metric.space("draft.sideboard.grid", 8))], alignment: .leading, spacing: Metric.space("draft.sideboard.grid", 8)) {
                     ForEach(rest, id: \.self) { i in
-                        card(pool[i], width: 100) { deck.insert(i) }
+                        card(pool[i], width: Metric.size("draft.sideboard.cardWidth", 100)) { deck.insert(i) }
                     }
                 }
             }
         }
-        .frame(height: 290)
+        .frame(height: Metric.size("draft.sideboard.height", 290))
     }
 
     private func chip(_ g: DraftGroup?, _ label: String?) -> some View {
         Button {
             filter = g
         } label: {
-            HStack(spacing: 3) {
-                if let s = g?.symbol { ManaCostView(symbols: [s], size: 11) }
-                if let label { Text(label).font(.system(size: 11)) }
+            HStack(spacing: Metric.space("draft.chip.gap", 3)) {
+                if let s = g?.symbol { ManaCostView(symbols: [s], size: Metric.size("draft.chip.symbol", 11)) }
+                if let label { Text(label).font(.system(size: Metric.font("draft.chip.label", 11))) }
             }
-            .padding(.horizontal, 6).padding(.vertical, 3)
+            .padding(.horizontal, Metric.space("draft.chip.padX", 6)).padding(.vertical, Metric.space("draft.chip.padY", 3))
             .background(filter == g ? Theme.chosen.opacity(0.3) : Color.clear, in: Capsule())
         }
         .buttonStyle(.plain)
@@ -1090,37 +1091,37 @@ struct DeckBuilderView: View {
     }
 
     private var pane: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            DraftInspector(card: hovered).frame(height: 250, alignment: .top)
+        VStack(alignment: .leading, spacing: Metric.space("draft.pane.stack", 12)) {
+            DraftInspector(card: hovered).frame(height: Metric.size("draft.builder.inspector", 250), alignment: .top)
             Divider().overlay(Theme.panelEdge)
-            Text("Basic lands").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text("Basic lands").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
             ForEach(Self.basicNames, id: \.self) { name in
-                HStack(spacing: 8) {
-                    ManaCostView(symbols: [Self.basicSymbols[name]!], size: 13)
-                    Text(name).font(.system(size: 12)).foregroundStyle(Theme.ink)
+                HStack(spacing: Metric.space("draft.basics.row", 8)) {
+                    ManaCostView(symbols: [Self.basicSymbols[name]!], size: Metric.size("draft.basics.symbol", 13))
+                    Text(name).font(.system(size: Metric.font("draft.basics.name", 12))).foregroundStyle(Theme.ink)
                     Spacer()
                     Stepper(value: Binding(get: { basics[name] ?? 0 }, set: { basics[name] = max(0, $0) }), in: 0...40) {
-                        Text("\(basics[name] ?? 0)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.ink).frame(width: 22, alignment: .trailing)
+                        Text("\(basics[name] ?? 0)").font(.system(size: Metric.font("draft.basics.count", 12)).monospacedDigit()).foregroundStyle(Theme.ink).frame(width: Metric.size("draft.basics.countWidth", 22), alignment: .trailing)
                     }
                 }
             }
             Divider().overlay(Theme.panelEdge)
             HStack {
-                Text("Spells by mana value").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
+                Text("Spells by mana value").font(.system(size: Metric.font("draft.pane.subheading", 11), weight: .semibold)).foregroundStyle(Theme.dim)
                 Spacer()
                 ColorTally(cards: deckCards)
             }
             ManaCurve(cards: deckCards)
             if let r = engine.draftSaved {
                 Text(r.message ?? (r.ok ? "Saved." : "Not saved."))
-                    .font(.system(size: 12)).foregroundStyle(r.ok ? Theme.actionable : Theme.danger)
+                    .font(.system(size: Metric.font("draft.builder.saved", 12))).foregroundStyle(r.ok ? Theme.actionable : Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             } else if unsaved {
-                Text("Not saved yet.").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                Text("Not saved yet.").font(.system(size: Metric.font("draft.builder.saved", 12))).foregroundStyle(Theme.dim)
             }
             Divider().overlay(Theme.panelEdge)
             tournament
-            HStack(spacing: 8) {
+            HStack(spacing: Metric.space("draft.practice.row", 8)) {
                 Picker("Practice", selection: $opponent) {
                     ForEach(done.drafters) { d in
                         Text("\(d.name) (\(d.colors.isEmpty ? "colorless" : d.colors))").tag(d.seat)
@@ -1132,11 +1133,11 @@ struct DeckBuilderView: View {
                     .help(!ready ? "Save the deck first" : "A practice game against this drafter's deck, one on one at 20 life; it doesn't count in the tournament")
             }
             if savedAs != signature && total >= 40 {
-                Text("Save the deck to play it.").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                Text("Save the deck to play it.").font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.dim)
             }
             Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(Metric.space("draft.pane.padding", 14))
         .background(Theme.panel.opacity(0.6))
     }
 
@@ -1145,10 +1146,10 @@ struct DeckBuilderView: View {
 
     /// The tournament: start it, carry on with it, or see how it ended.
     @ViewBuilder private var tournament: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tournament").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-                Text(tournamentNote).font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .center, spacing: Metric.space("draft.tournament.row", 8)) {
+            VStack(alignment: .leading, spacing: Metric.space("draft.header.titleGap", 2)) {
+                Text("Tournament").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(tournamentNote).font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
             if let t = engine.draftTournament {
@@ -1189,37 +1190,37 @@ struct DraftInspector: View {
     @AppStorage("showCardImages") private var showImages = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Metric.space("draft.inspector.stack", 8)) {
             if let card {
                 let img = showImages ? card.image(images) : nil
                 if let img {
                     Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: Metric.radius("draft.inspector.card", 10)))
                         .frame(maxWidth: .infinity)
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text(card.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text(card.name).font(.system(size: Metric.font("draft.inspector.name", 15), weight: .semibold)).foregroundStyle(Theme.ink)
                     Spacer()
-                    ManaCostView(symbols: card.costSymbols, size: 14)
+                    ManaCostView(symbols: card.costSymbols, size: Metric.size("draft.inspector.cost", 14))
                 }
-                HStack(spacing: 6) {
-                    Text(card.type).font(.system(size: 11.5)).foregroundStyle(Theme.dim)
+                HStack(spacing: Metric.space("draft.inspector.typeRow", 6)) {
+                    Text(card.type).font(.system(size: Metric.font("draft.inspector.type", 12))).foregroundStyle(Theme.dim)
                     Spacer()
-                    Text("\(card.set) · \(card.rarityName)").font(.system(size: 11)).foregroundStyle(card.rarityColor)
+                    Text("\(card.set) · \(card.rarityName)").font(.system(size: Metric.font("draft.inspector.set", 11))).foregroundStyle(card.rarityColor)
                 }
                 if img == nil {
                     ScrollView {
-                        Text(Card.plain(card.text)).font(.system(size: 12)).foregroundStyle(Theme.ink)
+                        Text(Card.plain(card.text)).font(.system(size: Metric.font("draft.inspector.text", 12))).foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                     }
                     if let p = card.power, let t = card.toughness {
-                        Text("\(p)/\(t)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
+                        Text("\(p)/\(t)").font(.system(size: Metric.font("draft.inspector.strength", 13), weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
                     }
                 }
             } else {
                 Text("Point at a card to read it")
-                    .font(.system(size: 12)).foregroundStyle(Theme.dim)
-                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .font(.system(size: Metric.font("draft.inspector.empty", 12))).foregroundStyle(Theme.dim)
+                    .frame(maxWidth: .infinity, minHeight: Metric.size("draft.inspector.emptyHeight", 80))
             }
         }
         .task(id: card?.name) { if showImages { card?.loadImage() } }
@@ -1236,26 +1237,26 @@ struct TournamentView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Metric.space("draft.tournament.stack", 16)) {
                 header
-                HStack(alignment: .top, spacing: 24) {
-                    standings.frame(width: 420)
+                HStack(alignment: .top, spacing: Metric.space("draft.tournament.columns", 24)) {
+                    standings.frame(width: Metric.size("draft.standings.width", 420))
                     results.frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(20)
+            .padding(Metric.space("draft.tournament.padding", 20))
             Divider().overlay(Theme.panelEdge)
-            pane.frame(width: 330)
+            pane.frame(width: Metric.size("draft.tournament.paneWidth", 330))
         }
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .firstTextBaseline, spacing: Metric.space("draft.header.gap", 12)) {
+            VStack(alignment: .leading, spacing: Metric.space("draft.header.titleGap", 2)) {
                 Text(tournament.finished ? "Tournament over" : "Round \(tournament.round) of \(tournament.rounds)")
-                    .font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
-                Text(done.name).font(.system(size: 12)).foregroundStyle(Theme.dim)
+                    .font(.system(size: Metric.font("draft.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
+                Text(done.name).font(.system(size: Metric.font("draft.subtitle", 12))).foregroundStyle(Theme.dim)
             }
             Spacer()
             Button("Edit Deck") { engine.draftScreen = .builder }
@@ -1266,49 +1267,49 @@ struct TournamentView: View {
     }
 
     private var standings: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Standings").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+        VStack(alignment: .leading, spacing: Metric.space("draft.standings.stack", 6)) {
+            Text("Standings").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
             VStack(spacing: 0) {
                 row(place: "", name: "Player", colors: nil, record: "Record", points: "Points")
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
-                    .padding(.bottom, 4)
+                    .font(.system(size: Metric.font("draft.standings.head", 11), weight: .semibold)).foregroundStyle(Theme.dim)
+                    .padding(.bottom, Metric.space("draft.standings.headGap", 4))
                 ForEach(tournament.standings) { p in
                     row(place: "\(p.place)", name: p.seat == 0 ? "You" : p.name, colors: p.colors, record: p.record, points: "\(p.points)")
-                        .font(.system(size: 13, weight: p.seat == 0 ? .bold : .regular))
+                        .font(.system(size: Metric.font("draft.standings.row", 13), weight: p.seat == 0 ? .bold : .regular))
                         .foregroundStyle(Theme.ink)
-                        .padding(.vertical, 5)
-                        .background(p.seat == 0 ? Theme.chosen.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+                        .padding(.vertical, Metric.space("draft.standings.rowPad", 5))
+                        .background(p.seat == 0 ? Theme.chosen.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: Metric.radius("draft.standings.row", 4)))
                 }
             }
-            .padding(10)
-            .background(Theme.panel.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            .padding(Metric.space("draft.standings.padding", 10))
+            .background(Theme.panel.opacity(0.6), in: RoundedRectangle(cornerRadius: Metric.radius("draft.standings.table", 8)))
             Text("Three points for a win, one for a draw. Ties go to the player whose opponents did better.")
-                .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                .font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.dim)
         }
     }
 
     private func row(place: String, name: String, colors: String?, record: String, points: String) -> some View {
-        HStack(spacing: 12) {
-            Text(place).monospacedDigit().foregroundStyle(Theme.dim).frame(width: 18, alignment: .trailing)
+        HStack(spacing: Metric.space("draft.standings.cells", 12)) {
+            Text(place).monospacedDigit().foregroundStyle(Theme.dim).frame(width: Metric.size("draft.standings.place", 18), alignment: .trailing)
             Text(name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Group {
-                if let colors { ManaCostView(symbols: colors.map(String.init), size: 13) } else { Text("Colors") }
+                if let colors { ManaCostView(symbols: colors.map(String.init), size: Metric.size("draft.standings.symbol", 13)) } else { Text("Colors") }
             }
-            .frame(width: 70, alignment: .leading)
-            Text(record).monospacedDigit().frame(width: 50, alignment: .trailing)
-            Text(points).monospacedDigit().frame(width: 44, alignment: .trailing)
+            .frame(width: Metric.size("draft.standings.colors", 70), alignment: .leading)
+            Text(record).monospacedDigit().frame(width: Metric.size("draft.standings.record", 50), alignment: .trailing)
+            Text(points).monospacedDigit().frame(width: Metric.size("draft.standings.points", 44), alignment: .trailing)
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, Metric.space("draft.standings.rowPadX", 6))
     }
 
     private var results: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Metric.space("draft.results.stack", 14)) {
             ForEach(Array(tournament.matches.enumerated()).reversed(), id: \.offset) { i, round in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Round \(i + 1)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                VStack(alignment: .leading, spacing: Metric.space("draft.results.round", 4)) {
+                    Text("Round \(i + 1)").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
                     ForEach(Array(round.enumerated()), id: \.offset) { _, m in
                         Text(line(m))
-                            .font(.system(size: 12.5, weight: m.a == 0 || m.b == 0 ? .semibold : .regular))
+                            .font(.system(size: Metric.font("draft.results.line", 13), weight: m.a == 0 || m.b == 0 ? .semibold : .regular))
                             .foregroundStyle(m.winner == nil ? Theme.dim : Theme.ink)
                     }
                 }
@@ -1331,19 +1332,19 @@ struct TournamentView: View {
     }
 
     private var pane: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Metric.space("draft.match.stack", 14)) {
             if let next = tournament.next {
-                Text("Your match").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dim)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Round \(tournament.round)").font(.system(size: 12)).foregroundStyle(Theme.dim)
-                    Text(next.name).font(.system(size: 24, weight: .bold)).foregroundStyle(Theme.ink)
-                    HStack(spacing: 6) {
-                        ManaCostView(symbols: next.colors.map(String.init), size: 16)
-                        Text(colorName(next.colors)).font(.system(size: 12)).foregroundStyle(Theme.dim)
+                Text("Your match").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.dim)
+                VStack(alignment: .leading, spacing: Metric.space("draft.match.block", 6)) {
+                    Text("Round \(tournament.round)").font(.system(size: Metric.font("draft.match.round", 12))).foregroundStyle(Theme.dim)
+                    Text(next.name).font(.system(size: Metric.font("draft.match.opponent", 22), weight: .bold)).foregroundStyle(Theme.ink)
+                    HStack(spacing: Metric.space("draft.match.colors", 6)) {
+                        ManaCostView(symbols: next.colors.map(String.init), size: Metric.size("draft.match.symbol", 16))
+                        Text(colorName(next.colors)).font(.system(size: Metric.font("draft.match.colorName", 12))).foregroundStyle(Theme.dim)
                     }
                 }
                 Text("You are \(tournament.me.text), \(ordinal(tournament.me.place)) of \(tournament.standings.count). One game, 20 life; the AI plays at the lobby's difficulty (\(engine.aiLevel)).")
-                    .font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("draft.match.note", 12))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 Button {
                     engine.playTournamentMatch()
                 } label: {
@@ -1353,27 +1354,27 @@ struct TournamentView: View {
                 .keyboardShortcut(.defaultAction)
                 if engine.draftBuild.savedAs != engine.draftBuild.signature {
                     Text("Your deck has changes that aren't saved: the deck as last saved plays.")
-                        .font(.system(size: 11)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Leaving the game before it ends doesn't count: you play the match again.")
-                    .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             } else if tournament.finished {
                 let place = tournament.me.place
                 Image(systemName: place == 1 ? "trophy.fill" : "flag.checkered")
-                    .font(.system(size: 34)).foregroundStyle(place == 1 ? Theme.actionable : Theme.dim)
+                    .font(.system(size: Metric.font("draft.match.trophy", 30))).foregroundStyle(place == 1 ? Theme.actionable : Theme.dim)
                 Text(place == 1 ? "You won the tournament" : "You finished \(ordinal(place))")
-                    .font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
+                    .font(.system(size: Metric.font("draft.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
                 Text("\(tournament.me.text) after \(tournament.rounds) rounds, \(ordinal(place)) of \(tournament.standings.count).")
-                    .font(.system(size: 13)).foregroundStyle(Theme.ink)
+                    .font(.system(size: Metric.font("draft.match.result", 13))).foregroundStyle(Theme.ink)
                 Text("The draft and your deck stay saved. Open them again from Your drafts in the lobby to build again or play practice games.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("draft.match.note", 12))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             if let e = engine.draftError {
-                Text(e).font(.system(size: 12)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                Text(e).font(.system(size: Metric.font("draft.error", 12))).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
+        .padding(Metric.space("draft.tournament.panePadding", 16))
         .background(Theme.panel.opacity(0.6))
     }
 

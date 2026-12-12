@@ -104,10 +104,12 @@ const FRAMES = ["W", "U", "B", "R", "G", "multi", "land", "colorless"];
 const NAMES = { W: "Savannah Lions", U: "Air Elemental", B: "Sengir Vampire", R: "Shivan Dragon", G: "Llanowar Elves",
   multi: "Bloodbraid Elf", land: "Command Tower", colorless: "Sol Ring" };
 
-// --- 1. colors
+// --- 1. colors; the sections under them move down as the list grows
+const COLORS_H = 120 + Math.ceil(set.tokens.filter(t => t.type === "color").length / 8) * 84;
+const DOWN = Math.max(0, COLORS_H + 60 - 400);
 {
   const colors = set.tokens.filter(t => t.type === "color").sort((a, b) => a.name.localeCompare(b.name));
-  const s = section(0, 0, 1240, 120 + Math.ceil(colors.length / 8) * 84, "Colors", "Every color token, bound: Theme in the app");
+  const s = section(0, 0, 1240, COLORS_H, "Colors", "Every color token, bound: Theme in the app");
   colors.forEach((t, i) => {
     const x = 24 + (i % 8) * 150, y = 80 + Math.floor(i / 8) * 84;
     rect(s, x, y, 136, 40, { fill: "#888888", fillToken: t.name, radius: "radius.tile.corner", stroke: true, strokeOpacity: 0.15 });
@@ -134,7 +136,7 @@ function artTile(parent, x, y, frame, state) {
 }
 {
   const states = ["plain", "actionable", "selectable", "chosen", "attacked"];
-  const s = section(0, 400, 1240, 300, "Card tiles", "Illustrated style on the battlefield: size.tile.*, radius.tile.corner, border.tile.*, font.tile.artName, font.tile.strength");
+  const s = section(0, 400 + DOWN, 1240, 300, "Card tiles", "Illustrated style on the battlefield: size.tile.*, radius.tile.corner, border.tile.*, font.tile.artName, font.tile.strength");
   states.forEach((st, i) => {
     const x = 24 + i * 160;
     artTile(s, x, 90, ["G", "W", "U", "R", "B"][i], st);
@@ -158,7 +160,7 @@ function artTile(parent, x, y, frame, state) {
 
 // --- 3. text-only tiles in every frame color
 {
-  const s = section(0, 760, 1240, 200, "Frames", "Text-only tiles: color.frame.*, font.tile.name, font.tile.badges");
+  const s = section(0, 760 + DOWN, 1240, 200, "Frames", "Text-only tiles: color.frame.*, font.tile.name, font.tile.badges");
   FRAMES.forEach((f, i) => {
     const x = 24 + i * 150, w = value("size.tile.width"), h = value("size.tile.height");
     const tile = board(s, x, 80, w, h, `Frame – ${f}`, { fill: "#888888", fillToken: `color.frame.${f}`, radius: "radius.tile.corner",
@@ -171,7 +173,7 @@ function artTile(parent, x, y, frame, state) {
 
 // --- 4. mana
 {
-  const s = section(0, 1020, 600, 150, "Mana", "color.mana.*, size.mana.*");
+  const s = section(0, 1020 + DOWN, 600, 150, "Mana", "color.mana.*, size.mana.*");
   ["W", "U", "B", "R", "G", "C"].forEach((m, i) => {
     const x = 24 + i * 40;
     circle(s, x, 80, 20, { fillToken: `color.mana.${m}`, size: "size.mana.textHand" });
@@ -184,7 +186,7 @@ function artTile(parent, x, y, frame, state) {
 
 // --- 5. a seat panel
 {
-  const s = section(640, 1020, 600, 290, "Seat", "An opponent's panel: color.base.panel, radius.seat.panel, border.panelEdge, font.seat.*");
+  const s = section(640, 1020 + DOWN, 600, 290, "Seat", "An opponent's panel: color.base.panel, radius.seat.panel, border.panelEdge, font.seat.*");
   const p = board(s, 24, 80, 420, 180, "Seat panel", { fillToken: "color.base.panel", radius: "radius.seat.panel",
     stroke: "color.base.panelEdge", strokeWidth: "border.panelEdge" });
   text(p, 14, 10, "40", { size: 22, weight: 700, font: "font.seat.life", fillToken: "color.base.ink" });
@@ -197,7 +199,7 @@ function artTile(parent, x, y, frame, state) {
 
 // --- 6. a question dialog
 {
-  const s = section(0, 1370, 1240, 420, "Question dialog", "AskView: radius.dialog.*, size.dialog.width, font.dialog.*, border.dialog.chosen, font.help");
+  const s = section(0, 1370 + DOWN, 1240, 420, "Question dialog", "AskView: radius.dialog.*, size.dialog.width, font.dialog.*, border.dialog.chosen, font.help");
   const w = value("size.dialog.width");
   const d = board(s, 24, 80, w, 300, "Dialog", { fillToken: "color.base.panel", radius: "radius.dialog.corner", w: "size.dialog.width",
     stroke: "color.base.panelEdge", strokeWidth: "border.panelEdge" });
@@ -231,6 +233,64 @@ function artTile(parent, x, y, frame, state) {
     y += Math.max(42, parseFloat(t.value) + 14);
   });
   s.resize(700, y + 30);
+}
+
+// --- 8. the lobby and the overlays (DemonstrateApp.swift)
+{
+  const s = section(2060, 0, 720, 520, "Lobby and overlays", "size.lobby.*, radius.lobby.corner, font.lobby.*, font.overlay.*, font.status.*");
+  const w = value("size.lobby.width");
+  const p = board(s, 24, 80, w, 410, "Lobby panel", { fillToken: "color.base.panel", radius: "radius.lobby.corner", w: "size.lobby.width",
+    stroke: "color.base.panelEdge", strokeWidth: "border.panelEdge" });
+  text(p, 32, 28, "Demonstrate", { size: 30, weight: 700, font: "font.lobby.title", fillToken: "color.base.ink" });
+  text(p, 32, 70, "Commander, you against three AI opponents.", { size: 13, font: "font.lobby.subtitle", fillToken: "color.base.dim" });
+  text(p, 32, 112, "Opponent 1", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
+  rect(p, 130, 108, 440, 22, { fill: "#FFFFFF", opacity: 0.12, radius: "radius.dialog.row", w: "size.lobby.fieldWidth", name: "deck picker" });
+  text(p, 130, 138, "Tries out its main options before it plays. Turns take a few seconds.", { size: 11, font: "font.lobby.note", fillToken: "color.base.dim" });
+  text(p, 32, 166, "Pile-on", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
+  text(p, 130, 167, "100%", { size: 12, font: "font.lobby.pileOn.value", fillToken: "color.base.ink" });
+  text(p, 32, 200, "Card style · Show card pictures from Scryfall", { size: 12, font: "font.lobby.options", fillToken: "color.base.dim" });
+  text(p, 32, 244, "Game over", { size: 22, weight: 700, font: "font.overlay.gameOver.title", fillToken: "color.base.ink" });
+  text(p, 32, 276, "You win", { size: 15, font: "font.overlay.gameOver.winner", fillToken: "color.base.dim" });
+  text(p, 32, 300, "Estrid, the Masked lost: life total reached 0.", { size: 13, font: "font.overlay.gameOver.line", fillToken: "color.base.ink" });
+  text(p, 32, 340, "Loading the card pool…", { size: 18, weight: 600, font: "font.status.title", fillToken: "color.base.ink" });
+  text(p, 32, 368, "Forge is reading about 30,000 card scripts.", { size: 13, font: "font.status.detail", fillToken: "color.base.dim" });
+}
+
+// --- 9. booster draft (Draft.swift)
+{
+  const s = section(2060, 580, 720, 520, "Booster draft", "size.draft.pane.width, font.draft.*, color.rarity.*, radius.draft.*");
+  const p = board(s, 24, 80, value("size.draft.pane.width"), 410, "Picks pane", { fillToken: "color.base.panel", w: "size.draft.pane.width" });
+  text(p, 14, 14, "Your picks", { size: 13, weight: 600, font: "font.draft.pane.heading", fillToken: "color.base.ink" });
+  text(p, 90, 15, "12", { size: 12, font: "font.draft.picks.count", fillToken: "color.base.dim" });
+  [1, 3, 5, 2, 1, 0].forEach((n, i) => {
+    const h = Math.max(2, n / 5 * 38);
+    rect(p, 14 + i * 47, 44 + 38 - h, 41, h, { fill: "#5CC785", opacity: 0.75, fillToken: "color.base.actionable", radius: "radius.draft.curve.bar" });
+    text(p, 30 + i * 47, 86, ["≤1", "2", "3", "4", "5", "6+"][i], { size: 9, font: "font.draft.curve.label", fillToken: "color.base.dim" });
+  });
+  text(p, 14, 112, "Blue 5", { size: 11, weight: 600, font: "font.draft.picks.group", fillToken: "color.base.dim" });
+  [["common", "Deep Freeze"], ["uncommon", "Academy Journeymage"], ["rare", "Naban, Dean of Iteration"], ["mythic", "Karn, Scion of Urza"], ["special", "Firesong and Sunspeaker"]]
+    .forEach(([r, n], i) => {
+      circle(p, 14, 136 + i * 20, 5, { fillToken: `color.rarity.${r}`, size: "size.draft.picks.rarityDot" });
+      text(p, 26, 130 + i * 20, n, { size: 12, font: "font.draft.picks.name", fillToken: "color.base.ink" });
+      text(p, 230, 131 + i * 20, r, { size: 11, font: "font.draft.inspector.set", fillToken: `color.rarity.${r}` });
+    });
+  text(p, 14, 250, "Karn, Scion of Urza", { size: 15, weight: 600, font: "font.draft.inspector.name", fillToken: "color.base.ink" });
+  text(p, 14, 274, "Legendary Planeswalker — Karn", { size: 12, font: "font.draft.inspector.type", fillToken: "color.base.dim" });
+  text(p, 14, 296, "+1: Reveal the top two cards of your library.", { size: 12, font: "font.draft.inspector.text", fillToken: "color.base.ink" });
+  const x = 360;
+  text(s, x, 84, "Dominaria", { size: 18, weight: 700, font: "font.draft.pick.title", fillToken: "color.base.ink" });
+  text(s, x + 110, 87, "Pack 1 of 3, pick 5", { size: 15, weight: 600, font: "font.draft.pick.progress", fillToken: "color.base.ink" });
+  text(s, x, 116, "Click a card to choose it, click it again to take it.", { size: 12, font: "font.draft.pick.hint", fillToken: "color.base.dim" });
+  text(s, x, 156, "Build your deck", { size: 22, weight: 700, font: "font.draft.title", fillToken: "color.base.ink" });
+  text(s, x, 186, "Dominaria, 12 December", { size: 12, font: "font.draft.subtitle", fillToken: "color.base.dim" });
+  text(s, x + 190, 162, "40 cards, 17 lands", { size: 13, weight: 600, font: "font.draft.builder.count", fillToken: "color.base.actionable" });
+  text(s, x, 226, "Standings", { size: 13, weight: 600, font: "font.draft.pane.heading", fillToken: "color.base.ink" });
+  rect(s, x, 250, 320, 28, { fill: "#61A8FF", opacity: 0.18, fillToken: "color.base.chosen", radius: "radius.draft.standings.row" });
+  text(s, x + 10, 255, "1   You                 2-0      6", { size: 13, weight: 700, font: "font.draft.standings.row", fillToken: "color.base.ink" });
+  text(s, x, 288, "Three points for a win, one for a draw.", { size: 11, font: "font.draft.pane.note", fillToken: "color.base.dim" });
+  text(s, x, 328, "Round 3", { size: 12, font: "font.draft.match.round", fillToken: "color.base.dim" });
+  text(s, x, 346, "Jessica", { size: 22, weight: 700, font: "font.draft.match.opponent", fillToken: "color.base.ink" });
+  text(s, x, 384, "You beat Gavin", { size: 13, weight: 600, font: "font.draft.results.line", fillToken: "color.base.ink" });
 }
 
 return { page: page.name, shapes: page.root.children.length };

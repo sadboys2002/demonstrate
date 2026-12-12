@@ -27,6 +27,9 @@ final class Tokens {
     private(set) var numbers: [String: Double] = [:]
     /// What was wrong with the last load (a file that doesn't parse, a value that can't be read), or nil.
     private(set) var problem: String?
+    /// The override files that are there now (Application Support's tokens.json, DEMONSTRATE_TOKENS): while one is,
+    /// the app isn't showing just the values it ships with. TokenNotice says so on screen.
+    private(set) var overrides: [String] = []
 
     @ObservationIgnored let files: [URL]
     @ObservationIgnored private var stamps: [URL: Stamp] = [:]
@@ -116,6 +119,8 @@ final class Tokens {
         if colors != self.colors { self.colors = colors }
         if numbers != self.numbers { self.numbers = numbers }
         if problem != self.problem { self.problem = problem }
+        let overrides = files.dropFirst().filter { stamps[$0]?.modified != nil }.map(\.lastPathComponent)
+        if overrides != self.overrides { self.overrides = overrides }
     }
 
     /// Every token of a file, by dotted name, from the active sets in their order (later sets win).
@@ -185,6 +190,36 @@ final class Tokens {
         if s.hasSuffix("px") { s.removeLast(2) }
         if s.hasSuffix("%") { return Double(s.dropLast().trimmingCharacters(in: .whitespaces)).map { $0 / 100 } }
         return Double(s.trimmingCharacters(in: .whitespaces))
+    }
+}
+
+/// A small note in the corner of the window while the tokens aren't simply the ones the app ships with: an override
+/// file is in use (tuning with design/tokens-pull.sh, or one left behind), or a token file has a problem. Nothing
+/// shows otherwise, and never in a test run, so snapshots stay clean (DEMONSTRATE_TOKEN_NOTICE=1 shows it in one, to
+/// take its picture).
+struct TokenNotice: View {
+    private static let hidden = Prefs.testRun && ProcessInfo.processInfo.environment["DEMONSTRATE_TOKEN_NOTICE"] == nil
+
+    var body: some View {
+        let tokens = Tokens.shared
+        if !Self.hidden, tokens.problem != nil || !tokens.overrides.isEmpty {
+            let problem = tokens.problem
+            HStack(spacing: Metric.space("tokenNotice.gap", 5)) {
+                Image(systemName: problem == nil ? "paintpalette" : "exclamationmark.triangle.fill")
+                Text(problem == nil ? "Design override: \(tokens.overrides.joined(separator: ", "))"
+                                    : "Design tokens: \(problem!.split(separator: "\n").count) not read")
+            }
+            .font(.system(size: Metric.font("tokenNotice.text", 10), weight: .medium))
+            .foregroundStyle(problem == nil ? Theme.dim : Theme.danger)
+            .padding(.horizontal, Metric.space("tokenNotice.padX", 8))
+            .padding(.vertical, Metric.space("tokenNotice.padY", 3))
+            .background(Theme.panel.opacity(0.9), in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.panelEdge))
+            .help(problem ?? "The app is reading design tokens from \(tokens.overrides.joined(separator: " and ")) on top of its own. "
+                  + "design/tokens-keep.sh keeps them; deleting the file goes back to what the app ships with.")
+            .padding(Metric.space("tokenNotice.inset", 8))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
     }
 }
 

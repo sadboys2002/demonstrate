@@ -87,7 +87,7 @@ struct RootView: View {
             case .booting:
                 StatusView(title: "Loading the card pool…", detail: "Forge is reading about 30,000 card scripts. This takes 10–15 seconds.", spinning: true)
             case .failed(let message):
-                VStack(spacing: 16) {
+                VStack(spacing: Metric.space("status.retry", 16)) {
                     StatusView(title: "The game engine is not running", detail: message, spinning: false)
                     Button("Restart the engine") { engine.restart() }.controlSize(.large)
                 }
@@ -107,12 +107,12 @@ struct RootView: View {
                     Text(toast)
                         .font(.callout)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.secondary.opacity(0.3)))
+                        .padding(.horizontal, Metric.space("toast.padX", 14))
+                        .padding(.vertical, Metric.space("toast.padY", 8))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Metric.radius("toast.corner", 8)))
+                        .overlay(RoundedRectangle(cornerRadius: Metric.radius("toast.corner", 8)).stroke(.secondary.opacity(0.3)))
                         .shadow(radius: 6)
-                        .padding(.top, 10)
+                        .padding(.top, Metric.space("toast.top", 10))
                         .onTapGesture { engine.toast = nil }
                     Spacer()
                 }
@@ -128,6 +128,7 @@ struct RootView: View {
             } else if engine.status == .playing, engine.state?.mePlayer?.lost == true, !engine.watching {
                 EliminatedOverlay()
             }
+            TokenNotice()
         }
         .alert("Demonstrate", isPresented: Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })) {
             Button("OK") { engine.notice = nil }
@@ -143,10 +144,10 @@ struct StatusView: View {
     let spinning: Bool
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Metric.space("status.stack", 12)) {
             if spinning { ProgressView().controlSize(.large) }
-            Text(title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.ink)
-            Text(detail).font(.system(size: 13)).foregroundStyle(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: 460)
+            Text(title).font(.system(size: Metric.font("status.title", 18), weight: .semibold)).foregroundStyle(Theme.ink)
+            Text(detail).font(.system(size: Metric.font("status.detail", 13))).foregroundStyle(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: Metric.size("status.detailWidth", 460))
         }
     }
 }
@@ -163,38 +164,38 @@ struct GameOverOverlay: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Text("Game over").font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.ink)
+            VStack(spacing: Metric.space("overlay.stack", 14)) {
+                Text("Game over").font(.system(size: Metric.font("overlay.gameOver.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
                 Text(engine.state?.players.first { $0.won == true }?.id == engine.state?.me && engine.state?.me != nil
-                     ? "You win" : engine.winner.map { "\($0) wins" } ?? (isDraw ? "A draw" : "No winner")).font(.system(size: 15)).foregroundStyle(Theme.dim)
+                     ? "You win" : engine.winner.map { "\($0) wins" } ?? (isDraw ? "A draw" : "No winner")).font(.system(size: Metric.font("overlay.gameOver.winner", 15))).foregroundStyle(Theme.dim)
                 if isDraw, let state = engine.state, let me = state.mePlayer {
                     // one sentence, not the same one under "OUT" four times: nobody is out
-                    Text(state.lossSentence(me) ?? "").font(.system(size: 12.5)).foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.center).frame(maxWidth: 440)
+                    Text(state.lossSentence(me) ?? "").font(.system(size: Metric.font("overlay.gameOver.line", 13))).foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center).frame(maxWidth: Metric.size("overlay.gameOver.linesWidth", 440))
                 } else if let state = engine.state {
                     // how it ended for each player, in seat order
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: Metric.space("overlay.gameOver.lines", 5)) {
                         ForEach(state.players) { p in
                             if let line = p.won == true ? state.winSentence : state.lossSentence(p) {
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline, spacing: Metric.space("overlay.gameOver.lineGap", 6)) {
                                     Text(p.won == true ? "WON" : "OUT")
-                                        .font(.system(size: 9, weight: .heavy))
+                                        .font(.system(size: Metric.font("overlay.gameOver.tag", 9), weight: .heavy))
                                         .foregroundStyle(p.won == true ? Theme.actionable : Theme.danger)
-                                        .frame(width: 30, alignment: .leading)
-                                    Text(line).font(.system(size: 12.5)).foregroundStyle(Theme.ink)
+                                        .frame(width: Metric.size("overlay.gameOver.tagWidth", 30), alignment: .leading)
+                                    Text(line).font(.system(size: Metric.font("overlay.gameOver.line", 13))).foregroundStyle(Theme.ink)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
                     }
-                    .frame(maxWidth: 440, alignment: .leading)
+                    .frame(maxWidth: Metric.size("overlay.gameOver.linesWidth", 440), alignment: .leading)
                 }
                 Button(engine.backTitle) { engine.backToLobby() }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
             }
-            .padding(30)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+            .padding(Metric.space("overlay.padding", 30))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("overlay.corner", 16)).fill(Theme.panel))
         }
     }
 }
@@ -206,21 +207,21 @@ struct EliminatedOverlay: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Text("You are out of the game").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
+            VStack(spacing: Metric.space("overlay.stack", 14)) {
+                Text("You are out of the game").font(.system(size: Metric.font("overlay.eliminated.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
                 if let me = engine.state?.mePlayer, me.lossReason != nil, let why = engine.state?.lossSentence(me) {
-                    Text(why).font(.system(size: 14)).foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.center).frame(maxWidth: 420)
+                    Text(why).font(.system(size: Metric.font("overlay.eliminated.why", 13))).foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center).frame(maxWidth: Metric.size("overlay.eliminated.whyWidth", 420))
                 }
-                Text("The other players are still playing.").font(.system(size: 13)).foregroundStyle(Theme.dim)
-                HStack(spacing: 10) {
+                Text("The other players are still playing.").font(.system(size: Metric.font("overlay.eliminated.note", 13))).foregroundStyle(Theme.dim)
+                HStack(spacing: Metric.space("overlay.buttons", 10)) {
                     Button("Keep watching") { engine.watching = true }
                     Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction)
                 }
                 .controlSize(.large)
             }
-            .padding(30)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+            .padding(Metric.space("overlay.padding", 30))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("overlay.corner", 16)).fill(Theme.panel))
         }
     }
 }
@@ -233,11 +234,11 @@ struct EngineErrorOverlay: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 12) {
-                Text("The game engine hit an error").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: Metric.space("overlay.error.stack", 12)) {
+                Text("The game engine hit an error").font(.system(size: Metric.font("overlay.error.title", 18), weight: .bold)).foregroundStyle(Theme.ink)
                 Text("This game may be stuck. You can try to carry on, or go back to the lobby and start another. Details are in engine/bridge.log.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.dim).lineLimit(4).textSelection(.enabled)
+                    .font(.system(size: Metric.font("overlay.error.text", 13))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.system(size: Metric.font("overlay.error.detail", 11), design: .monospaced)).foregroundStyle(Theme.dim).lineLimit(4).textSelection(.enabled)
                 HStack {
                     Spacer()
                     Button("Carry on") { engine.crash = nil }
@@ -245,9 +246,9 @@ struct EngineErrorOverlay: View {
                 }
                 .controlSize(.large)
             }
-            .padding(24)
-            .frame(width: 520)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+            .padding(Metric.space("overlay.error.padding", 24))
+            .frame(width: Metric.size("overlay.error.width", 520))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("overlay.corner", 16)).fill(Theme.panel))
         }
     }
 }
@@ -300,14 +301,14 @@ struct LobbyView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Demonstrate").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.ink)
+        VStack(alignment: .leading, spacing: Metric.space("lobby.stack", 18)) {
+            VStack(alignment: .leading, spacing: Metric.space("lobby.titleGap", 4)) {
+                Text("Demonstrate").font(.system(size: Metric.font("lobby.title", 30), weight: .bold)).foregroundStyle(Theme.ink)
                 Text(mode == "draft"
                      ? "Booster draft: open packs with seven AI drafters, take a card from each and pass the rest on."
                      : "Commander, you against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
                        + (engine.myDecks.isEmpty ? "; import your own with Import Deck." : ", and \(engine.myDecks.count) of yours."))
-                    .font(.system(size: 13)).foregroundStyle(Theme.dim)
+                    .font(.system(size: Metric.font("lobby.subtitle", 13))).foregroundStyle(Theme.dim)
             }
             Picker("Mode", selection: $mode) {
                 Text("Commander").tag("commander")
@@ -315,17 +316,17 @@ struct LobbyView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 300)
+            .frame(width: Metric.size("lobby.modePicker", 300))
             if mode == "draft" {
                 DraftChooser()
             } else {
                 commanderLobby
             }
         }
-        .padding(32)
-        .frame(width: 640)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.panelEdge))
+        .padding(Metric.space("lobby.padding", 32))
+        .frame(width: Metric.size("lobby.width", 640))
+        .background(RoundedRectangle(cornerRadius: Metric.radius("lobby.corner", 16)).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Metric.radius("lobby.corner", 16)).strokeBorder(Theme.panelEdge))
         .sheet(item: $sheet) { which in
             switch which {
             case .importDeck(let replacing, let text):
@@ -359,7 +360,7 @@ struct LobbyView: View {
 
     /// The lobby of a Commander game: the seats, the opponents' play, the variant and the mat.
     @ViewBuilder private var commanderLobby: some View {
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+            Grid(alignment: .leading, horizontalSpacing: Metric.space("lobby.grid.columns", 14), verticalSpacing: Metric.space("lobby.grid.rows", 10)) {
                 deckRow("You", $human)
                 Divider().overlay(Theme.panelEdge)
                 deckRow("Opponent 1", $ai1)
@@ -367,73 +368,73 @@ struct LobbyView: View {
                 deckRow("Opponent 3", $ai3)
                 Divider().overlay(Theme.panelEdge)
                 GridRow(alignment: .top) {
-                    Text("Difficulty").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: 4) {
+                    Text("Difficulty").font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+                    VStack(alignment: .leading, spacing: Metric.space("lobby.noteGap", 4)) {
                         Picker("Difficulty", selection: $difficulty) {
                             ForEach(Self.difficulties, id: \.level) { Text($0.label).tag($0.level) }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(width: 300)
+                        .frame(width: Metric.size("lobby.segmented", 300))
                         Text(Self.difficulties.first { $0.level == difficulty }?.note ?? "")
-                            .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                            .font(.system(size: Metric.font("lobby.note", 11))).foregroundStyle(Theme.dim)
                     }
                 }
                 GridRow(alignment: .top) {
-                    Text("Pile-on").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 10) {
+                    Text("Pile-on").font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+                    VStack(alignment: .leading, spacing: Metric.space("lobby.noteGap", 4)) {
+                        HStack(spacing: Metric.space("lobby.pileOn.row", 10)) {
                             Slider(value: $pileOn, in: 0...200, step: 25) {
                                 Text("Pile-on")
                             } minimumValueLabel: {
-                                Text("Off").font(.system(size: 11))
+                                Text("Off").font(.system(size: Metric.font("lobby.sliderLabel", 11)))
                             } maximumValueLabel: {
-                                Text("Double").font(.system(size: 11))
+                                Text("Double").font(.system(size: Metric.font("lobby.sliderLabel", 11)))
                             }
                             .labelsHidden()
-                            .frame(width: 300)
-                            Text("\(Int(pileOn.rounded()))%").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.ink)
-                                .frame(width: 44, alignment: .leading)
+                            .frame(width: Metric.size("lobby.slider", 300))
+                            Text("\(Int(pileOn.rounded()))%").font(.system(size: Metric.font("lobby.pileOn.value", 12)).monospacedDigit()).foregroundStyle(Theme.ink)
+                                .frame(width: Metric.size("lobby.pileOn.valueWidth", 44), alignment: .leading)
                             if Int(pileOn.rounded()) != 100 {
                                 Button("Standard") { pileOn = 100 }.controlSize(.small)
                             }
                         }
-                        Text(pileOnNote).font(.system(size: 11)).foregroundStyle(Theme.dim)
-                            .fixedSize(horizontal: false, vertical: true).frame(width: 440, alignment: .leading)
+                        Text(pileOnNote).font(.system(size: Metric.font("lobby.note", 11))).foregroundStyle(Theme.dim)
+                            .fixedSize(horizontal: false, vertical: true).frame(width: Metric.size("lobby.fieldWidth", 440), alignment: .leading)
                     }
                 }
                 GridRow(alignment: .top) {
-                    Text("Variant").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: 4) {
+                    Text("Variant").font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+                    VStack(alignment: .leading, spacing: Metric.space("lobby.noteGap", 4)) {
                         Toggle("Planechase", isOn: $planechase)
                         Text(planechase ? "Each player brings ten planar cards drawn at random. Roll the planar die in your main phase: chaos sets off the plane, the planeswalker symbol moves on to the next."
                                         : "Plain Commander.")
-                            .font(.system(size: 11)).foregroundStyle(Theme.dim)
-                            .fixedSize(horizontal: false, vertical: true).frame(width: 440, alignment: .leading)
+                            .font(.system(size: Metric.font("lobby.note", 11))).foregroundStyle(Theme.dim)
+                            .fixedSize(horizontal: false, vertical: true).frame(width: Metric.size("lobby.fieldWidth", 440), alignment: .leading)
                     }
                 }
                 Divider().overlay(Theme.panelEdge)
                 GridRow(alignment: .top) {
-                    Text("Playmat").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+                    Text("Playmat").font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
                     PlaymatPicker(commander: myCommander)
                 }
             }
             if let deck = (engine.myDecks + engine.ourDecks).first(where: { $0.path == human }), !deck.tags.isEmpty {
                 // what is unusual about the deck you picked: the same tags the test runner prints
                 Text(deck.tags.keys.sorted().map { "\($0): \(deck.tags[$0]!.joined(separator: ", "))" }.joined(separator: "\n"))
-                    .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("lobby.deckTags", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             if let lastSaved {
-                Text(lastSaved).font(.system(size: 12)).foregroundStyle(Theme.actionable).fixedSize(horizontal: false, vertical: true)
+                Text(lastSaved).font(.system(size: Metric.font("lobby.saved", 12))).foregroundStyle(Theme.actionable).fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 14) {
+            HStack(spacing: Metric.space("lobby.options", 14)) {
                 Picker("Card style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
                     ForEach(TileStyle.allCases) { Text($0.label).tag($0) }
                 }
                 .fixedSize()
                 Toggle("Show card pictures from Scryfall", isOn: $showImages)
             }
-                .font(.system(size: 12)).foregroundStyle(Theme.dim)
+                .font(.system(size: Metric.font("lobby.options", 12))).foregroundStyle(Theme.dim)
             HStack {
                 Button("Import Deck…") { sheet = .importDeck(replacing: nil, text: "") }
                 Button("My Decks…") { sheet = .myDecks }.disabled(engine.myDecks.isEmpty)
@@ -461,7 +462,7 @@ struct LobbyView: View {
 
     private func deckRow(_ label: String, _ selection: Binding<String>) -> some View {
         GridRow {
-            Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+            Text(label).font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
             // a saved deck that is no longer offered (deleted, renamed, or a test's own) shows as a random precon,
             // which is what Start game makes of it anyway; the saved choice is only replaced when another is picked
             Picker(label, selection: Binding(get: { known(selection.wrappedValue) ? selection.wrappedValue : "" },
@@ -474,7 +475,7 @@ struct LobbyView: View {
                 }
             }
             .labelsHidden()
-            .frame(width: 440)
+            .frame(width: Metric.size("lobby.fieldWidth", 440))
         }
     }
 
