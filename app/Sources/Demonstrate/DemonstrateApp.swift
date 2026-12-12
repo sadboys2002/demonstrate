@@ -9,7 +9,7 @@ enum Prefs {
     static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
                             "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
                             "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT", "DEMONSTRATE_PLAYMAT", "DEMONSTRATE_PLAYMAT_OPPONENTS",
-                            "DEMONSTRATE_EMOTES", "DEMONSTRATE_DRAFT"]
+                            "DEMONSTRATE_EMOTES", "DEMONSTRATE_DRAFT", "DEMONSTRATE_MENU"]
     /// The app runs under a test hook (or a settings domain named by hand).
     static let testRun: Bool = {
         let env = ProcessInfo.processInfo.environment
@@ -93,15 +93,14 @@ struct RootView: View {
         ZStack {
             Theme.table.ignoresSafeArea()
             switch engine.status {
-            case .booting:
-                StatusView(title: "Loading the card pool…", detail: "Forge is reading about 30,000 card scripts. This takes 10–15 seconds.", spinning: true)
+            case .booting, .lobby:
+                // the menu is there at once; Play waits for the card pool
+                MainMenuView()
             case .failed(let message):
                 VStack(spacing: Metric.space("status.retry", 16)) {
                     StatusView(title: "The game engine is not running", detail: message, spinning: false)
                     Button("Restart the engine") { engine.restart() }.controlSize(.large)
                 }
-            case .lobby:
-                LobbyView()
             case .starting:
                 StatusView(title: "Shuffling up…", detail: "", spinning: true)
             case .drafting:
@@ -257,7 +256,7 @@ struct EngineErrorOverlay: View {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(alignment: .leading, spacing: Metric.space("overlay.error.stack", 12)) {
                 Text("The game engine hit an error").font(.system(size: Metric.font("overlay.error.title", 18), weight: .bold)).foregroundStyle(Theme.ink)
-                Text("This game may be stuck. You can try to carry on, or go back to the lobby and start another. Details are in engine/bridge.log.")
+                Text("This game may be stuck. You can try to carry on, or go back to the menu and start another. Details are in engine/bridge.log.")
                     .font(.system(size: Metric.font("overlay.error.text", 13))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 Text(detail).font(.system(size: Metric.font("overlay.error.detail", 11), design: .monospaced)).foregroundStyle(Theme.dim).lineLimit(4).textSelection(.enabled)
                 HStack {
@@ -274,7 +273,8 @@ struct EngineErrorOverlay: View {
     }
 }
 
-struct LobbyView: View {
+/// Play > Commander: the seats, the opponents' play and the variant of a Commander game (a page of the main menu).
+struct CommanderSetup: View {
     @EnvironmentObject var engine: Engine
     @AppStorage("lobby.human") private var human = ""
     @AppStorage("lobby.ai1") private var ai1 = ""
@@ -283,13 +283,6 @@ struct LobbyView: View {
     @AppStorage("lobby.aiLevel") private var difficulty = "normal"
     @AppStorage("lobby.pileOn") private var pileOn = 100.0
     @AppStorage("lobby.planechase") private var planechase = false
-    /// "commander" or "draft": what the lobby sets up.
-    @AppStorage("lobby.mode") private var mode = "commander"
-    @AppStorage("showCardImages") private var showImages = true
-    @ObservedObject private var tiles = TileSettings.shared
-    @State private var sheet: LobbySheet?
-    /// What the last import did, shown under the seats until the next one.
-    @State private var lastSaved: String?
 
     private static let random = "Random precon"
     /// How much the opponents play out before each move, weakest first (see Main.start in the bridge).
@@ -310,76 +303,16 @@ struct LobbyView: View {
         }
     }
 
-    enum LobbySheet: Identifiable {
-        case importDeck(replacing: String?, text: String)
-        case myDecks
-        var id: String {
-            switch self {
-            case .importDeck(let r, _): return "import:" + (r ?? "")
-            case .myDecks: return "myDecks"
-            }
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.space("lobby.stack", 18)) {
-            VStack(alignment: .leading, spacing: Metric.space("lobby.titleGap", 4)) {
-                Text("Demonstrate").font(.system(size: Metric.font("lobby.title", 30), weight: .bold)).foregroundStyle(Theme.ink)
-                Text(mode == "draft"
-                     ? "Booster draft: open packs with seven AI drafters, take a card from each and pass the rest on."
-                     : "Commander, you against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
-                       + (engine.myDecks.isEmpty ? "; import your own with Import Deck." : ", and \(engine.myDecks.count) of yours."))
-                    .font(.system(size: Metric.font("lobby.subtitle", 13))).foregroundStyle(Theme.dim)
-            }
-            Picker("Mode", selection: $mode) {
-                Text("Commander").tag("commander")
-                Text("Booster Draft").tag("draft")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: Metric.size("lobby.modePicker", 300))
-            if mode == "draft" {
-                DraftChooser()
-            } else {
-                commanderLobby
-            }
-        }
-        .padding(Metric.space("lobby.padding", 32))
-        .frame(width: Metric.size("lobby.width", 640))
-        .background(RoundedRectangle(cornerRadius: Metric.radius("lobby.corner", 16)).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: Metric.radius("lobby.corner", 16)).strokeBorder(Theme.panelEdge))
-        .sheet(item: $sheet) { which in
-            switch which {
-            case .importDeck(let replacing, let text):
-                ImportSheet(replacing: replacing, initialText: text) { saved in
-                    human = saved.path ?? human
-                    lastSaved = savedSentence(saved)
-                    engine.pilotSaved(saved)
-                }
-                .environmentObject(engine)
-            case .myDecks:
-                MyDecksSheet { name in
-                    sheet = nil
-                    // the import sheet opens once this one has gone
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .importDeck(replacing: name, text: "") }
-                }
-                .environmentObject(engine)
-            }
-        }
-        .onAppear {
-            if let text = engine.pilotImportText {
-                engine.pilotImportText = nil
-                mode = "commander"
-                sheet = .importDeck(replacing: nil, text: text)
-            } else if engine.pilotOpenMyDecks {
-                engine.pilotOpenMyDecks = false
-                mode = "commander"
-                sheet = .myDecks
-            }
+            Text("You against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
+                 + (engine.myDecks.isEmpty ? "." : ", and \(engine.myDecks.count) of yours."))
+                .font(.system(size: Metric.font("lobby.subtitle", 13))).foregroundStyle(Theme.dim)
+            commanderLobby
         }
     }
 
-    /// The lobby of a Commander game: the seats, the opponents' play, the variant and the mat.
+    /// The seats, the opponents' play and the variant.
     @ViewBuilder private var commanderLobby: some View {
             Grid(alignment: .leading, horizontalSpacing: Metric.space("lobby.grid.columns", 14), verticalSpacing: Metric.space("lobby.grid.rows", 10)) {
                 deckRow("You", $human)
@@ -434,31 +367,13 @@ struct LobbyView: View {
                             .fixedSize(horizontal: false, vertical: true).frame(width: Metric.size("lobby.fieldWidth", 440), alignment: .leading)
                     }
                 }
-                Divider().overlay(Theme.panelEdge)
-                GridRow(alignment: .top) {
-                    Text("Playmat").font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    PlaymatPicker(commander: myCommander)
-                }
             }
             if let deck = (engine.myDecks + engine.ourDecks).first(where: { $0.path == human }), !deck.tags.isEmpty {
                 // what is unusual about the deck you picked: the same tags the test runner prints
                 Text(deck.tags.keys.sorted().map { "\($0): \(deck.tags[$0]!.joined(separator: ", "))" }.joined(separator: "\n"))
                     .font(.system(size: Metric.font("lobby.deckTags", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
-            if let lastSaved {
-                Text(lastSaved).font(.system(size: Metric.font("lobby.saved", 12))).foregroundStyle(Theme.actionable).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: Metric.space("lobby.options", 14)) {
-                Picker("Card style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
-                    ForEach(TileStyle.allCases) { Text($0.label).tag($0) }
-                }
-                .fixedSize()
-                Toggle("Show card pictures from Scryfall", isOn: $showImages)
-            }
-                .font(.system(size: Metric.font("lobby.options", 12))).foregroundStyle(Theme.dim)
             HStack {
-                Button("Import Deck…") { sheet = .importDeck(replacing: nil, text: "") }
-                Button("My Decks…") { sheet = .myDecks }.disabled(engine.myDecks.isEmpty)
                 Spacer()
                 Button("Start game") {
                     engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
@@ -469,16 +384,6 @@ struct LobbyView: View {
                 .controlSize(.large)
                 .disabled(engine.decks.isEmpty)
             }
-    }
-
-    private func savedSentence(_ s: DeckSaved) -> String {
-        let name = s.name ?? "the deck"
-        guard s.replaced == true, let ch = s.changes else { return "Saved “\(name)” to My decks; it is in your seat." }
-        var parts: [String] = []
-        if let c = ch.commander { parts.append("commander \(c)") }
-        if !ch.added.isEmpty { parts.append("added " + ch.added.joined(separator: ", ")) }
-        if !ch.removed.isEmpty { parts.append("removed " + ch.removed.joined(separator: ", ")) }
-        return "Replaced “\(name)”: " + (parts.isEmpty ? "no cards changed." : parts.joined(separator: "; ") + ".")
     }
 
     private func deckRow(_ label: String, _ selection: Binding<String>) -> some View {
@@ -500,11 +405,6 @@ struct LobbyView: View {
         }
     }
 
-    /// The commander of the deck in my seat, when the lobby knows it (my decks and test decks), for the mat's preview.
-    private var myCommander: String? {
-        (engine.myDecks + engine.ourDecks).first { $0.path == human }?.commanders.first
-    }
-
     private func known(_ choice: String) -> Bool {
         engine.decks.contains(choice) || (engine.ourDecks + engine.myDecks).contains { $0.path == choice }
     }
@@ -518,9 +418,11 @@ struct LobbyView: View {
 ///   DEMONSTRATE_AUTOSTART=1         start a game with the first four precons as soon as the engine is ready (2: the next four...)
 ///   DEMONSTRATE_PLANECHASE=1       with AUTOSTART: a game of Planechase
 ///   DEMONSTRATE_DECK=<name>         with AUTOSTART: my deck is that one from decks/ or My decks ("Atraxa Superfriends [B2]")
-///   DEMONSTRATE_IMPORT=<file>       open the import sheet with that file's text in the lobby
+///   DEMONSTRATE_MENU=<page>         open the main menu on that page: play, commander, draft, stats, manage, decks, cubes, playmats, settings;
+///                                   quick-commander or quick-draft presses that Quickplay row
+///   DEMONSTRATE_IMPORT=<file>       open the import sheet with that file's text (over Manage > Decks)
 ///   DEMONSTRATE_IMPORT_SAVE=1       with IMPORT: save it once the check has no errors (2: and start a game with it in my seat)
-///   DEMONSTRATE_MY_DECKS_SHEET=1    open the My decks sheet in the lobby
+///   DEMONSTRATE_MY_DECKS_SHEET=1    open Manage > Decks on the first imported deck
 ///   DEMONSTRATE_LOBBY_DUMP=<json>   write the lobby's deck groups, the latest import check and save there whenever they change
 ///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
 ///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25; later if the card pool is still loading) and quit

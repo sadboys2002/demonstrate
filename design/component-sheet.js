@@ -237,20 +237,25 @@ function artTile(parent, x, y, frame, state) {
   s.resize(700, y + 30);
 }
 
-// --- 8. the lobby and the overlays (DemonstrateApp.swift)
+// --- 8. the main menu, the Commander setup and the overlays (MainMenu.swift, DemonstrateApp.swift)
 {
-  const s = section(2060, 0, 720, 520, "Lobby and overlays", "size.lobby.*, radius.lobby.corner, font.lobby.*, font.overlay.*, font.status.*");
-  const w = value("size.lobby.width");
-  const p = board(s, 24, 80, w, 410, "Lobby panel", { fillToken: "color.base.panel", radius: "radius.lobby.corner", w: "size.lobby.width",
+  const s = section(2060, 0, 720, 520, "Main menu and overlays", "size.menu.pane, font.menu.*, radius.menu.row, font.lobby.*, font.overlay.*, font.status.*");
+  const w = value("size.menu.pane");
+  const p = board(s, 24, 80, w, 410, "Menu pane", { fillToken: "color.base.panel", w: "size.menu.pane",
     stroke: "color.base.panelEdge", strokeWidth: "border.panelEdge" });
-  text(p, 32, 28, "Demonstrate", { size: 30, weight: 700, font: "font.lobby.title", fillToken: "color.base.ink" });
-  text(p, 32, 70, "Commander, you against three AI opponents.", { size: 13, font: "font.lobby.subtitle", fillToken: "color.base.dim" });
-  text(p, 32, 112, "Opponent 1", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
-  rect(p, 130, 108, 440, 22, { fill: "#FFFFFF", opacity: 0.12, radius: "radius.dialog.row", w: "size.lobby.fieldWidth", name: "deck picker" });
-  text(p, 130, 138, "Tries out its main options before it plays. Turns take a few seconds.", { size: 11, font: "font.lobby.note", fillToken: "color.base.dim" });
-  text(p, 32, 166, "Pile-on", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
-  text(p, 130, 167, "100%", { size: 12, font: "font.lobby.pileOn.value", fillToken: "color.base.ink" });
-  text(p, 32, 200, "Card style · Show card pictures from Scryfall", { size: 12, font: "font.lobby.options", fillToken: "color.base.dim" });
+  text(p, 32, 14, "‹ Main menu", { size: 13, weight: 600, font: "font.menu.back", fillToken: "color.base.dim" });
+  text(p, 32, 34, "Play", { size: 22, weight: 700, font: "font.menu.pageTitle", fillToken: "color.base.ink" });
+  // a row's fill is a wash of white, which a bound fill can't be
+  rect(p, 32, 72, w - 64, 54, { fill: "#FFFFFF", opacity: 0.05, radius: "radius.menu.row", stroke: "color.base.panelEdge",
+    strokeWidth: "border.panelEdge", name: "menu row" });
+  text(p, 50, 80, "Commander Quickplay", { size: 18, weight: 600, font: "font.menu.row.title", fillToken: "color.base.ink" });
+  text(p, 50, 104, "A random precon for you and three AI opponents", { size: 12, font: "font.menu.row.detail", fillToken: "color.base.dim" });
+  text(p, 32, 140, "Opponent 1", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
+  rect(p, 130, 136, 440, 22, { fill: "#FFFFFF", opacity: 0.12, radius: "radius.dialog.row", w: "size.lobby.fieldWidth", name: "deck picker" });
+  text(p, 130, 164, "Tries out its main options before it plays. Turns take a few seconds.", { size: 11, font: "font.lobby.note", fillToken: "color.base.dim" });
+  text(p, 32, 190, "Pile-on", { size: 13, weight: 600, font: "font.lobby.label", fillToken: "color.base.ink" });
+  text(p, 130, 191, "100%", { size: 12, font: "font.lobby.pileOn.value", fillToken: "color.base.ink" });
+  text(p, 32, 216, "You against three AI opponents.", { size: 13, font: "font.lobby.subtitle", fillToken: "color.base.dim" });
   text(p, 32, 244, "Game over", { size: 22, weight: 700, font: "font.overlay.gameOver.title", fillToken: "color.base.ink" });
   text(p, 32, 276, "You win", { size: 15, font: "font.overlay.gameOver.winner", fillToken: "color.base.dim" });
   text(p, 32, 300, "Estrid, the Masked lost: life total reached 0.", { size: 13, font: "font.overlay.gameOver.line", fillToken: "color.base.ink" });

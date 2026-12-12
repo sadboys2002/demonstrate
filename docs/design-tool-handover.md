@@ -29,8 +29,9 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | 2, the rest | The lobby, overlays and draft screens (`DemonstrateApp.swift`, `Draft.swift`) read tokens; rarity colors are tokens; `TokenNotice` shows on screen when an override is in use or a token file has a problem; the sheet has lobby and draft sections | 58d25c4 |
 | Review | The app and the scan read Penpot arithmetic (`{scale.font.11} * 1.5`); a snapshot waits for the card pool; the pull checks the certificate | 02aa9ae, 718704c |
 | 5 | The tuning panel (`TuningPanel.swift`): Design > Tuning Panel (Option-Command-T) or `DEMONSTRATE_TUNE=1` | 29d3550 |
+| Menu | The main menu (`MainMenu.swift`) in place of the lobby: Play, Stats, Manage, Settings in a right-hand pane, with `menu.*` tokens; the sheet's lobby section redrawn as the menu pane; nine menu screens in `snap-screens.py` | see `git log` |
 
-- **The token file** holds 726 tokens: 36 colors, 650 roles and 40 scale steps. Type sizes, spacing and radii point at
+- **The token file** holds 756 tokens: 36 colors, 679 roles and 41 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
   at the last pull (2026-12-12).
 - **The installed app** in `~/Applications/Demonstrate.app` is version 29d3550, with everything up to the tuning
@@ -61,7 +62,7 @@ Either way:
 - To undo: Reset All in the panel or delete the override file; `design/tokens-push.sh` puts Penpot back to the
   repo's values (`--dry-run` shows what it would change first).
 - After changing `Metric` calls in code: run `design/tokens-scan.py --write`, then `design/tokens-push.sh`.
-- To refresh the reference screens: `swift build -c release` in `app/`, then `design/snap-screens.py` (about 6 min),
+- To refresh the reference screens: `swift build -c release` in `app/`, then `design/snap-screens.py` (about 9 min),
   then `design/screens-upload.py`.
 - To redraw the sheet: `design/penpot-mcp.py code design/component-sheet.js`.
 

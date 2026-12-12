@@ -41,6 +41,7 @@ import forge.util.NameGenerator;
  * card each and pass the rest, three packs in all. Forge does the drafting, the AI's picks (its pick rankings, then
  * its colors) and the AI's 40-card decks; this class runs it without Forge's dialogs and talks to the app:
  *
+ *                  {"t":"cubeImport","text":"...","name":"..."[,"replace":true]}   answered by cubeSaved, then draftSets
  *   app -> engine: {"t":"draftSets"}                         answered by {"t":"draftSets","sets":[...],"cubes":[...]}
  *                  {"t":"draftStart","id":"set:DOM"|"cube:<file>"[,"seed":N]}   answered by the first draftPack
  *                  {"t":"draftPick","card":i}   i: the card's place in the pack as sent; answered by the next
@@ -116,6 +117,13 @@ final class Draft {
             try {
                 switch (type) {
                     case "draftSets" -> wire.send(sets());
+                    case "cubeImport" -> {
+                        JsonObject saved = importCube(cmd);
+                        wire.send(saved);
+                        if (saved.get("ok").getAsBoolean()) {
+                            wire.send(sets());
+                        }
+                    }
                     case "draftStart" -> wire.send(start(cmd));
                     case "draftPick" -> wire.send(pick(cmd));
                     case "draftSuggest" -> wire.send(suggest(cmd));
@@ -186,7 +194,130 @@ final class Draft {
                 System.err.println("[bridge] draft: could not read " + f.getName() + ": " + ex);
             }
         }
+        File[] mine = myCubesDir().listFiles((d, n) -> n.endsWith(MY_CUBE));
+        if (mine != null) {
+            java.util.Arrays.sort(mine, Comparator.comparing(f -> f.getName().toLowerCase()));
+            for (File f : mine) {
+                try {
+                    CustomLimited c = myCube(f);
+                    if (c != null) {
+                        out.put(MINE + f.getName(), c);
+                    }
+                } catch (RuntimeException ex) {
+                    System.err.println("[bridge] draft: could not read " + f.getName() + ": " + ex);
+                }
+            }
+        }
         return out;
+    }
+
+    // ------------------------------------------------------------------ cubes of one's own
+
+    /** A cube's id starts with this after "cube:" when it is one the player imported. */
+    private static final String MINE = "mine:";
+    private static final String MY_CUBE = ".cube.txt";
+    /** Eight drafters open three packs of fifteen. */
+    private static final int CUBE_MIN = BoosterDraft.N_PLAYERS * 3 * 15;
+
+    /** Where imported cubes are kept: "<count> <card name>" a line, the cube's name in the file's name. */
+    static File myCubesDir() {
+        String other = System.getenv("DEMONSTRATE_MY_CUBES");
+        return other != null && !other.isBlank() ? new File(other) : new File(ForgeConstants.USER_DIR, "demonstrate-cubes");
+    }
+
+    /** The cards of a list, a card a line with or without a count; names Forge does not know go to unknown. */
+    private static forge.deck.CardPool readCube(List<String> lines, List<String> unknown) {
+        forge.deck.CardPool pool = new forge.deck.CardPool();
+        java.util.regex.Pattern counted = java.util.regex.Pattern.compile("^(\\d{1,3})\\s*[xX]?\\s+(.+)$");
+        for (String raw : lines) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("//") || line.startsWith("[")) {
+                continue;
+            }
+            int n = 1;
+            java.util.regex.Matcher m = counted.matcher(line);
+            if (m.matches()) {
+                n = Integer.parseInt(m.group(1));
+                line = m.group(2).trim();
+            }
+            // "Card Name (SET) 123", "Card Name [SET]" and Forge's "Card Name|SET": the name alone
+            String name = DeckImport.lookup(line);
+            if (name == null) {
+                name = DeckImport.lookup(line.replaceAll("\\s*[(\\[|].*$", ""));
+            }
+            PaperCard card = name == null ? null : FModel.getMagicDb().getCommonCards().getCard(name);
+            if (card == null) {
+                unknown.add(line);
+            } else {
+                pool.add(card, n);
+            }
+        }
+        return pool;
+    }
+
+    private static CustomLimited myCube(File f) {
+        forge.deck.CardPool pool = readCube(FileUtil.readFile(f), new ArrayList<>());
+        if (pool.countAll() < CUBE_MIN) {
+            return null;
+        }
+        String name = f.getName().substring(0, f.getName().length() - MY_CUBE.length());
+        CustomLimited c = new CustomLimited(name, List.of(org.apache.commons.lang3.tuple.ImmutablePair.of("Any", 15)));
+        c.setCardPool(pool);
+        c.setNumPacks(3);
+        c.setNumPlayers(BoosterDraft.N_PLAYERS);
+        c.setSingleton(true);
+        c.setCustomRankingsFile("rankings_cubecobra.txt");
+        return c;
+    }
+
+    /**
+     * {"t":"cubeImport","text":"...","name":"...","replace":bool} -> {"t":"cubeSaved","ok":bool,...}: reads a list of
+     * card names (CubeCobra's plain text export, or any list with a card a line), and keeps it when it has enough
+     * cards for eight drafters. Names Forge does not know are left out and listed in the answer.
+     */
+    static JsonObject importCube(JsonObject cmd) {
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "cubeSaved");
+        o.addProperty("ok", false);
+        String text = cmd.has("text") ? cmd.get("text").getAsString() : "";
+        String name = DeckImport.cleanName(cmd.has("name") ? cmd.get("name").getAsString() : "");
+        if (name.equals("Imported deck")) {
+            name = "Imported cube";
+        }
+        List<String> unknown = new ArrayList<>();
+        forge.deck.CardPool pool = readCube(List.of(text.split("\\R")), unknown);
+        o.addProperty("name", name);
+        o.addProperty("cards", pool.countAll());
+        JsonArray u = new JsonArray();
+        unknown.stream().limit(40).forEach(u::add);
+        o.add("unknown", u);
+        o.addProperty("unknownCount", unknown.size());
+        if (pool.countAll() < CUBE_MIN) {
+            o.addProperty("message", "A cube needs at least " + CUBE_MIN + " cards for eight drafters; this list has "
+                    + pool.countAll() + " that Forge knows" + (unknown.isEmpty() ? "." : ", and " + unknown.size() + " it does not."));
+            return o;
+        }
+        File f = new File(myCubesDir(), name + MY_CUBE);
+        if (f.exists() && !(cmd.has("replace") && cmd.get("replace").getAsBoolean())) {
+            o.addProperty("exists", true);
+            o.addProperty("message", "A cube called “" + name + "” is already saved.");
+            return o;
+        }
+        StringBuilder sb = new StringBuilder();
+        Map<String, Integer> byName = new LinkedHashMap<>();
+        pool.forEach(e -> byName.merge(e.getKey().getName(), e.getValue(), Integer::sum));
+        byName.forEach((n, c) -> sb.append(c).append(' ').append(n).append('\n'));
+        try {
+            myCubesDir().mkdirs();
+            java.nio.file.Files.writeString(f.toPath(), sb.toString(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException ex) {
+            o.addProperty("message", "Could not save the cube: " + ex.getMessage());
+            return o;
+        }
+        o.addProperty("ok", true);
+        o.addProperty("id", "cube:" + MINE + f.getName());
+        o.addProperty("path", f.getAbsolutePath());
+        return o;
     }
 
     static JsonObject sets() {
@@ -221,6 +352,10 @@ final class Draft {
             s.addProperty("packSize", cube.getSealedProductTemplate().getNumberOfCardsExpected());
             s.addProperty("cards", cube.getCardPool().countAll());
             s.addProperty("players", cube.getNumPlayers() == 0 ? BoosterDraft.N_PLAYERS : cube.getNumPlayers());
+            if (en.getKey().startsWith(MINE)) {
+                s.addProperty("mine", true);
+                s.addProperty("path", new File(myCubesDir(), en.getKey().substring(MINE.length())).getAbsolutePath());
+            }
             c.add(s);
         }
         o.add("cubes", c);

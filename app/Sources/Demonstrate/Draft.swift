@@ -116,6 +116,9 @@ struct DraftSet: Decodable, Identifiable, Hashable {
     var packSize: Int?
     var cards: Int?
     var players: Int?
+    /// A cube the player imported (Manage > Cubes), and its file.
+    var mine: Bool?
+    var path: String?
 
     var isCube: Bool { id.hasPrefix("cube:") }
     var year: String { String((date ?? "").prefix(4)) }
@@ -296,6 +299,18 @@ struct DraftSuggestion: Decodable, Equatable {
     var colors: String
 }
 
+/// What importing a cube did (Manage > Cubes).
+struct CubeSaved: Decodable, Equatable {
+    var ok: Bool
+    var name: String?
+    var cards: Int?
+    var unknown: [String]?
+    var unknownCount: Int?
+    var exists: Bool?
+    var message: String?
+    var path: String?
+}
+
 struct DraftSavedMessage: Decodable, Equatable {
     var ok: Bool
     var name: String?
@@ -309,6 +324,26 @@ extension Engine {
     /// Asks for the list of sets and cubes once; it does not change while the app runs.
     func requestDraftSets() {
         if draftSets == nil { send(["t": "draftSets"]) }
+    }
+
+    /// The list again, after a cube was imported or deleted.
+    func reloadDraftSets() { send(["t": "draftSets"]) }
+
+    /// Reads a list of card names as a cube of one's own; the answer comes as cubeSaved, then the list again.
+    func importCube(text: String, name: String, replace: Bool = false) {
+        cubeSaved = nil
+        send(["t": "cubeImport", "text": text, "name": name, "replace": replace])
+    }
+
+    /// Moves an imported cube to the Trash; nil when it worked.
+    func deleteCube(path: String) -> String? {
+        do {
+            try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+        } catch {
+            return error.localizedDescription
+        }
+        reloadDraftSets()
+        return nil
     }
 
     func startDraft(id: String, seed: Int? = nil) {
@@ -361,10 +396,10 @@ extension Engine {
 
     /// Where leaving a game goes: the lobby, or back to the draft's deck builder or tournament.
     var backTitle: String {
-        !draftGame ? "Back to the lobby" : draftScreen == .tournament ? "Back to the tournament" : "Back to the deck"
+        !draftGame ? "Back to the menu" : draftScreen == .tournament ? "Back to the tournament" : "Back to the deck"
     }
     var backTitleCaps: String {
-        !draftGame ? "Back to the Lobby" : draftScreen == .tournament ? "Back to the Tournament" : "Back to the Deck"
+        !draftGame ? "Back to the Menu" : draftScreen == .tournament ? "Back to the Tournament" : "Back to the Deck"
     }
 
     private func resetDraft() {
@@ -603,7 +638,7 @@ struct DraftView: View {
         } else if let error = engine.draftError {
             VStack(spacing: Metric.space("status.retry", 16)) {
                 StatusView(title: "The draft could not go on", detail: error, spinning: false)
-                Button("Back to the lobby") { engine.leaveDraft() }.controlSize(.large)
+                Button("Back to the menu") { engine.leaveDraft() }.controlSize(.large)
             }
         } else {
             StatusView(title: "Opening the packs…", detail: "", spinning: true)
@@ -1366,7 +1401,7 @@ struct TournamentView: View {
                     .font(.system(size: Metric.font("draft.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
                 Text("\(tournament.me.text) after \(tournament.rounds) rounds, \(ordinal(place)) of \(tournament.standings.count).")
                     .font(.system(size: Metric.font("draft.match.result", 13))).foregroundStyle(Theme.ink)
-                Text("The draft and your deck stay saved. Open them again from Your drafts in the lobby to build again or play practice games.")
+                Text("The draft and your deck stay saved. Open them again from Play > Draft > Your Drafts to build again or play practice games.")
                     .font(.system(size: Metric.font("draft.match.note", 12))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             if let e = engine.draftError {

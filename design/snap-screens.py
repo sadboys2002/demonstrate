@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Takes a 2x picture of every screen of the app, for the Reference page in Penpot (design/screens-upload.py).
 
-It runs the app with its test hooks (DEMONSTRATE_SNAPSHOT, _SCRIPT, _MY_DECKS_SHEET, _IMPORT, _PLANECHASE, _DRAFT); the
+It runs the app with its test hooks (DEMONSTRATE_SNAPSHOT, _SCRIPT, _MENU, _IMPORT, _PLANECHASE, _DRAFT); the
 app's behaviour doesn't change. Each picture goes to build/screens/<name>.png, and build/screens/screens.json lists
 them with a title, in order, with the build's version and the date.
 
 usage: design/snap-screens.py [--app <binary>] [name ...]
   --app   the app to run (default app/.build/release/Demonstrate; build it first with `swift build -c release`)
   names   only these screens (default all); see SCREENS below
-Takes about six minutes for all of them. A picture is never of the loading screen: the app waits for the card pool. Test runs leave your settings and decks alone (Prefs.testRun)."""
+Takes about nine minutes for all of them. A picture is never of the loading screen: the app waits for the card pool. Test runs leave your settings and decks alone (Prefs.testRun)."""
 import datetime, json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -37,8 +37,15 @@ def snap(name):
 
 # name, title, how: ("window", hooks, seconds) | ("script", hooks, steps) ; "@name" in a script is a picture's path
 SCREENS = [
-    ("lobby", "Lobby", ("window", {}, 20)),   # the card pool takes 10-15 s to load; 12 caught the loading screen
-    ("my-decks", "My Decks", ("window", {"DEMONSTRATE_MY_DECKS_SHEET": "1"}, 20)),
+    ("menu", "Main menu", ("window", {"DEMONSTRATE_MENU": "main"}, 20)),
+    ("menu-play", "Menu: Play", ("window", {"DEMONSTRATE_MENU": "play"}, 20)),
+    ("lobby", "Menu: Play > Commander", ("window", {"DEMONSTRATE_MENU": "commander"}, 20)),
+    ("menu-stats", "Menu: Stats", ("window", {"DEMONSTRATE_MENU": "stats"}, 20)),
+    ("menu-manage", "Menu: Manage", ("window", {"DEMONSTRATE_MENU": "manage"}, 20)),
+    ("my-decks", "Menu: Manage > Decks", ("window", {"DEMONSTRATE_MENU": "decks"}, 20)),
+    ("menu-cubes", "Menu: Manage > Cubes", ("window", {"DEMONSTRATE_MENU": "cubes"}, 20)),
+    ("menu-playmats", "Menu: Manage > Playmats", ("window", {"DEMONSTRATE_MENU": "playmats"}, 20)),
+    ("menu-settings", "Menu: Settings", ("window", {"DEMONSTRATE_MENU": "settings"}, 20)),
     ("import", "Deck import", ("window", {"DEMONSTRATE_IMPORT": "@deck"}, 20)),
     ("game", "Game: main phase (illustrated cards)", ("script", {}, game(snap("game")))),
     ("game-scan", "Game: card scans", ("script", {}, game(snap("game-scan"), tiles="scan"))),
@@ -56,7 +63,7 @@ SCREENS = [
     *[(f"ask-{k}", f"Question: {k}", ("script", {}, game({"ask": k}, {"sleep": 1.5}, snap(f"ask-{k}"))))
       for k in ("choose", "distribute", "order", "confirm", "input")],
     ("planechase", "Planechase", ("script", {"DEMONSTRATE_PLANECHASE": "1"}, [{"sleep": 4}, snap("planechase"), {"quit": True}])),
-    ("draft-lobby", "Booster Draft: choosing a set or cube", ("window", {"DEMONSTRATE_DRAFT": "chooser"}, 28)),
+    ("draft-lobby", "Menu: Play > Draft", ("window", {"DEMONSTRATE_DRAFT": "chooser"}, 28)),
     ("draft-pick", "Booster Draft: picking, four picks in", ("window", {
         "DEMONSTRATE_DRAFT": "set:DOM", "DEMONSTRATE_DRAFT_SEED": "11", "DEMONSTRATE_DRAFT_PICKS": "4"}, 40)),
     ("draft-deck", "Booster Draft: deck builder", ("window", {

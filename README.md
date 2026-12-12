@@ -11,7 +11,22 @@ which runs as a hidden child process; everything you see is SwiftUI.
 ./run.sh
 ```
 
-The engine takes 10–15 seconds to load the card pool. Then the lobby picks a deck for you and for each opponent.
+The app opens on its **main menu**: the game's name on the left, and on the right a pane with **Play**, **Stats**,
+**Manage** and **Settings**. A row opens its page in the same pane; **Back**, at the pane's top left (or Escape), goes
+up again. The engine takes 10–15 seconds to load the card pool, and the rows that need it wait for that.
+
+- **Play:** **Commander Quickplay** starts a game at once with a random precon in every seat, at the difficulty and
+  pile-on last set. **Draft Quickplay** starts a booster draft of a random set, among those Forge has pick rankings
+  for. **Commander** and **Draft** open a page to set the game up first.
+- **Stats:** laid out for games played and how the AI opponents did. Nothing is recorded yet.
+- **Manage:** **Decks** (import, rename, re-import and delete your Commander decks), **Cubes** (import and delete
+  draft sets of your own) and **Playmats** (add, use and delete pictures of your own).
+- **Settings:** card style, card pictures, the playmat and its strength, animations, emotes and keyword icons. The
+  same settings are under Demonstrate > Settings (⌘,).
+
+After a game the menu is on the page the game was started from.
+
+**Play > Commander** picks a deck for you and for each opponent.
 Each menu has three groups: **My decks** (decks you imported), **Test decks** (the edge-case decks in `decks/`)
 and **Precons** (Forge's bundled Commander precons). Any deck can go in any seat, an AI's included.
 
@@ -42,7 +57,7 @@ signed with a developer ID and notarized. It is a copy: rebuild it after changin
 
 ### Importing a deck
 
-**Import Deck…** in the lobby takes a decklist pasted in, opened from a file or dropped on the text box. It reads plain
+**Import Deck…** under Manage > Decks takes a decklist pasted in, opened from a file or dropped on the text box. It reads plain
 text (`1 Sol Ring`, `1x Sol Ring`), Moxfield and Archidekt exports, MTGO and Arena lists and Forge `.dck` files. Set
 codes, collector numbers, foil and etched markers (`*F*`, `*E*`, `(F)`) and Archidekt's categories and tags are
 allowed. Split cards and double-faced cards can be written with `//` or a single `/`, or by either face's name. Each card line goes
@@ -69,7 +84,7 @@ The checks update as you type:
   well (`AI:RemoveDeck`, which only matters when an AI plays the deck), the companion, and anything left out or skipped.
 
 Saved decks are `.dck` files in `engine/user/decks/commander/`, Forge's own folder for Commander decks. It is
-git-ignored and no rebuild touches it, so the decks outlive both. They are listed in the lobby at once; no restart
+git-ignored and no rebuild touches it, so the decks outlive both. They are listed under Play > Commander at once; no restart
 is needed. Saving under a name that is taken replaces that deck, and the sheet first shows the cards added and removed.
 
 **My Decks…** shows each imported deck's list and checks. From there you can rename a deck, re-import it (paste the
@@ -157,7 +172,7 @@ Then run `bridge/build.sh`.
 
 ## Card styles
 
-Settings (⌘,), the lobby and the Game menu choose how cards are drawn: **Illustrated** (the default: name, art crop,
+Settings (in the main menu, or ⌘,) and the Game menu choose how cards are drawn: **Illustrated** (the default: name, art crop,
 mana cost, power/toughness), **Card scans** (the printed card at 63:88) or **Text only**. Pictures come from Scryfall,
 looked up a board at a time and cached in `engine/cache/demonstrate-images`; tokens and face-down cards are always
 drawn. A new style is a case in `TileStyle` and a face in `CardTile` (`app/Sources/Demonstrate/CardViews.swift`).
@@ -172,7 +187,7 @@ icon for its name; past six on a tile (four on a scan) the rest is a "+n". Setti
 
 ## Playmats
 
-Each player's side of the table lies on a **playmat**, chosen in the lobby or in Settings: your commander's art (the
+Each player's side of the table lies on a **playmat**, chosen in Settings: your commander's art (the
 default), one of fifteen pictures Forge ships in `res/skins/default` (villages, landscapes, a throne room, slate...),
 the art of any card by name, or a picture of your own, which is copied into
 `~/Library/Application Support/Demonstrate/playmats` so it stays when the original moves. The opponents get their
@@ -202,7 +217,7 @@ of its controller's permanents vanished from every zone, or a new card where two
 
 ## Planechase
 
-The lobby's **Variant** row turns on Planechase for the next game (CR 901): each player brings a planar deck of ten
+The **Variant** row of Play > Commander turns on Planechase for the next game (CR 901): each player brings a planar deck of ten
 different planar cards drawn at random, at most two of them phenomena (`Planechase.planarDeck` in the bridge, drawn
 with the game's dice so a seeded game gets the same decks). Forge runs the rest: the plane face up sits with
 whoever's turn it is, its chaos ability, planeswalking, phenomena, and the AI rolling its own die. The side pane shows
@@ -214,8 +229,8 @@ up, my die, the rolls this turn and each planar deck's size; the rolls themselve
 
 ## Booster draft
 
-The lobby's **Booster Draft** switch lists what can be drafted: the sets Forge has boosters for, newest first, and
-its cubes, with a search box (name, set code or year). **Start draft** opens three packs for you and seven AI
+**Play > Draft** lists what can be drafted: the sets Forge has boosters for, newest first, and
+its cubes and yours, with a search box (name, set code or year). **Start draft** opens three packs for you and seven AI
 drafters. The pick screen lays the pack out as large as the window allows with every card in view (Scryfall's scan
 of the printing being drafted, or its text). Click a card to choose it, click it again or press Return to take it.
 The side pane shows the card under the pointer, your picks by color, a color count and the mana curve of your
@@ -232,17 +247,26 @@ matches are decided at once, by a coin flip weighted by Forge's ratings of the t
 the tournament** shows the new standings; a game left before its end doesn't count and is played again. **Edit
 Deck** goes back to the deck builder between rounds. At the end the screen shows your place and record.
 **Play** beside the tournament starts a practice game against any drafter, which doesn't count.
-Every draft is kept: **Your Drafts** in the lobby lists them with how far their tournaments got, and **Open**
+Every draft is kept: **Your Drafts** on that page lists them with how far their tournaments got, and **Open**
 brings one back, into its tournament if one is going on or over, else into the deck builder with the deck as saved.
 A tournament left halfway carries on from there, after a restart too.
+
+**Cubes of your own** come in under Manage > Cubes: **Import Cube…** reads a list with a card a line, with or without
+a count (CubeCobra's plain text export, or a Forge `.dck`). A cube needs at least 360 cards, enough for eight drafters
+to open three packs of fifteen. Names Forge doesn't know are left out and listed. The cube is kept as a text file in
+`engine/user/demonstrate-cubes/` and drafts as a singleton cube, the AI picking by Forge's CubeCobra rankings.
+Deleting one moves its file to the Trash; drafts made from it stay saved.
 
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
 start a game, play itself to a turn and save a picture of its window (see `DebugPilot`).
 `DEMONSTRATE_DECK="Atraxa Superfriends [B2]"` puts a deck from `decks/` or My decks in your seat of that game.
-`DEMONSTRATE_IMPORT=<file>` opens the import sheet with that list in the lobby; `DEMONSTRATE_IMPORT_SAVE=1` saves it
-once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_DECKS_SHEET=1` opens My decks.
+`DEMONSTRATE_IMPORT=<file>` opens the import sheet with that list, over Manage > Decks; `DEMONSTRATE_IMPORT_SAVE=1` saves it
+once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_DECKS_SHEET=1` opens Manage > Decks on the first deck.
+`DEMONSTRATE_MENU=<page>` opens the main menu on a page (`play`, `commander`, `draft`, `stats`, `manage`, `decks`,
+`cubes`, `playmats`, `settings`); `quick-commander` and `quick-draft` press that Quickplay row.
+`DEMONSTRATE_MY_CUBES=<folder>` keeps imported cubes in another folder.
 `DEMONSTRATE_LOBBY_DUMP=<json>` writes the lobby's deck groups, the import check, the save and the game's first state
 there. `DEMONSTRATE_MY_DECKS=<folder>` keeps imported decks in another folder (the bridge reads it; the tests use
 their own). `DEMONSTRATE_CLASSPATH=<file>` runs a bridge built elsewhere. With a sheet open, `DEMONSTRATE_SNAPSHOT`
@@ -252,8 +276,8 @@ run (`commander`, `forge:adv_bg_forest.jpg`, `card:Llanowar Elves`, `file:/path.
 how often the opponents emote; `always` reacts to every trigger at once, for tests. Script steps `{"emote": "👋"}` and
 `{"emotes": "/path.json"}` show one of mine and write the game's emotes so far; `{"animations": "/path.json"}` writes
 the animations played so far. `DEMONSTRATE_PLANECHASE=1` makes the AUTOSTART game one of Planechase; the script's
-`dump` then also writes the plane, the rolls and the latest roll. `DEMONSTRATE_DRAFT=chooser` opens the lobby on
-Booster Draft; `DEMONSTRATE_DRAFT=set:DOM` (or `cube:<file>`) starts that draft, seeded by `DEMONSTRATE_DRAFT_SEED`,
+`dump` then also writes the plane, the rolls and the latest roll. `DEMONSTRATE_DRAFT=chooser` opens the menu on
+Play > Draft; `DEMONSTRATE_DRAFT=set:DOM` (or `cube:<file>`) starts that draft, seeded by `DEMONSTRATE_DRAFT_SEED`,
 with `DEMONSTRATE_DRAFT_PICKS=<n>|all` taking the first card of each pack, `DEMONSTRATE_DRAFT_SAVE=1` saving the
 suggested deck, `DEMONSTRATE_DRAFT_PLAY=<seat>` then playing it against that drafter,
 `DEMONSTRATE_DRAFT_TOURNAMENT=start|play|all` starting the tournament after the save (`play` also plays round 1,

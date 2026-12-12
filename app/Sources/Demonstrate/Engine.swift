@@ -47,6 +47,7 @@ final class Engine: ObservableObject {
     /// Booster draft (Draft.swift, Draft.java in the bridge): what can be drafted, the pack in front of me, the
     /// finished draft, and whether a pick is on its way to the engine.
     @Published var draftSets: DraftSets?
+    @Published var cubeSaved: CubeSaved?
     @Published var draftPack: DraftPack?
     @Published var draftDone: DraftDone?
     @Published var draftError: String?
@@ -344,6 +345,9 @@ final class Engine: ObservableObject {
             case "draftSets":
                 let m = try decoder.decode(DraftSets.self, from: line)
                 DispatchQueue.main.async { self.draftSets = m }
+            case "cubeSaved":
+                let m = try decoder.decode(CubeSaved.self, from: line)
+                DispatchQueue.main.async { self.cubeSaved = m }
             case "draftPack":
                 let m = try decoder.decode(DraftPack.self, from: line)
                 DispatchQueue.main.async {

@@ -16,6 +16,9 @@
           kept over a restart of the engine, over at the end with consistent standings; the saved drafts list and
           a saved draft opened again with my deck
   cube    a cube drafted to the end
+  mycube  a cube of one's own (Manage > Cubes): a list of names imported, the name Forge doesn't know left out and
+          listed, the cube listed as mine with its file, the same name refused, a list too short refused, Forge's
+          Name|SET lines read, and the cube drafted to the end
   errors  a pick with no draft going on, a set Forge has no boosters for
   app     the app (DEMONSTRATE_DRAFT): the lobby's Booster Draft list, the pick screen four picks in, a draft to
           the end into the deck builder, which opens on Forge's suggestion and saves it; Play against a drafter,
@@ -28,6 +31,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = f"{ROOT}/build/draft_test"
 os.makedirs(OUT, exist_ok=True)
 os.environ.setdefault("BRIDGE_STDERR", f"{OUT}/bridge.stderr")
+# imported cubes go to a folder of the test's own, never to the user's
+MY_CUBES = os.environ.setdefault("DEMONSTRATE_MY_CUBES", f"{OUT}/cubes")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from combat_test import Bridge, check
 
@@ -163,6 +168,36 @@ def main(parts):
         check(len(done["drafters"]) == cube["players"] - 1 and all(len(d["deck"]) >= 40 for d in done["drafters"]),
               f"{len(done['drafters'])} AI decks of 40 or more")
         check(len(set(names(done["pool"]))) == len(done["pool"]) or not cube.get("singleton", True), "a singleton cube gives no card twice")
+
+    if "mycube" in parts:
+        print("mycube")
+        shutil.rmtree(MY_CUBES, ignore_errors=True)
+        src = next(f for f in sorted(os.listdir(f"{ROOT}/engine/res/cube")) if "Pauper" in f)
+        lines = [l.strip() for l in open(f"{ROOT}/engine/res/cube/{src}") if l[:1].isdigit()]
+        plain = "\n".join(l.split("|")[0].split(" ", 1)[1] for l in lines)   # a name a line, as CubeCobra exports
+        b.send({"t": "cubeImport", "text": plain + "\nNot A Real Card\n", "name": "Draft test cube"})
+        m = reply(b, ("cubeSaved",))
+        check(m["ok"] and m["cards"] == len(lines) and m["unknown"] == ["Not A Real Card"],
+              f"a list of {len(lines)} names is saved; the unknown name is left out and listed")
+        mine = [c for c in reply(b, ("draftSets",))["cubes"] if c.get("mine")]
+        check(len(mine) == 1 and mine[0]["name"] == "Draft test cube" and os.path.isfile(mine[0]["path"]) and mine[0]["cards"] == len(lines),
+              "the list comes again with the cube marked as mine, with its file")
+        b.send({"t": "cubeImport", "text": plain, "name": "Draft test cube"})
+        m = reply(b, ("cubeSaved",))
+        check(not m["ok"] and m.get("exists"), f"the same name again is refused: {m.get('message')}")
+        b.send({"t": "cubeImport", "text": plain, "name": "Draft test cube", "replace": True})
+        m = reply(b, ("cubeSaved",)); reply(b, ("draftSets",))
+        check(m["ok"], "and saved when told to replace it")
+        b.send({"t": "cubeImport", "text": "\n".join(plain.split("\n")[:100]), "name": "Small"})
+        m = reply(b, ("cubeSaved",))
+        check(not m["ok"] and not os.path.exists(f"{MY_CUBES}/Small.cube.txt"), f"100 cards are refused: {m.get('message')}")
+        b.send({"t": "cubeImport", "text": "\n".join(lines), "name": "Forge style"})
+        m = reply(b, ("cubeSaved",)); reply(b, ("draftSets",))
+        check(m["ok"] and m["cards"] == len(lines), "Forge's Name|SET lines are read")
+        packs, picks, done = draft(b, mine[0]["id"], 5)
+        forget(done)
+        check(len(packs) == 45 and len(done["pool"]) == 45, "the cube drafts to the end: 45 picks")
+        shutil.rmtree(MY_CUBES, ignore_errors=True)
 
     if "errors" in parts:
         print("errors")
@@ -477,4 +512,4 @@ def app():
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["sets", "draft", "seed", "deck", "game", "tournament", "cube", "errors", "app"])
+    main(sys.argv[1:] or ["sets", "draft", "seed", "deck", "game", "tournament", "cube", "mycube", "errors", "app"])

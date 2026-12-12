@@ -72,8 +72,17 @@
           "$value": "3"
         }
       },
+      "menu": {
+        "playmat": {
+          "inUse": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "borderWidth",
+            "$value": "2"
+          }
+        }
+      },
       "panelEdge": {
-        "$description": "Used in CardViews.swift (1), DeckImportViews.swift (1), GameView.swift (1)",
+        "$description": "Used in CardViews.swift (1), DeckImportViews.swift (1), GameView.swift (1), MainMenu.swift (2)",
         "$type": "borderWidth",
         "$value": "1"
       },
@@ -853,7 +862,7 @@
           "$value": "{scale.font.11}"
         },
         "label": {
-          "$description": "Used in DemonstrateApp.swift (5)",
+          "$description": "Used in DemonstrateApp.swift (4)",
           "$type": "fontSizes",
           "$value": "{scale.font.13}"
         },
@@ -862,22 +871,12 @@
           "$type": "fontSizes",
           "$value": "{scale.font.11}"
         },
-        "options": {
-          "$description": "Used in DemonstrateApp.swift (1)",
-          "$type": "fontSizes",
-          "$value": "{scale.font.12}"
-        },
         "pileOn": {
           "value": {
             "$description": "Used in DemonstrateApp.swift (1)",
             "$type": "fontSizes",
             "$value": "{scale.font.12}"
           }
-        },
-        "saved": {
-          "$description": "Used in DemonstrateApp.swift (1)",
-          "$type": "fontSizes",
-          "$value": "{scale.font.12}"
         },
         "sliderLabel": {
           "$description": "Used in DemonstrateApp.swift (2)",
@@ -888,11 +887,6 @@
           "$description": "Used in DemonstrateApp.swift (1)",
           "$type": "fontSizes",
           "$value": "{scale.font.13}"
-        },
-        "title": {
-          "$description": "Used in DemonstrateApp.swift (1)",
-          "$type": "fontSizes",
-          "$value": "{scale.font.30}"
         }
       },
       "log": {
@@ -931,31 +925,113 @@
           "$value": "{scale.font.11}"
         }
       },
+      "menu": {
+        "back": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "empty": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "hero": {
+          "note": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "subtitle": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.15}"
+          },
+          "title": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.30}"
+          }
+        },
+        "item": {
+          "title": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.15}"
+          }
+        },
+        "note": {
+          "$description": "Used in MainMenu.swift (10)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "pageTitle": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.22}"
+        },
+        "playmat": {
+          "name": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          }
+        },
+        "row": {
+          "detail": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "icon": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "title": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.18}"
+          }
+        },
+        "sectionTitle": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "stats": {
+          "label": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "line": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "value": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.22}"
+          }
+        }
+      },
       "myDecks": {
         "failure": {
-          "$description": "Used in DeckImportViews.swift (1)",
+          "$description": "Used in MainMenu.swift (1)",
           "$type": "fontSizes",
           "$value": "{scale.font.12}"
         },
         "folder": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "fontSizes",
-          "$value": "{scale.font.11}"
-        },
-        "listDetail": {
-          "$description": "Used in DeckImportViews.swift (1)",
+          "$description": "Used in MainMenu.swift (3)",
           "$type": "fontSizes",
           "$value": "{scale.font.11}"
         },
         "subtitle": {
-          "$description": "Used in DeckImportViews.swift (1)",
+          "$description": "Used in MainMenu.swift (1)",
           "$type": "fontSizes",
           "$value": "{scale.font.12}"
-        },
-        "title": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "fontSizes",
-          "$value": "{scale.font.18}"
         }
       },
       "offBoard": {
@@ -1708,18 +1784,18 @@
           "$value": "{scale.radius.2}"
         }
       },
-      "lobby": {
-        "corner": {
-          "$description": "Used in DemonstrateApp.swift (2)",
-          "$type": "borderRadius",
-          "$value": "{scale.radius.16}"
-        }
-      },
       "meld": {
         "label": {
           "$description": "Used in Animations.swift (1)",
           "$type": "borderRadius",
           "$value": "{scale.radius.4}"
+        }
+      },
+      "menu": {
+        "row": {
+          "$description": "Used in MainMenu.swift (7)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
         }
       },
       "overlay": {
@@ -1743,7 +1819,7 @@
       },
       "playmat": {
         "preview": {
-          "$description": "Used in Playmats.swift (3)",
+          "$description": "Used in MainMenu.swift (2), Playmats.swift (3)",
           "$type": "borderRadius",
           "$value": "{scale.radius.6}"
         }
@@ -1998,6 +2074,11 @@
           "$description": "Scale step: 4",
           "$type": "spacing",
           "$value": "4"
+        },
+        "40": {
+          "$description": "Scale step: 40",
+          "$type": "spacing",
+          "$value": "40"
         },
         "5": {
           "$description": "Scale step: 5",
@@ -2487,11 +2568,6 @@
           "$type": "sizing",
           "$value": "440"
         },
-        "modePicker": {
-          "$description": "Used in DemonstrateApp.swift (1)",
-          "$type": "sizing",
-          "$value": "300"
-        },
         "pileOn": {
           "valueWidth": {
             "$description": "Used in DemonstrateApp.swift (1)",
@@ -2508,11 +2584,6 @@
           "$description": "Used in DemonstrateApp.swift (1)",
           "$type": "sizing",
           "$value": "300"
-        },
-        "width": {
-          "$description": "Used in DemonstrateApp.swift (1)",
-          "$type": "sizing",
-          "$value": "640"
         }
       },
       "mana": {
@@ -2547,28 +2618,44 @@
           "$value": "12"
         }
       },
+      "menu": {
+        "hero": {
+          "noteHeight": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "sizing",
+            "$value": "18"
+          }
+        },
+        "pane": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "sizing",
+          "$value": "620"
+        },
+        "playmat": {
+          "picture": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "sizing",
+            "$value": "96"
+          },
+          "tile": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "sizing",
+            "$value": "170"
+          }
+        },
+        "stats": {
+          "empty": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "sizing",
+            "$value": "60"
+          }
+        }
+      },
       "myBoard": {
         "seatWidth": {
           "$description": "Used in GameView.swift (1)",
           "$type": "sizing",
           "$value": "210"
-        }
-      },
-      "myDecks": {
-        "height": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "sizing",
-          "$value": "640"
-        },
-        "listWidth": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "sizing",
-          "$value": "270"
-        },
-        "width": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "sizing",
-          "$value": "900"
         }
       },
       "offBoard": {
@@ -3469,16 +3556,6 @@
           "$type": "spacing",
           "$value": "{scale.space.4}"
         },
-        "options": {
-          "$description": "Used in DemonstrateApp.swift (1)",
-          "$type": "spacing",
-          "$value": "{scale.space.14}"
-        },
-        "padding": {
-          "$description": "Used in DemonstrateApp.swift (1)",
-          "$type": "spacing",
-          "$value": "{scale.space.32}"
-        },
         "pileOn": {
           "row": {
             "$description": "Used in DemonstrateApp.swift (1)",
@@ -3490,11 +3567,6 @@
           "$description": "Used in DemonstrateApp.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.18}"
-        },
-        "titleGap": {
-          "$description": "Used in DemonstrateApp.swift (1)",
-          "$type": "spacing",
-          "$value": "{scale.space.4}"
         }
       },
       "log": {
@@ -3545,6 +3617,147 @@
           "$value": "{scale.space.1}"
         }
       },
+      "menu": {
+        "empty": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.24}"
+        },
+        "header": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "hero": {
+          "loading": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "padding": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.40}"
+          },
+          "stack": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          }
+        },
+        "item": {
+          "padY": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          }
+        },
+        "manage": {
+          "buttons": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          },
+          "result": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          },
+          "stack": {
+            "$description": "Used in MainMenu.swift (3)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          }
+        },
+        "pane": {
+          "padding": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.32}"
+          },
+          "stack": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.18}"
+          }
+        },
+        "playmat": {
+          "grid": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "lines": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          }
+        },
+        "row": {
+          "gap": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "lines": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.3}"
+          },
+          "padX": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.18}"
+          },
+          "padY": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.14}"
+          }
+        },
+        "rows": {
+          "$description": "Used in MainMenu.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "stats": {
+          "linePadX": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "linePadY": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "rows": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "sections": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.18}"
+          },
+          "tile": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "tileLines": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          },
+          "tiles": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          }
+        }
+      },
       "myBoard": {
         "columns": {
           "$description": "Used in GameView.swift (1)",
@@ -3559,42 +3772,17 @@
       },
       "myDecks": {
         "buttons": {
-          "$description": "Used in DeckImportViews.swift (1)",
+          "$description": "Used in MainMenu.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.8}"
         },
-        "empty": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "spacing",
-          "$value": "{scale.space.10}"
-        },
-        "footer": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "spacing",
-          "$value": "{scale.space.12}"
-        },
-        "header": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "spacing",
-          "$value": "{scale.space.3}"
-        },
-        "listLines": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "spacing",
-          "$value": "{scale.space.2}"
-        },
         "loading": {
-          "$description": "Used in DeckImportViews.swift (1)",
+          "$description": "Used in MainMenu.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.30}"
         },
-        "padding": {
-          "$description": "Used in DeckImportViews.swift (1)",
-          "$type": "spacing",
-          "$value": "{scale.space.18}"
-        },
         "sections": {
-          "$description": "Used in DeckImportViews.swift (1)",
+          "$description": "Used in MainMenu.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.12}"
         }

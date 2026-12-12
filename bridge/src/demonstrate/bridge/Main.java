@@ -221,7 +221,7 @@ public final class Main {
                 wire.send(o);
             }
             case "importCheck", "deckView", "importSave", "deckRename", "myDecks" -> deckCommand(type, cmd);
-            case "draftSets", "draftStart", "draftPick", "draftSuggest", "draftSave", "draftList", "draftOpen", "draftTournament" -> Draft.command(type, cmd, wire);
+            case "draftSets", "cubeImport", "draftStart", "draftPick", "draftSuggest", "draftSave", "draftList", "draftOpen", "draftTournament" -> Draft.command(type, cmd, wire);
             // test hook: an uncaught exception on a game thread, to see that it reaches the app
             case "crashTest" -> forge.util.ThreadUtil.invokeInGameThread(() -> {
                 throw new IllegalStateException("crash test");
