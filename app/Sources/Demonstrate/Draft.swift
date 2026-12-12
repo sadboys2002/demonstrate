@@ -149,8 +149,24 @@ struct Drafter: Decodable, Identifiable {
 struct DraftDone: Decodable {
     var name: String
     var file: String?
+    /// The set the basic lands are taken from.
+    var landSet: String?
     var pool: [DraftCard]
     var drafters: [Drafter]
+}
+
+struct DraftSuggestion: Decodable, Equatable {
+    var name: String
+    var main: [DraftCard]
+    var basics: [String: Int]
+    var colors: String
+}
+
+struct DraftSavedMessage: Decodable, Equatable {
+    var ok: Bool
+    var name: String?
+    var cards: Int?
+    var message: String?
 }
 
 // MARK: - engine
@@ -185,6 +201,23 @@ extension Engine {
         draftDone = nil
         draftError = nil
         draftWaiting = false
+        draftSuggestion = nil
+        draftSaved = nil
+    }
+
+    /// Asks Forge to build a deck from my pool; the answer comes as draftSuggestion.
+    func suggestDraftDeck() {
+        guard let d = draftDone else { return }
+        draftSuggestion = nil
+        send(["t": "draftSuggest", "name": d.name, "landSet": d.landSet ?? ""])
+    }
+
+    /// Saves my deck: those cards of my pool and these basic lands; the answer comes as draftSaved.
+    func saveDraftDeck(_ cards: [DraftCard], basics: [String: Int]) {
+        guard let d = draftDone else { return }
+        draftSaved = nil
+        send(["t": "draftSave", "name": d.name, "landSet": d.landSet ?? "", "basics": basics,
+              "main": cards.map { ["name": $0.name, "set": $0.set, "number": $0.number ?? ""] }])
     }
 }
 
@@ -306,7 +339,7 @@ struct DraftView: View {
         if let pack = engine.draftPack {
             DraftPickView(pack: pack)
         } else if let done = engine.draftDone {
-            DraftDoneView(done: done)
+            DeckBuilderView(done: done)
         } else if let error = engine.draftError {
             VStack(spacing: 16) {
                 StatusView(title: "The draft could not go on", detail: error, spinning: false)
@@ -603,75 +636,234 @@ struct ManaCurve: View {
     }
 }
 
-/// The end of the draft. Building a deck from the pool comes in phase 3 of the plan; until then this shows the pool
-/// and the AI drafters' decks.
-struct DraftDoneView: View {
+/// Building my deck from the pool after the draft: the deck in columns by mana value, the rest of the pool below it as
+/// the sideboard, basic lands added by count. A click moves a card between the two. Forge can suggest a deck to start
+/// from, and checks the deck by its limited rules when it is saved.
+struct DeckBuilderView: View {
     @EnvironmentObject var engine: Engine
     let done: DraftDone
-    @State private var inspected: DraftCard?
+    /// Places in `pool` of the cards in the deck.
+    @State private var deck: Set<Int> = []
+    @State private var basics: [String: Int] = [:]
+    @State private var hovered: DraftCard?
+    @State private var filter: DraftGroup?
+    /// The deck as it was last saved, to tell unsaved changes.
+    @State private var savedAs: String?
+    @State private var confirmLeave = false
+    @State private var asked = false
+
+    static let basicNames = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+    static let basicSymbols = ["Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest": "G"]
+    private static let columns = ["≤1", "2", "3", "4", "5", "6+"]
+
+    /// My picks without the basic lands: those come free, in any number.
+    private var pool: [DraftCard] { done.pool.filter { !$0.type.contains("Basic") } }
+    private var draftedBasics: Int { done.pool.count - pool.count }
+    private var deckCards: [DraftCard] { deck.sorted().map { pool[$0] } }
+    private var basicCount: Int { basics.values.reduce(0, +) }
+    private var total: Int { deck.count + basicCount }
+    private var signature: String { deck.sorted().map(String.init).joined(separator: ",") + "|" + Self.basicNames.map { "\(basics[$0] ?? 0)" }.joined(separator: ",") }
+    private var unsaved: Bool { savedAs != signature && total > 0 }
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Draft finished").font(.system(size: 24, weight: .bold)).foregroundStyle(Theme.ink)
-                    Text("Saved as “\(done.name)” in Forge's draft folder. Building your deck from these \(done.pool.count) cards comes next; the app cannot do it yet.")
-                        .font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                }
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), alignment: .top)], alignment: .leading, spacing: 14) {
-                        ForEach(DraftGroup.allCases, id: \.self) { g in
-                            let cards = done.pool.filter { $0.group == g }.sorted { ($0.cmc, $0.name) < ($1.cmc, $1.name) }
-                            if !cards.isEmpty {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 5) {
-                                        if let s = g.symbol { ManaCostView(symbols: [s], size: 12) }
-                                        Text("\(g.title) \(cards.count)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
-                                    }
-                                    ForEach(Array(cards.enumerated()), id: \.offset) { _, c in
-                                        HStack(spacing: 6) {
-                                            Circle().fill(c.rarityColor).frame(width: 5, height: 5)
-                                            Text(c.name).font(.system(size: 12)).foregroundStyle(Theme.ink).lineLimit(1)
-                                            Spacer(minLength: 4)
-                                            ManaCostView(symbols: c.costSymbols, size: 10)
-                                        }
-                                        .contentShape(Rectangle())
-                                        .onTapGesture { inspected = c }
-                                    }
-                                }
-                                .padding(10)
-                                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                deckColumns
+                Divider().overlay(Theme.panelEdge)
+                sideboard
+            }
+            .padding(16)
+            Divider().overlay(Theme.panelEdge)
+            pane.frame(width: 310)
+        }
+        .onChange(of: engine.draftSuggestion) { _, s in
+            guard let s else { return }
+            apply(s)
+            if engine.pilotSaveDeck {
+                engine.pilotSaveDeck = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { engine.saveDraftDeck(deckCards, basics: basics) }
+            }
+        }
+        .onChange(of: engine.draftSaved) { _, r in if r?.ok == true { savedAs = signature } }
+        .task(id: done.name) {
+            for c in pool { c.loadImage() }
+            // a first deck to start from, once: Forge's suggestion
+            if !asked { asked = true; engine.suggestDraftDeck() }
+        }
+        .alert("Leave without saving?", isPresented: $confirmLeave) {
+            Button("Leave", role: .destructive) { engine.leaveDraft() }
+            Button("Keep building", role: .cancel) {}
+        } message: {
+            Text("The draft itself is saved; the changes to your deck since it was last saved are not.")
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Build your deck").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(done.name).font(.system(size: 12)).foregroundStyle(Theme.dim)
+            }
+            Spacer()
+            Text(countText)
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                .foregroundStyle(total >= 40 ? Theme.actionable : Theme.ink)
+            Button("Suggest a Deck") { engine.suggestDraftDeck() }
+                .help("Forge builds 40 cards from your pool in its two best colors by its rankings")
+            Button("Clear") { deck = []; basics = [:] }.disabled(total == 0)
+            Button("Save Deck") { engine.saveDraftDeck(deckCards, basics: basics) }
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(total == 0)
+            Button("Back to the Lobby") { if unsaved { confirmLeave = true } else { engine.leaveDraft() } }
+        }
+    }
+
+    private var countText: String {
+        let lands = basicCount + deckCards.filter(\.land).count
+        let need = total < 40 ? " · \(40 - total) to go" : ""
+        return "\(total) cards, \(lands) lands\(need)"
+    }
+
+    /// The deck in columns by mana value, lands last, each column a stack of overlapping cards.
+    private var deckColumns: some View {
+        let width: CGFloat = 112
+        let strip: CGFloat = 24
+        return ScrollView([.vertical, .horizontal]) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(0..<7, id: \.self) { col in
+                    let cards = deck.sorted().filter { i in
+                        let c = pool[i]
+                        return col == 6 ? c.land : (!c.land && min(max(c.cmc, 1), 6) - 1 == col)
+                    }.sorted { (pool[$0].colors, pool[$0].name) < (pool[$1].colors, pool[$1].name) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(col == 6 ? "Lands \(cards.count + basicCount)" : "\(Self.columns[col])  \(cards.count)")
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
+                        VStack(spacing: -(width * 88 / 63 - strip)) {
+                            ForEach(cards, id: \.self) { i in
+                                card(pool[i], width: width) { deck.remove(i) }
                             }
                         }
+                        if col == 6 && basicCount > 0 {
+                            Text(Self.basicNames.filter { (basics[$0] ?? 0) > 0 }.map { "\(basics[$0]!) \($0)" }.joined(separator: "\n"))
+                                .font(.system(size: 11)).foregroundStyle(Theme.ink)
+                        }
                     }
-                }
-                HStack {
-                    ManaCurve(cards: done.pool).frame(width: 260)
-                    Spacer()
-                    Button("Back to the Lobby") { engine.leaveDraft() }
-                        .keyboardShortcut(.defaultAction)
-                        .controlSize(.large)
+                    .frame(width: width, alignment: .topLeading)
                 }
             }
-            .padding(20)
-            Divider().overlay(Theme.panelEdge)
-            VStack(alignment: .leading, spacing: 10) {
-                DraftInspector(card: inspected).frame(height: 330, alignment: .top)
-                Divider().overlay(Theme.panelEdge)
-                Text("The other drafters").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-                ForEach(done.drafters) { d in
-                    HStack(spacing: 6) {
-                        Text(d.name).font(.system(size: 12)).foregroundStyle(Theme.ink)
-                        Spacer()
-                        ManaCostView(symbols: d.colors.map(String.init), size: 11)
-                    }
+            .padding(.bottom, 4)
+            .overlay {
+                if total == 0 {
+                    Text("Click a card in the sideboard to add it, or use Suggest a Deck.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.dim)
+                }
+            }
+        }
+        .frame(minHeight: 200, maxHeight: .infinity)
+        .layoutPriority(1)
+    }
+
+    private var sideboard: some View {
+        let rest = pool.indices.filter { !deck.contains($0) && (filter == nil || pool[$0].group == filter) }
+            .sorted { (pool[$0].group.rawValue, pool[$0].cmc, pool[$0].name) < (pool[$1].group.rawValue, pool[$1].cmc, pool[$1].name) }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Sideboard \(pool.count - deck.count)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                if draftedBasics > 0 {
+                    Text("(\(draftedBasics) basic lands drafted left out: basics are free)").font(.system(size: 11)).foregroundStyle(Theme.dim)
                 }
                 Spacer()
+                chip(nil, "All")
+                ForEach(DraftGroup.allCases, id: \.self) { g in
+                    if pool.contains(where: { $0.group == g }) { chip(g, g.symbol == nil ? g.title : nil) }
+                }
             }
-            .padding(14)
-            .frame(width: 310)
-            .background(Theme.panel.opacity(0.6))
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 110), spacing: 8)], alignment: .leading, spacing: 8) {
+                    ForEach(rest, id: \.self) { i in
+                        card(pool[i], width: 100) { deck.insert(i) }
+                    }
+                }
+            }
         }
+        .frame(height: 290)
+    }
+
+    private func chip(_ g: DraftGroup?, _ label: String?) -> some View {
+        Button {
+            filter = g
+        } label: {
+            HStack(spacing: 3) {
+                if let s = g?.symbol { ManaCostView(symbols: [s], size: 11) }
+                if let label { Text(label).font(.system(size: 11)) }
+            }
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(filter == g ? Theme.chosen.opacity(0.3) : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.ink)
+        .help(g?.title ?? "Every color")
+    }
+
+    private func card(_ c: DraftCard, width: CGFloat, action: @escaping () -> Void) -> some View {
+        DraftCardFace(card: c, width: width)
+            .onHover { inside in
+                if inside { hovered = c } else if hovered == c { hovered = nil }
+            }
+            .onTapGesture(perform: action)
+    }
+
+    private var pane: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DraftInspector(card: hovered).frame(height: 330, alignment: .top)
+            Divider().overlay(Theme.panelEdge)
+            Text("Basic lands").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+            ForEach(Self.basicNames, id: \.self) { name in
+                HStack(spacing: 8) {
+                    ManaCostView(symbols: [Self.basicSymbols[name]!], size: 13)
+                    Text(name).font(.system(size: 12)).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Stepper(value: Binding(get: { basics[name] ?? 0 }, set: { basics[name] = max(0, $0) }), in: 0...40) {
+                        Text("\(basics[name] ?? 0)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.ink).frame(width: 22, alignment: .trailing)
+                    }
+                }
+            }
+            Divider().overlay(Theme.panelEdge)
+            HStack {
+                Text("Spells by mana value").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
+                Spacer()
+                ColorTally(cards: deckCards)
+            }
+            ManaCurve(cards: deckCards)
+            if let r = engine.draftSaved {
+                Text(r.message ?? (r.ok ? "Saved." : "Not saved."))
+                    .font(.system(size: 12)).foregroundStyle(r.ok ? Theme.actionable : Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if unsaved {
+                Text("Not saved yet.").font(.system(size: 12)).foregroundStyle(Theme.dim)
+            }
+            if savedAs == signature {
+                Text("Playing it against the other drafters comes next.").font(.system(size: 11)).foregroundStyle(Theme.dim)
+            }
+            Spacer()
+        }
+        .padding(14)
+        .background(Theme.panel.opacity(0.6))
+    }
+
+    /// Forge's suggestion as my deck: its pool cards by printing (else by name), its basic lands by count.
+    private func apply(_ s: DraftSuggestion) {
+        var picked: Set<Int> = []
+        for c in s.main {
+            let free = pool.indices.filter { !picked.contains($0) }
+            if let i = free.first(where: { pool[$0].name == c.name && pool[$0].set == c.set && pool[$0].number == c.number })
+                ?? free.first(where: { pool[$0].name == c.name }) {
+                picked.insert(i)
+            }
+        }
+        deck = picked
+        basics = s.basics
     }
 }
 

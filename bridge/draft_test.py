@@ -5,10 +5,13 @@
           smaller after every pick, numbers that add up, every pick in the pool at the end, seven AI drafters with
           40-card decks in at most three colors, the draft saved in Forge's draft folder (removed again afterwards)
   seed    the same seed opens the same packs and the AI builds the same decks; another seed opens other packs
+  deck    my deck from the pool: Forge's suggestion (40 cards in two or three colors, all from my pool but the basic
+          lands), saved and read back from the draft's file; a 39-card deck, a card I did not draft and a card more
+          often than I drafted it are refused
   cube    a cube drafted to the end
   errors  a pick with no draft going on, a set Forge has no boosters for
   app     the app (DEMONSTRATE_DRAFT): the lobby's Booster Draft list, the pick screen four picks in, a draft to
-          the end; pictures go to build/draft_test/
+          the end into the deck builder, which opens on Forge's suggestion and saves it; pictures go to build/draft_test/
 usage: draft_test.py [part ...]   (default: all)   BRIDGE_CLASSPATH runs another bridge build; the app is
 app/.build/release/Demonstrate (./run.sh builds it), or DEMONSTRATE_APP."""
 import json, os, shutil, subprocess, sys, time
@@ -114,6 +117,14 @@ def main(parts):
             other = reply(b, ("draftPack",))
             check(names(other["cards"]) != names(packs[0]["cards"]), "another seed opens another first pack")
 
+    if "deck" in parts:
+        print("deck")
+        packs, picks, done = draft(b, f"set:{SET}", 11)
+        try:
+            deck_part(b, done)
+        finally:
+            forget(done)
+
     if "cube" in parts:
         print("cube")
         cube = next((c for c in cubes if "Pauper" in c["name"]), cubes[0])
@@ -143,6 +154,49 @@ def main(parts):
     sys.exit(1 if check.failed else 0)
 
 
+def deck_part(b, done):
+    name, pool = done["name"], done["pool"]
+    check(done.get("landSet"), f"the draft names its basic lands' set ({done.get('landSet')})")
+    b.send({"t": "draftSuggest", "name": name, "landSet": done["landSet"]})
+    sug = reply(b, ("draftSuggested", "draftError"))
+    check(sug["t"] == "draftSuggested", f"Forge suggests a deck ({sug.get('message', '')})")
+    main, basics = sug["main"], sug["basics"]
+    print(f"   suggested: {len(main)} cards + basics {basics}, colors {sug['colors']}")
+    check(len(main) + sum(basics.values()) == 40, "40 cards, basic lands counted apart")
+    left = names(pool)
+    ok = True
+    for c in names(main):
+        if c in left: left.remove(c)
+        else: ok = False
+    check(ok, "every card but the basic lands comes from my pool")
+    check(2 <= len(sug["colors"]) <= 3 and 15 <= sum(basics.values()) + sum(c["land"] for c in main) <= 18,
+          f"two or three colors, 15 to 18 lands ({sug['colors']}, {sum(basics.values()) + sum(c['land'] for c in main)})")
+    ref = lambda c: {"name": c["name"], "set": c["set"], "number": c["number"]}
+
+    def save(cards, bas):
+        b.send({"t": "draftSave", "name": name, "main": [ref(c) for c in cards], "basics": bas, "landSet": done["landSet"]})
+        return reply(b, ("draftSaved",))
+
+    r = save(main, basics)
+    check(r["ok"] and r["cards"] == 40, f"the suggestion saves ({r['message']})")
+    human = os.path.join(done["file"], "human.dck")   # Forge's DeckGroupSerializer: human.dck, ai-1.dck...
+    text = open(human).read() if os.path.exists(human) else ""
+    lines = text.splitlines()
+    start = lines.index("[Main]") + 1 if "[Main]" in lines else len(lines)
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("[")), len(lines))
+    mains = "\n".join(lines[start:end])
+    n = sum(int(l.split(" ", 1)[0]) for l in mains.splitlines() if l.strip() and l.split(" ", 1)[0].isdigit())
+    check(n == 40 and all(c["name"] in mains for c in main), f"the draft's human.dck holds the deck ({n} cards in [Main])")
+    fewer = dict(basics); k = max(fewer, key=fewer.get); fewer[k] -= 1
+    r = save(main, fewer)
+    check(not r["ok"] and r["cards"] == 39, f"a 39-card deck is refused ({r['message']!r})")
+    r = save(main + [{"name": "Black Lotus", "set": "LEA", "number": "232"}], basics)
+    check(not r["ok"] and "not in your pool" in r["message"], f"a card I did not draft is refused ({r['message']!r})")
+    single = next(c for c in pool if names(pool).count(c["name"]) == 1 and not c["land"])
+    r = save([single, single] + [c for c in main if c["name"] != single["name"]], basics)
+    check(not r["ok"] and "that many times" in r["message"], f"a card more often than I drafted it is refused ({r['message']!r})")
+
+
 def run_app(name, after, **hooks):
     """Runs the app with draft hooks until its picture is taken; returns the draft dump."""
     exe = os.environ.get("DEMONSTRATE_APP") or f"{ROOT}/app/.build/release/Demonstrate"
@@ -170,12 +224,17 @@ def app():
     p = d.get("pack", {})
     check(d.get("status") == "drafting" and p.get("pack") == 1 and p.get("pick") == 5 and len(p.get("cards", [])) == 11 and len(p.get("picks", [])) == 4,
           f"the pick screen four picks in: pack {p.get('pack')}, pick {p.get('pick')}, {len(p.get('cards', []))} cards, picks {p.get('picks')}")
-    d = run_app("done", 55, DEMONSTRATE_DRAFT=f"set:{SET}", DEMONSTRATE_DRAFT_SEED="11", DEMONSTRATE_DRAFT_PICKS="all")
+    d = run_app("deck", 60, DEMONSTRATE_DRAFT=f"set:{SET}", DEMONSTRATE_DRAFT_SEED="11", DEMONSTRATE_DRAFT_PICKS="all",
+                DEMONSTRATE_DRAFT_SAVE="1")
     done = d.get("done", {})
     forget(done)
     check(len(done.get("pool", [])) == 45 and len(done.get("drafters", [])) == 7 and all(x["cards"] >= 40 for x in done.get("drafters", [])),
           f"a draft to the end: {len(done.get('pool', []))} picks, {len(done.get('drafters', []))} AI decks ({done.get('name')})")
+    sug, saved = d.get("suggestion", {}), d.get("saved", {})
+    check(len(sug.get("main", [])) + sum(sug.get("basics", {}).values()) == 40,
+          f"the deck builder opens on Forge's suggestion ({sug.get('colors')}, basics {sug.get('basics')})")
+    check(saved.get("ok") and saved.get("cards") == 40, f"and saves it from the screen ({saved.get('message')!r})")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["sets", "draft", "seed", "cube", "errors", "app"])
+    main(sys.argv[1:] or ["sets", "draft", "seed", "deck", "cube", "errors", "app"])

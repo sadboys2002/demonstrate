@@ -104,7 +104,8 @@ The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.jav
 Booster draft (`Draft.java`, in the works, see `docs/draft-mode-plan.md`) has its own messages, documented at the top
 of that file: `draftSets` lists the 192 sets Forge has boosters for and its 96 cubes, `draftStart` opens the packs
 (seeded or not), `draftPick` takes a card, and the bridge answers with the next `draftPack` or, after the last pick,
-`draftDone` with your pool and the seven AI drafters' 40-card decks. Forge does the drafting, the AI's picks and its
+`draftDone` with your pool and the seven AI drafters' 40-card decks; `draftSuggest` and `draftSave` build and save your
+deck. Forge does the drafting, the AI's picks and its
 decks; the finished draft is saved as Forge saves one, in `engine/user/decks/draft/`.
 
 ## Setting up a fresh clone
@@ -214,8 +215,11 @@ its cubes, with a search box (name, set code or year). **Start draft** opens thr
 drafters. The pick screen lays the pack out as large as the window allows with every card in view (Scryfall's scan
 of the printing being drafted, or its text). Click a card to choose it, click it again or press Return to take it.
 The side pane shows the card under the pointer, your picks by color, a color count and the mana curve of your
-spells. After the last pick the draft is saved, and a summary shows your pool and the colors of the seven AI
-drafters. Building a deck from it, and playing, come next (`docs/draft-mode-plan.md`, phases 3 to 5).
+spells. After the last pick the draft is saved and the deck builder opens on a deck Forge suggests from your pool
+(its sealed deck builder: the two best colors by its rankings, 40 cards). The deck is laid out in columns by mana
+value with the rest of the pool below as the sideboard; a click moves a card between them, and basic lands are added
+by count. **Save Deck** (⌘S) checks it by Forge's limited rules (40 cards at least) and saves it into the draft.
+Playing it against the AI drafters comes next (`docs/draft-mode-plan.md`, phases 4 and 5).
 
 ## Test hooks
 
@@ -235,8 +239,9 @@ how often the opponents emote; `always` reacts to every trigger at once, for tes
 the animations played so far. `DEMONSTRATE_PLANECHASE=1` makes the AUTOSTART game one of Planechase; the script's
 `dump` then also writes the plane, the rolls and the latest roll. `DEMONSTRATE_DRAFT=chooser` opens the lobby on
 Booster Draft; `DEMONSTRATE_DRAFT=set:DOM` (or `cube:<file>`) starts that draft, seeded by `DEMONSTRATE_DRAFT_SEED`,
-with `DEMONSTRATE_DRAFT_PICKS=<n>|all` taking the first card of each pack and `DEMONSTRATE_DRAFT_DUMP=<json>` writing
-the screen, the pack, the picks and the finished draft.
+with `DEMONSTRATE_DRAFT_PICKS=<n>|all` taking the first card of each pack, `DEMONSTRATE_DRAFT_SAVE=1` saving the
+suggested deck, and `DEMONSTRATE_DRAFT_DUMP=<json>` writing the screen, the pack, the picks, the finished draft, the
+suggestion and the save.
 A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
 of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
 from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby
@@ -452,9 +457,10 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   app with `DEMONSTRATE_PLANECHASE=1` and rolls from the plane panel. About four minutes.
 - `python3 -I -u bridge/draft_test.py` drafts through the bridge: the list of sets and cubes, a seeded Dominaria
   draft to the end (three packs of 15, the pack a card smaller each pick, the pool, seven AI decks of 40 in at most
-  three colors, the draft saved and removed again), the same seed drafting the same, a cube, and the refusals.
-  `app` then runs the app three times: the lobby's draft list, the pick screen four picks in, and a draft to the
-  end, with pictures in `build/draft_test/`. About two and a half minutes, ten seconds without `app`.
+  three colors, the draft saved and removed again), the same seed drafting the same, Forge's suggested deck saved
+  and read back from the draft's file (and a 39-card deck, an undrafted card, a card too many times refused), a
+  cube, and the refusals. `app` then runs the app three times: the lobby's draft list, the pick screen four picks
+  in, and a draft to the end into the deck builder, saving the suggestion, with pictures in `build/draft_test/`. About two and a half minutes, ten seconds without `app`.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

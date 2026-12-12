@@ -507,7 +507,7 @@ struct LobbyView: View {
 ///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
 ///   DEMONSTRATE_EMOTES=always       how often the opponents emote (always, normal, fewer, off); always: every trigger, at once
 ///   DEMONSTRATE_DRAFT=<what>        booster draft: "chooser" opens the lobby on it, "set:DOM" or "cube:<file>" starts one
-///                                   (DEMONSTRATE_DRAFT_SEED, _CHOICE, _PICKS=<n>|all, _DUMP=<json>; see attachDraft)
+///                                   (DEMONSTRATE_DRAFT_SEED, _CHOICE, _PICKS=<n>|all, _SAVE, _DUMP=<json>; see attachDraft)
 final class DebugPilot {
     static let shared = DebugPilot()
     private var bag: Set<AnyCancellable> = []
@@ -595,11 +595,13 @@ final class DebugPilot {
 
     /// DEMONSTRATE_DRAFT: the lobby in Booster Draft mode ("chooser", with DEMONSTRATE_DRAFT_CHOICE preselected), or
     /// a draft started at once ("set:DOM", "cube:<file>", seeded by DEMONSTRATE_DRAFT_SEED). DEMONSTRATE_DRAFT_PICKS=<n>
-    /// takes the first card of each pack n times ("all": to the end); DEMONSTRATE_DRAFT_DUMP=<json> writes the screen,
-    /// the pack, the picks and the finished draft whenever they change.
+    /// takes the first card of each pack n times ("all": to the end); DEMONSTRATE_DRAFT_SAVE=1 then saves the deck Forge
+    /// suggests in the deck builder; DEMONSTRATE_DRAFT_DUMP=<json> writes the screen, the pack, the picks, the finished
+    /// draft, the suggestion and the save whenever they change.
     private func attachDraft(_ engine: Engine, what: String, env: [String: String]) {
         Prefs.store.set("draft", forKey: "lobby.mode")
         if let choice = env["DEMONSTRATE_DRAFT_CHOICE"] { Prefs.store.set(choice, forKey: "draft.choice") }
+        engine.pilotSaveDeck = env["DEMONSTRATE_DRAFT_SAVE"] != nil
         if what != "chooser" {
             engine.$status.filter { $0 == .lobby }.first().sink { _ in
                 DispatchQueue.main.async { engine.startDraft(id: what, seed: env["DEMONSTRATE_DRAFT_SEED"].flatMap(Int.init)) }
@@ -613,7 +615,8 @@ final class DebugPilot {
         }.store(in: &bag)
         if let path = env["DEMONSTRATE_DRAFT_DUMP"] {
             engine.$draftPack.map { _ in () }.merge(with: engine.$draftDone.map { _ in () }, engine.$draftSets.map { _ in () },
-                                                    engine.$status.map { _ in () }, engine.$draftError.map { _ in () })
+                                                    engine.$status.map { _ in () }, engine.$draftError.map { _ in () },
+                                                    engine.$draftSuggestion.map { _ in () }, engine.$draftSaved.map { _ in () })
                 .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
                 .sink { Self.dumpDraft(engine, to: path) }.store(in: &bag)
         }
@@ -629,6 +632,12 @@ final class DebugPilot {
         if let d = engine.draftDone {
             out["done"] = ["name": d.name, "file": d.file ?? "", "pool": d.pool.map(\.name),
                            "drafters": d.drafters.map { ["name": $0.name, "colors": $0.colors, "cards": $0.deck.count] as [String: Any] }] as [String: Any]
+        }
+        if let s = engine.draftSuggestion {
+            out["suggestion"] = ["main": s.main.map(\.name), "basics": s.basics, "colors": s.colors] as [String: Any]
+        }
+        if let r = engine.draftSaved {
+            out["saved"] = ["ok": r.ok, "cards": r.cards ?? 0, "message": r.message ?? ""] as [String: Any]
         }
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: URL(fileURLWithPath: path))

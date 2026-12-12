@@ -3,7 +3,7 @@
 The last idea in IDEAS.md: a booster draft instead of Commander. You and seven AI drafters open packs, pick a card
 each and pass the rest on. You build a 40-card deck from your picks, then play 1v1 matches at 20 life.
 
-Phases 1 and 2 are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
+Phases 1 to 3 are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
 best-of-one, AI-against-AI matches decided by deck ratings, and every set plus the cubes.
 
 ## What Forge already does
@@ -82,7 +82,19 @@ The plan as written:
   - Optional later: a pick timer, off by default.
 - Test: the app drafts a set through a script hook, and the test checks the pool afterwards.
 
-### Phase 3: building the deck
+### Phase 3: building the deck (done)
+Done as planned, with these differences:
+- The builder opens on Forge's suggestion, so there's a deck to start from. Forge's sealed deck builder picks the
+  two best colors of the pool by its rankings. **Clear** empties it; **Suggest a Deck** asks again.
+- The deck is shown in columns by mana value (lands last) as stacks of overlapping cards. The sideboard is a grid
+  below, with color filters. Drafted basic lands are left out of both: basics are added by count, in the draft's land
+  set.
+- Bridge: `draftSuggest` and `draftSave`. The deck is checked by `DeckFormat.Limited` and saved into the draft's
+  `human.dck`, the rest of the pool as its sideboard. A save names cards by set and collector number, falling back
+  to the name.
+- The color counts and the curve live in the side pane, with the basic land steppers.
+
+The plan as written:
 - Your picks as cards. Click to move a card between deck and sideboard.
 - A basic land adder (+/- for each basic land type).
 - A live count against the 40-card minimum, the mana curve, and color counts.

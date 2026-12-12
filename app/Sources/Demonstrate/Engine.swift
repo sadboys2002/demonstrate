@@ -51,6 +51,11 @@ final class Engine: ObservableObject {
     @Published var draftDone: DraftDone?
     @Published var draftError: String?
     @Published var draftWaiting = false
+    /// Forge's deck from my pool (draftSuggest), and the engine's answer to the latest save of my deck.
+    @Published var draftSuggestion: DraftSuggestion?
+    @Published var draftSaved: DraftSavedMessage?
+    /// Test hook (DEMONSTRATE_DRAFT_SAVE): the deck builder saves Forge's suggestion as soon as it has it.
+    var pilotSaveDeck = false
 
     struct DieRoll: Equatable {
         /// "Chaos", "Planeswalk" or "Blank", as Forge says it.
@@ -341,6 +346,12 @@ final class Engine: ObservableObject {
                     self.draftPack = nil
                     self.draftWaiting = false
                 }
+            case "draftSuggested":
+                let m = try decoder.decode(DraftSuggestion.self, from: line)
+                DispatchQueue.main.async { self.draftSuggestion = m }
+            case "draftSaved":
+                let m = try decoder.decode(DraftSavedMessage.self, from: line)
+                DispatchQueue.main.async { self.draftSaved = m }
             case "draftError":
                 let m = try decoder.decode(NoticeMessage.self, from: line)
                 DispatchQueue.main.async {

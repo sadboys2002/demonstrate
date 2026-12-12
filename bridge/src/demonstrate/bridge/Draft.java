@@ -45,8 +45,13 @@ import forge.util.NameGenerator;
  *                  {"t":"draftStart","id":"set:DOM"|"cube:<file>"[,"seed":N]}   answered by the first draftPack
  *                  {"t":"draftPick","card":i}   i: the card's place in the pack as sent; answered by the next
  *                                              draftPack, or draftDone after the last pick
+ *                  {"t":"draftSuggest","name":"<draft>"[,"landSet":"DOM"]}   Forge's deck from my pool, answered by
+ *                                              draftSuggested {"name","main":[card...],"basics":{"Plains":n...},"colors"}
+ *                  {"t":"draftSave","name":"<draft>","main":[{"name","set","number"}...],"basics":{...}[,"landSet"]}
+ *                                              my deck: those pool cards and basic lands, the rest of the pool its
+ *                                              sideboard; answered by draftSaved {"ok","name","cards","message"}
  *   engine -> app: {"t":"draftPack","name","pack","packs","pick","cards":[card...],"picks":[card...]}
- *                  {"t":"draftDone","name","file","pool":[card...],"drafters":[{"seat","name","colors","value","deck":[card...]}]}
+ *                  {"t":"draftDone","name","file","landSet","pool":[card...],"drafters":[{"seat","name","colors","value","deck":[card...]}]}
  *                  {"t":"draftError","message"}
  *
  * A card is {"name","set","number","rarity","type","cost","cmc","colors","text","power","toughness"}. A seed draws
@@ -107,6 +112,8 @@ final class Draft {
                     case "draftSets" -> wire.send(sets());
                     case "draftStart" -> wire.send(start(cmd));
                     case "draftPick" -> wire.send(pick(cmd));
+                    case "draftSuggest" -> wire.send(suggest(cmd));
+                    case "draftSave" -> wire.send(save(cmd));
                     default -> throw new IllegalArgumentException(type);
                 }
             } catch (RuntimeException ex) {
@@ -314,6 +321,8 @@ final class Draft {
         o.addProperty("t", "draftDone");
         o.addProperty("name", name);
         o.addProperty("file", new File(ForgeConstants.DECK_DRAFT_DIR, group.getBestFileName()).getAbsolutePath());
+        CardEdition lands = IBoosterDraft.LAND_SET_CODE[0];
+        o.addProperty("landSet", lands != null ? lands.getCode() : "");
         o.add("pool", cards(s.picks));
         JsonArray a = new JsonArray();
         for (int i = 0; i < ai.length; i++) {
@@ -331,6 +340,130 @@ final class Draft {
         }
         o.add("drafters", a);
         System.err.println("[bridge] draft done: " + name + ", " + s.picks.size() + " picks");
+        return o;
+    }
+
+    // ------------------------------------------------------------------ my deck
+
+    static final List<String> BASICS = List.of("Plains", "Island", "Swamp", "Mountain", "Forest");
+
+    /** Every card I drafted, as the saved draft holds them (deck and sideboard). */
+    private static List<PaperCard> pool(DeckGroup g) {
+        List<PaperCard> all = new ArrayList<>(g.getHumanDeck().getMain().toFlatList());
+        if (g.getHumanDeck().has(DeckSection.Sideboard)) {
+            all.addAll(g.getHumanDeck().get(DeckSection.Sideboard).toFlatList());
+        }
+        return all;
+    }
+
+    private static DeckGroup group(JsonObject cmd) {
+        String name = cmd.get("name").getAsString();
+        DeckGroup g = FModel.getDecks().getDraft().get(name);
+        if (g == null || g.getHumanDeck() == null) {
+            throw new IllegalArgumentException("There is no saved draft \"" + name + "\".");
+        }
+        return g;
+    }
+
+    /** A basic land from the draft's land set, else any printing Forge has. */
+    private static PaperCard basic(String name, String landSet) {
+        PaperCard c = landSet == null || landSet.isEmpty() ? null : FModel.getMagicDb().getCommonCards().getCard(name, landSet);
+        return c != null ? c : FModel.getMagicDb().getCommonCards().getCard(name);
+    }
+
+    private static String landSet(JsonObject cmd) {
+        return cmd.has("landSet") && !cmd.get("landSet").isJsonNull() ? cmd.get("landSet").getAsString() : null;
+    }
+
+    /** Forge's sealed deck builder on my pool: it picks the two best colors by its rankings and builds 40 cards. */
+    static JsonObject suggest(JsonObject cmd) {
+        DeckGroup g;
+        try {
+            g = group(cmd);
+        } catch (IllegalArgumentException ex) {
+            return error(ex.getMessage());
+        }
+        List<PaperCard> pool = pool(g);
+        pool.removeIf(c -> c.getRules().getType().isBasicLand());
+        Deck d = new forge.gamemodes.limited.SealedDeckBuilder(new ArrayList<>(pool)).buildDeck(landSet(cmd));
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "draftSuggested");
+        o.addProperty("name", g.getName());
+        List<PaperCard> main = new ArrayList<>();
+        Map<String, Integer> basics = new LinkedHashMap<>();
+        for (PaperCard c : d.getMain().toFlatList()) {
+            if (c.getRules().getType().isBasicLand()) {
+                basics.merge(c.getName(), 1, Integer::sum);
+            } else {
+                main.add(c);
+            }
+        }
+        o.add("main", cards(main));
+        JsonObject b = new JsonObject();
+        basics.forEach(b::addProperty);
+        o.add("basics", b);
+        o.addProperty("colors", colors(main));
+        return o;
+    }
+
+    /** My deck from my pool: the cards named and the basic lands, checked by Forge's limited rules, then saved. */
+    static JsonObject save(JsonObject cmd) {
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "draftSaved");
+        DeckGroup g;
+        try {
+            g = group(cmd);
+        } catch (IllegalArgumentException ex) {
+            o.addProperty("ok", false);
+            o.addProperty("message", ex.getMessage());
+            return o;
+        }
+        o.addProperty("name", g.getName());
+        List<PaperCard> side = pool(g);
+        List<PaperCard> main = new ArrayList<>();
+        for (com.google.gson.JsonElement e : cmd.getAsJsonArray("main")) {
+            JsonObject want = e.getAsJsonObject();
+            String name = want.get("name").getAsString();
+            String set = want.has("set") ? want.get("set").getAsString() : "";
+            String number = want.has("number") ? want.get("number").getAsString() : "";
+            PaperCard found = side.stream().filter(c -> c.getName().equals(name) && c.getEdition().equals(set)
+                    && c.getCollectorNumber().equals(number)).findFirst()
+                    .orElse(side.stream().filter(c -> c.getName().equals(name)).findFirst().orElse(null));
+            if (found == null) {
+                o.addProperty("ok", false);
+                o.addProperty("message", name + " is not in your pool" + (main.stream().anyMatch(c -> c.getName().equals(name)) ? " that many times." : "."));
+                return o;
+            }
+            side.remove(found);
+            main.add(found);
+        }
+        if (cmd.has("basics")) {
+            for (Map.Entry<String, com.google.gson.JsonElement> en : cmd.getAsJsonObject("basics").entrySet()) {
+                if (!BASICS.contains(en.getKey())) {
+                    continue;
+                }
+                PaperCard land = basic(en.getKey(), landSet(cmd));
+                for (int i = 0; i < en.getValue().getAsInt(); i++) {
+                    main.add(land);
+                }
+            }
+        }
+        Deck deck = new Deck(g.getName());
+        deck.getMain().add(main);
+        deck.getOrCreate(DeckSection.Sideboard).add(side);
+        deck.setDraftNotes(g.getHumanDeck().getDraftNotes());
+        String problem = forge.deck.DeckFormat.Limited.getDeckConformanceProblem(deck);
+        o.addProperty("cards", main.size());
+        if (problem != null) {
+            o.addProperty("ok", false);
+            o.addProperty("message", "The deck " + problem + ".");
+            return o;
+        }
+        g.setHumanDeck(deck);
+        FModel.getDecks().getDraft().add(g);
+        o.addProperty("ok", true);
+        long spare = side.stream().filter(c -> !c.getRules().getType().isBasicLand()).count();
+        o.addProperty("message", "Saved: " + main.size() + " cards, " + spare + " more in the sideboard.");
         return o;
     }
 
