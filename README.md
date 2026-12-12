@@ -159,6 +159,17 @@ hides first strike, protection from two colors is one icon), with each icon's pl
 `res/skins/default/sprite_ability.png`, and the app cuts them out of that picture (`KeywordIcons.swift`). Hover an
 icon for its name; past six on a tile (four on a scan) the rest is a "+n". Settings can turn them off.
 
+## Playmats
+
+Each player's side of the table lies on a **playmat**, chosen in the lobby or in Settings: your commander's art (the
+default), one of fifteen pictures Forge ships in `res/skins/default` (villages, landscapes, a throne room, slate...),
+the art of any card by name, or a picture of your own, which is copied into
+`~/Library/Application Support/Demonstrate/playmats` so it stays when the original moves. The opponents get their
+commander's art, one of Forge's mats each (the same commander keeps the same mat, never the one you picked), or none.
+Card art comes from Scryfall like the card pictures, so it needs "Show card pictures" on. Settings also sets how much
+of the mat shows through (Subtle, Normal, Vivid); the top of each panel stays dark so life totals read. The code is
+`Playmats.swift`; the panels draw the mat in `PanelBox`.
+
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
@@ -169,7 +180,9 @@ once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_
 `DEMONSTRATE_LOBBY_DUMP=<json>` writes the lobby's deck groups, the import check, the save and the game's first state
 there. `DEMONSTRATE_MY_DECKS=<folder>` keeps imported decks in another folder (the bridge reads it; the tests use
 their own). `DEMONSTRATE_CLASSPATH=<file>` runs a bridge built elsewhere. With a sheet open, `DEMONSTRATE_SNAPSHOT`
-also writes the sheet next to the window picture (`x.sheet.png`).
+also writes the sheet next to the window picture (`x.sheet.png`). `DEMONSTRATE_PLAYMAT=<mat>` sets your playmat for a
+run (`commander`, `forge:adv_bg_forest.jpg`, `card:Llanowar Elves`, `file:/path.png`, or empty for none) and
+`DEMONSTRATE_PLAYMAT_OPPONENTS=commander|forge|none` the opponents'.
 A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
 of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
 from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby

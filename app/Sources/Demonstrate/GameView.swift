@@ -45,13 +45,22 @@ struct GameView: View {
 
 struct PanelBox<Content: View>: View {
     var highlighted = false
+    /// The playmat under the panel, and whose commander's art it may be.
+    var mat: Playmat = .none
+    var commander: String?
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+            .background {
+                ZStack {
+                    Theme.panel
+                    PlaymatBackdrop(mat: mat, commander: commander)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(highlighted ? Theme.selectable : Theme.panelEdge, lineWidth: highlighted ? 2 : 1))
     }
 }
@@ -508,9 +517,11 @@ struct CardStack: View {
 struct OpponentPanel: View {
     let state: GameState
     let player: PlayerState
+    @ObservedObject private var mats = PlaymatSettings.shared
 
     var body: some View {
-        PanelBox(highlighted: state.activePlayer == player.id) {
+        PanelBox(highlighted: state.activePlayer == player.id, mat: mats.mat(for: player, in: state),
+                 commander: player.commanders.first?.name) {
             VStack(alignment: .leading, spacing: 4) {
                 PlayerHeader(state: state, player: player)
                 if !player.command.isEmpty {
@@ -531,9 +542,11 @@ struct OpponentPanel: View {
 struct MyBoard: View {
     let state: GameState
     let me: PlayerState
+    @ObservedObject private var mats = PlaymatSettings.shared
 
     var body: some View {
-        PanelBox(highlighted: state.activePlayer == me.id) {
+        PanelBox(highlighted: state.activePlayer == me.id, mat: mats.mat(for: me, in: state),
+                 commander: me.commanders.first?.name) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
                     PlayerHeader(state: state, player: me)

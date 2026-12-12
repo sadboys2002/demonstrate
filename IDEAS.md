@@ -23,12 +23,6 @@ An option to play a Commander game with Planechase.
 Human and AI players can briefly show an emoji to all other players,
 usually in reaction to something that happened in the game.
 
-## Personalization
-
-### Playmats
-As in real life, players choose the playmat (the image under their side of
-the battlefield).
-
 ## Presentation
 
 ### Animations for game actions
@@ -47,3 +41,7 @@ in any seat without a restart; rename, re-import and delete. See "Importing a de
 ### Keyword icons on cards
 Permanents show Forge's own keyword icons (flying, trample, protection...) on the table, and the side pane names
 them. Settings can turn them off. See "Card styles" in README.md.
+
+### Playmats
+Your commander's art, one of Forge's backgrounds, any card's art or a picture of your own under your side of the
+table; the opponents get their commander's art or a Forge mat. See "Playmats" in README.md.

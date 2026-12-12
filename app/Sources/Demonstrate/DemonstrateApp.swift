@@ -8,7 +8,7 @@ import SwiftUI
 enum Prefs {
     static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
                             "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
-                            "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT"]
+                            "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT", "DEMONSTRATE_PLAYMAT", "DEMONSTRATE_PLAYMAT_OPPONENTS"]
     /// The app runs under a test hook (or a settings domain named by hand).
     static let testRun: Bool = {
         let env = ProcessInfo.processInfo.environment
@@ -44,6 +44,7 @@ struct DemonstrateApp: App {
                 .onAppear {
                     CardImages.shared.cacheDir = engine.root?.appendingPathComponent("engine/cache/demonstrate-images")
                     KeywordIconImages.shared.engineDir = engine.root?.appendingPathComponent("engine")
+                    PlaymatImages.shared.engineDir = engine.root?.appendingPathComponent("engine")
                     engine.launch()
                     DebugPilot.shared.attach(engine)
                 }
@@ -341,6 +342,11 @@ struct LobbyView: View {
                             .fixedSize(horizontal: false, vertical: true).frame(width: 440, alignment: .leading)
                     }
                 }
+                Divider().overlay(Theme.panelEdge)
+                GridRow(alignment: .top) {
+                    Text("Playmat").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+                    PlaymatPicker(commander: myCommander)
+                }
             }
             if let deck = (engine.myDecks + engine.ourDecks).first(where: { $0.path == human }), !deck.tags.isEmpty {
                 // what is unusual about the deck you picked: the same tags the test runner prints
@@ -434,6 +440,11 @@ struct LobbyView: View {
         }
     }
 
+    /// The commander of the deck in my seat, when the lobby knows it (my decks and test decks), for the mat's preview.
+    private var myCommander: String? {
+        (engine.myDecks + engine.ourDecks).first { $0.path == human }?.commanders.first
+    }
+
     private func known(_ choice: String) -> Bool {
         engine.decks.contains(choice) || (engine.ourDecks + engine.myDecks).contains { $0.path == choice }
     }
@@ -453,6 +464,8 @@ struct LobbyView: View {
 ///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
 ///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25) and quit
 ///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
+///   DEMONSTRATE_PLAYMAT=<mat>       my playmat for this run ("forge:bg_day.jpg", "card:Name", see Playmat);
+///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
 final class DebugPilot {
     static let shared = DebugPilot()
     private var bag: Set<AnyCancellable> = []

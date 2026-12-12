@@ -590,15 +590,23 @@ final class CardImages: ObservableObject {
         let name: String, version: ImageVersion, key: String
     }
 
-    private func key(_ card: Card, _ version: ImageVersion) -> String { card.name + "|" + version.rawValue }
+    private func key(_ name: String, _ version: ImageVersion) -> String { name + "|" + version.rawValue }
 
-    func image(for card: Card, _ version: ImageVersion = .normal) -> NSImage? { images[key(card, version)] }
+    func image(for card: Card, _ version: ImageVersion = .normal) -> NSImage? { images[key(card.name, version)] }
+
+    /// A picture by card name alone (a playmat's art).
+    func image(named name: String, _ version: ImageVersion = .normal) -> NSImage? { images[key(name, version)] }
 
     func load(_ card: Card, _ version: ImageVersion = .normal) {
-        let k = key(card, version)
-        guard !card.faceDown, !card.token, !card.name.isEmpty, images[k] == nil, !inFlight.contains(k), !missing.contains(k) else { return }
+        guard !card.faceDown, !card.token else { return }
+        load(named: card.name, version)
+    }
+
+    func load(named name: String, _ version: ImageVersion = .normal) {
+        let k = key(name, version)
+        guard !name.isEmpty, images[k] == nil, !inFlight.contains(k), !missing.contains(k) else { return }
         inFlight.insert(k)
-        waiting.append(Wanted(name: card.name, version: version, key: k))
+        waiting.append(Wanted(name: name, version: version, key: k))
         guard !flushPlanned else { return }
         flushPlanned = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -717,6 +725,7 @@ struct SettingsView: View {
     @ObservedObject private var tiles = TileSettings.shared
     @AppStorage("showCardImages") private var showImages = true
     @AppStorage("showKeywordIcons") private var showIcons = true
+    @ObservedObject private var mats = PlaymatSettings.shared
 
     var body: some View {
         Form {
@@ -729,13 +738,22 @@ struct SettingsView: View {
             Toggle("Show card pictures from Scryfall", isOn: $showImages)
             Text("Off: cards are drawn without pictures, on the table and in the side pane.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            LabeledContent("Playmat") { PlaymatPicker() }
+            Picker("Playmat strength", selection: $mats.strength) {
+                ForEach(PlaymatSettings.Strength.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text("How much of the mats shows through under the cards.")
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider()
             Toggle("Show keyword icons on permanents", isOn: $showIcons)
             Text("Flying, trample, deathtouch, protection and the rest as small icons on the table, Forge's own set; "
                  + "hover one for its name. The side pane lists them in words.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
-        .frame(width: 420)
+        .frame(width: 480)
     }
 }
 
