@@ -73,18 +73,18 @@ final class KeywordIconImages {
 /// A row of a permanent's keyword icons; past `limit` the rest is a "+n" that names them on hover.
 struct KeywordIconRow: View {
     let icons: [KeywordIcon]
-    var size: CGFloat = 13
+    var size: CGFloat = Metric.size("icon.tile", 13)
     var limit = 6
 
     var body: some View {
         let shown = icons.count > limit ? Array(icons.prefix(limit - 1)) : icons
         let rest = icons.dropFirst(shown.count)
-        HStack(spacing: 1.5) {
+        HStack(spacing: Metric.space("keyword.gap", 1.5)) {
             ForEach(shown, id: \.self) { icon in
                 if let img = KeywordIconImages.shared.image(icon) {
                     Image(nsImage: img).resizable().interpolation(.high)
                         .frame(width: size, height: size)
-                        .shadow(color: .black.opacity(0.6), radius: 1)
+                        .shadow(color: .black.opacity(0.6), radius: Metric.size("keyword.shadow", 1))
                         .help(icon.label)
                         .accessibilityLabel(Text(icon.label))
                 }
@@ -93,9 +93,9 @@ struct KeywordIconRow: View {
                 Text("+\(rest.count)")
                     .font(.system(size: size * 0.62, weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, Metric.space("keyword.moreX", 2))
                     .frame(height: size)
-                    .background(RoundedRectangle(cornerRadius: 2).fill(.black.opacity(0.75)))
+                    .background(RoundedRectangle(cornerRadius: Metric.radius("keyword.more", 2)).fill(.black.opacity(0.75)))
                     .help(rest.map(\.label).joined(separator: ", "))
             }
         }
@@ -107,13 +107,13 @@ struct KeywordIconLegend: View {
     let icons: [KeywordIcon]
 
     var body: some View {
-        FlowLayout(spacing: 8) {
+        FlowLayout(spacing: Metric.space("keywordLegend.items", 8)) {
             ForEach(icons, id: \.self) { icon in
-                HStack(spacing: 4) {
+                HStack(spacing: Metric.space("keywordLegend.inline", 4)) {
                     if let img = KeywordIconImages.shared.image(icon) {
-                        Image(nsImage: img).resizable().interpolation(.high).frame(width: 16, height: 16)
+                        Image(nsImage: img).resizable().interpolation(.high).frame(width: Metric.size("keywordLegend.icon", 16), height: Metric.size("keywordLegend.icon", 16))
                     }
-                    Text(icon.label).font(.system(size: 11.5)).foregroundStyle(Theme.ink)
+                    Text(icon.label).font(.system(size: Metric.font("keywordLegend.label", 11.5))).foregroundStyle(Theme.ink)
                 }
             }
         }

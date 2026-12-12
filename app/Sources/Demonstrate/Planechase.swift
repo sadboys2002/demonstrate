@@ -14,30 +14,30 @@ struct PlanePanel: View {
     private var cost: Int { state.planechase?.rolls ?? 0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Metric.space("plane.rows", 6)) {
             HStack {
-                Text("PLANECHASE").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                Text("PLANECHASE").font(.system(size: Metric.font("plane.header", 9), weight: .heavy)).foregroundStyle(Theme.dim)
                 Spacer()
                 if let me = state.me, let left = state.planechase?.planarDecks[String(me)] {
-                    Text("\(left) in your planar deck").font(.system(size: 10)).foregroundStyle(Theme.dim)
+                    Text("\(left) in your planar deck").font(.system(size: Metric.font("plane.deckCount", 10))).foregroundStyle(Theme.dim)
                 }
             }
             ForEach(state.planes) { plane in
                 planeView(plane)
             }
             if state.planes.isEmpty {
-                Text("No plane face up").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                Text("No plane face up").font(.system(size: Metric.font("plane.empty", 11))).foregroundStyle(Theme.dim)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Metric.space("plane.dieGap", 10)) {
                 PlanarDie(roll: engine.dieRoll)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(rollSentence).font(.system(size: 11)).foregroundStyle(Theme.ink)
+                VStack(alignment: .leading, spacing: Metric.space("plane.rollRows", 4)) {
+                    Text(rollSentence).font(.system(size: Metric.font("plane.roll", 11))).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if let die = dieCard, !state.gameOver {
                         Button { engine.click(card: die) } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: Metric.space("plane.buttonInline", 4)) {
                                 Text("Roll the planar die")
-                                if cost > 0 { ManaCostView(symbols: [String(cost)], size: 11) } else { Text("· free").foregroundStyle(.secondary) }
+                                if cost > 0 { ManaCostView(symbols: [String(cost)], size: Metric.size("plane.rollCost", 11)) } else { Text("· free").foregroundStyle(.secondary) }
                             }
                         }
                         .disabled(!canRoll)
@@ -61,21 +61,21 @@ struct PlanePanel: View {
 
     @ViewBuilder private func planeView(_ plane: Card) -> some View {
         let picture = showImages ? images.image(for: plane) : nil
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Metric.space("plane.cardRows", 4)) {
             if let picture {
                 let shown = PlanarDieImages.landscape(picture, key: plane.name)
                 Image(nsImage: shown).resizable().interpolation(.high)
                     .aspectRatio(shown.size.width / max(1, shown.size.height), contentMode: .fit)
                     .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: Metric.radius("plane.picture", 6)))
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(plane.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(plane.name).font(.system(size: Metric.font("plane.name", 13), weight: .semibold)).foregroundStyle(Theme.ink)
                 Spacer()
-                Text(plane.type.replacingOccurrences(of: " - ", with: " — ")).font(.system(size: 10)).foregroundStyle(Theme.dim)
+                Text(plane.type.replacingOccurrences(of: " - ", with: " — ")).font(.system(size: Metric.font("plane.type", 10))).foregroundStyle(Theme.dim)
             }
             if picture == nil {
-                Text(plane.plainText).font(.system(size: 11)).foregroundStyle(Theme.ink)
+                Text(plane.plainText).font(.system(size: Metric.font("plane.text", 11))).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -102,22 +102,22 @@ struct PlanarDie: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: Metric.radius("plane.die", 9))
                 .fill(LinearGradient(colors: [Color(white: 0.24), Color(white: 0.1)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.25), lineWidth: 1)
+            RoundedRectangle(cornerRadius: Metric.radius("plane.die", 9)).strokeBorder(.white.opacity(0.25), lineWidth: Metric.border("plane.die", 1))
             if let symbol {
-                Image(nsImage: symbol).resizable().interpolation(.high).padding(7)
+                Image(nsImage: symbol).resizable().interpolation(.high).padding(Metric.space("plane.dieSymbol", 7))
             }
         }
-        .frame(width: 46, height: 46)
+        .frame(width: Metric.size("plane.die", 46), height: Metric.size("plane.die", 46))
         .rotationEffect(.degrees(spin))
         .scaleEffect(scale)
-        .shadow(color: roll?.result == "Chaos" ? .orange.opacity(0.8) : roll?.result == "Planeswalk" ? .cyan.opacity(0.8) : .clear, radius: 8)
+        .shadow(color: roll?.result == "Chaos" ? .orange.opacity(0.8) : roll?.result == "Planeswalk" ? .cyan.opacity(0.8) : .clear, radius: Metric.size("plane.dieGlow", 8))
         .onChange(of: roll) { _, new in
             guard new != nil, Animations.shared.enabled else { return }
             spin = -540
             scale = 0.5
-            withAnimation(.spring(response: 0.7, dampingFraction: 0.65)) { spin = 0; scale = 1 }
+            withAnimation(.spring(response: Metric.time("plane.dieRoll.response", 0.7), dampingFraction: Metric.time("plane.dieRoll.damping", 0.65))) { spin = 0; scale = 1 }
         }
         .accessibilityLabel(Text("Planar die: \(roll?.result ?? "not rolled")"))
     }

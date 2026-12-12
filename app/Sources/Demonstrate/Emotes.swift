@@ -20,7 +20,7 @@ final class Emotes: ObservableObject {
     /// My palette.
     static let palette = ["👋", "👍", "😂", "😮", "😱", "😡", "😢", "🤔", "😎", "🙏", "🎉", "🤝"]
     /// How long an emote stays up.
-    static let duration: TimeInterval = 3.2
+    static var duration: TimeInterval { Metric.time("emote.duration", 3.2) }
 
     /// How chatty the opponents are. DEMONSTRATE_EMOTES=always|normal|fewer|off sets it for a run ("always" reacts to
     /// every trigger at once, for tests).
@@ -211,16 +211,16 @@ struct EmoteBubble: View {
         ZStack {
             if let shown = emotes.showing[player] {
                 Text(shown.emoji)
-                    .font(.system(size: 34))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.white.opacity(0.92)).shadow(color: .black.opacity(0.5), radius: 6, y: 2))
+                    .font(.system(size: Metric.font("emote.emoji", 34)))
+                    .padding(.horizontal, Metric.space("emote.bubbleX", 10))
+                    .padding(.vertical, Metric.space("emote.bubbleY", 4))
+                    .background(Capsule().fill(Color.white.opacity(0.92)).shadow(color: .black.opacity(0.5), radius: Metric.size("emote.shadow", 6), y: Metric.size("emote.shadowY", 2)))
                     .id(shown.serial)
                     .transition(.scale(scale: 0.3, anchor: .bottom).combined(with: .opacity))
                     .accessibilityLabel(Text("Emote \(shown.emoji)"))
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.55), value: emotes.showing[player])
+        .animation(.spring(response: Metric.time("emote.pop.response", 0.3), dampingFraction: Metric.time("emote.pop.damping", 0.55)), value: emotes.showing[player])
         .allowsHitTesting(false)
     }
 }
@@ -234,19 +234,19 @@ struct EmoteButton: View {
     var body: some View {
         Button { open.toggle() } label: {
             Label("Emote", systemImage: "face.smiling")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: Metric.font("emote.button", 11), weight: .medium))
         }
         .buttonStyle(.borderless)
         .foregroundStyle(Theme.dim)
         .help("Show an emoji to the table")
         .popover(isPresented: $open, arrowEdge: .trailing) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(38), spacing: 4), count: 4), spacing: 4) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(Metric.size("emote.cell", 38)), spacing: Metric.space("emote.grid", 4)), count: 4), spacing: Metric.space("emote.grid", 4)) {
                 ForEach(Emotes.palette, id: \.self) { e in
-                    Button { send(e) } label: { Text(e).font(.system(size: 26)).frame(width: 38, height: 38) }
+                    Button { send(e) } label: { Text(e).font(.system(size: Metric.font("emote.paletteEmoji", 26))).frame(width: Metric.size("emote.cell", 38), height: Metric.size("emote.cell", 38)) }
                         .buttonStyle(.borderless)
                 }
             }
-            .padding(10)
+            .padding(Metric.space("emote.palette", 10))
         }
     }
 

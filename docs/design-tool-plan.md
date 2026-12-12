@@ -252,15 +252,34 @@ nothing. Only the address changes, to match Forgejo's.
 - **Not done yet:** your installed copy in ~/Applications won't have any of this until it's rebuilt with
   `make_app.sh` and copied there.
 
-### Phase 2: Move the scattered values into tokens (no visible change)
-- Do it file by file: the type roles, radii, spacing, key sizes and motion. Every role first points at a primitive
-  with its **current** value, so the look doesn't change. Merging 23 sizes into a scale of about 9 is a design
-  decision, made later in Penpot by pointing roles at different primitives.
-- Order: `CardViews` → `GameView` → `AskView` → `DeckImportViews` → `Animations`, `Emotes`, `KeywordIcons`,
-  `Playmats`, `Planechase` → `DemonstrateApp` and `Draft` last. Those two belong to the draft session for now, so
-  they wait until its work has landed.
-- Check: a snapshot comparison after each file. Things drawn outside `body` (the cached `NSImage`s in `Planechase`
-  and `KeywordIcons`) get told explicitly when tokens change.
+### Phase 2: Move the scattered values into tokens (done for all but the draft files, 2026-12-12)
+- **`Metric`** (in `Tokens.swift`) does for sizes what `Theme` does for colors: `Metric.font("help", 11)`,
+  `Metric.space(...)`, `Metric.radius(...)`, `Metric.size(...)`, `Metric.border(...)`, `Metric.time(...)` read
+  `font.help`, `space.*`, `radius.*`, `size.*`, `border.*` and `motion.*`. The number in the call is what the code had
+  before, and the app uses it while the token is missing. They're read inside `body`, so a change redraws live.
+- **441 roles, 530 calls** in CardViews, GameView, AskView, DeckImportViews, Animations, Emotes, KeywordIcons,
+  Playmats and Planechase: 116 type sizes, 161 spacings, 89 sizes, 25 radii, 17 line widths and 33 motion values
+  (durations, delays, springs; this answers open question 4 with "as tokens").
+- **Primitives:** type sizes, spacing and radii point at a scale step of the same value: `font.help` is
+  `{scale.font.11}`. That gives 50 steps, 23 of them type sizes (from 3 to 34). Tightening the type scale is now a
+  matter of re-pointing roles in Penpot (open question 3).
+- **`design/tokens-scan.py`** finds every `Metric` call and keeps the token file in step. It checks that a role has one
+  value everywhere and that no name is both a token and a group. With `--write` it adds new roles, with a "Used in
+  GameView.swift (3)" description so Penpot shows where a token is used, and removes roles that left the code. Run
+  it after changing `Metric` calls, then `design/tokens-push.sh`.
+- **Checked:** with every fallback put back in place, the code reads exactly as before. Snapshots of 15 screens
+  matched: lobby, My Decks, import, the game in all three tile styles, the inspector, all five dialogs, and
+  Planechase. The import and deck sheets, the lobby and the dialogs were identical to the pixel. The game screens
+  differed only in the log, where mulligans are random, and in 416 antialiasing pixels. Live: an override that
+  changes tile size, corner radius, name size and border width, dropped in mid-game, resized the battlefield at
+  once. Removing it gave back the first picture exactly.
+- **Penpot:** the push now adds a token's alias target before the alias, because Penpot refuses an alias that points
+  at nothing. The file holds all 522 tokens, and a pull matches the repo file byte for byte.
+- **Not done:** `DemonstrateApp.swift` (the lobby) and `Draft.swift` still have literal sizes. They belong to the
+  draft session, so they wait until it is finished. Left as literals on purpose: opacities, dash patterns, rotation
+  angles, the sparkle and drop spread math in Animations, and the AI emote pacing, which is behaviour rather than
+  motion.
+- **Live caveat:** an animation already playing keeps its timing; a change to `motion.*` applies from the next event.
 
 ### Phase 3: Reference boards and a component sheet in Penpot
 - Add `tools/snap-screens.sh`, which runs the app with the existing hooks (`DEMONSTRATE_AUTOSTART`, `_SCRIPT`,

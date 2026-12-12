@@ -86,7 +86,7 @@ struct ManaCostView: View {
     var size: CGFloat = 13
 
     var body: some View {
-        HStack(spacing: 1.5) {
+        HStack(spacing: Metric.space("mana.gap", 1.5)) {
             ForEach(Array(symbols.enumerated()), id: \.offset) { _, s in
                 Text(s.replacingOccurrences(of: "/", with: ""))
                     .font(.system(size: size * 0.62, weight: .bold, design: .rounded))
@@ -142,14 +142,18 @@ enum TileStyle: String, CaseIterable, Identifiable {
 
     func size(large: Bool) -> CGSize {
         switch self {
-        case .scan: return large ? CGSize(width: 66, height: 92) : CGSize(width: 58, height: 81)
-        case .text, .art: return large ? CGSize(width: 118, height: 86) : CGSize(width: 92, height: 62)
+        case .scan:
+            return large ? CGSize(width: Metric.size("scan.handWidth", 66), height: Metric.size("scan.handHeight", 92))
+                : CGSize(width: Metric.size("scan.width", 58), height: Metric.size("scan.height", 81))
+        case .text, .art:
+            return large ? CGSize(width: Metric.size("tile.handWidth", 118), height: Metric.size("tile.handHeight", 86))
+                : CGSize(width: Metric.size("tile.width", 92), height: Metric.size("tile.height", 62))
         }
     }
 
     /// How much of an attached card shows above the card it is on.
-    var strip: CGFloat { self == .scan ? 12 : 17 }
-    var corner: CGFloat { self == .scan ? 4 : 6 }
+    var strip: CGFloat { self == .scan ? Metric.size("scan.strip", 12) : Metric.size("tile.strip", 17) }
+    var corner: CGFloat { self == .scan ? Metric.radius("scan.corner", 4) : Metric.radius("tile.corner", 6) }
 }
 
 /// The card style in use. Settings, the lobby and the Game menu change and remember it; DEMONSTRATE_TILES=art|scan|text
@@ -177,8 +181,10 @@ struct CardBack: View {
         ZStack {
             LinearGradient(colors: [Theme.token("color.cardBack.top", 0.30, 0.22, 0.15), Theme.token("color.cardBack.bottom", 0.17, 0.12, 0.09)],
                            startPoint: .top, endPoint: .bottom)
-            RoundedRectangle(cornerRadius: 3).strokeBorder(Self.tan.opacity(0.45), lineWidth: 1).padding(3)
-            Image(systemName: "eye.slash.fill").font(.system(size: 13)).foregroundStyle(Self.tan.opacity(0.7))
+            RoundedRectangle(cornerRadius: Metric.radius("cardBack.trim", 3))
+                .strokeBorder(Self.tan.opacity(0.45), lineWidth: Metric.border("cardBack.trim", 1))
+                .padding(Metric.space("cardBack.trim", 3))
+            Image(systemName: "eye.slash.fill").font(.system(size: Metric.font("cardBack.icon", 13))).foregroundStyle(Self.tan.opacity(0.7))
         }
     }
 }
@@ -258,7 +264,7 @@ struct CardTile: View {
         .clipShape(RoundedRectangle(cornerRadius: style.corner))
         .overlay(
             RoundedRectangle(cornerRadius: style.corner)
-                .strokeBorder(borderColor, lineWidth: plain ? 1 : 2.5)
+                .strokeBorder(borderColor, lineWidth: plain ? Metric.border("tile.plain", 1) : Metric.border("tile.lit", 2.5))
         )
         .overlay {
             // while I declare attackers: a planeswalker I could aim at, drawn like the opponents' name bars
@@ -267,27 +273,27 @@ struct CardTile: View {
                     .strokeBorder(Theme.selectable, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
             }
         }
-        .shadow(color: plain ? .clear : borderColor.opacity(0.7), radius: 5)
+        .shadow(color: plain ? .clear : borderColor.opacity(0.7), radius: Metric.size("tile.glow", 5))
         .overlay { if interactive { CardAnimations(card: card.id) } }
         .modifier(FlipTurn(card: card.id))
         .overlay(alignment: .topTrailing) {
             if card.attacking || card.blocking {
                 Image(systemName: card.attacking ? "bolt.fill" : "shield.fill")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: Metric.font("tile.combatIcon", 10), weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(3)
+                    .padding(Metric.space("tile.badge", 3))
                     .background(Circle().fill(card.attacking ? Theme.danger : Theme.chosen))
-                    .offset(x: 4, y: -4)
+                    .offset(x: Metric.size("tile.badgeOffset", 4), y: -Metric.size("tile.badgeOffset", 4))
             }
         }
         .overlay(alignment: .topLeading) {
             if card.tapped {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 9, weight: .heavy))
+                    .font(.system(size: Metric.font("tile.tappedIcon", 9), weight: .heavy))
                     .foregroundStyle(.white)
-                    .padding(3)
+                    .padding(Metric.space("tile.badge", 3))
                     .background(Circle().fill(.black.opacity(0.75)))
-                    .offset(x: -4, y: -4)
+                    .offset(x: -Metric.size("tile.badgeOffset", 4), y: -Metric.size("tile.badgeOffset", 4))
             }
         }
         .saturation(card.tapped ? 0.35 : 1)
@@ -318,29 +324,29 @@ struct CardTile: View {
 
     /// The text-only tile.
     private var textFace: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .top, spacing: 3) {
+        VStack(alignment: .leading, spacing: Metric.space("tile.rows", 2)) {
+            HStack(alignment: .top, spacing: Metric.space("tile.inline", 3)) {
                 Text(card.name)
-                    .font(.system(size: large ? 11.5 : 10, weight: .semibold))
+                    .font(.system(size: large ? Metric.font("tile.nameHand", 11.5) : Metric.font("tile.name", 10), weight: .semibold))
                     .lineLimit(nameLines)
                     .minimumScaleFactor(0.85)
                     .foregroundStyle(.black.opacity(0.88))
                 Spacer(minLength: 0)
-                if large { ManaCostView(symbols: card.costSymbols, size: 12).fixedSize().layoutPriority(1) }
+                if large { ManaCostView(symbols: card.costSymbols, size: Metric.size("mana.textHand", 12)).fixedSize().layoutPriority(1) }
             }
             iconRow
             Spacer(minLength: 0)
             combatPill
-            HStack(alignment: .bottom, spacing: 3) {
+            HStack(alignment: .bottom, spacing: Metric.space("tile.inline", 3)) {
                 Text(badges())
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.system(size: Metric.font("tile.badges", 9), weight: .medium))
                     .foregroundStyle(.black.opacity(0.7))
                     .lineLimit(2)
                 Spacer(minLength: 0)
                 strengthBox
             }
         }
-        .padding(5)
+        .padding(Metric.space("tile.text", 5))
         .frame(width: size.width, height: size.height)
         .background(frameFill)
     }
@@ -350,19 +356,19 @@ struct CardTile: View {
         ZStack {
             if card.faceDown {
                 CardBack()
-                if card.name != "Face-down card" { drawnName.padding(4) }
+                if card.name != "Face-down card" { drawnName.padding(Metric.space("tile.drawnName", 4)) }
             } else if let img = pictureImage {
                 Image(nsImage: img).resizable().interpolation(.high)
             } else {
                 // tokens have no scan; a card whose scan has not arrived looks the same until it does
                 frameFill
-                VStack(spacing: 2) {
+                VStack(spacing: Metric.space("tile.rows", 2)) {
                     drawnName
                     Spacer(minLength: 0)
                 }
-                .padding(4)
+                .padding(Metric.space("tile.drawnName", 4))
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Metric.space("tile.rows", 2)) {
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
                     iconRow
@@ -376,20 +382,20 @@ struct CardTile: View {
                     strengthBox
                 }
             }
-            .padding(2)
+            .padding(Metric.space("scan.overlay", 2))
         }
     }
 
     private var drawnName: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: Metric.space("tile.drawnNameGap", 1)) {
             Text(card.name)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: Metric.font("tile.drawnName", 9), weight: .semibold))
                 .lineLimit(3)
                 .minimumScaleFactor(0.8)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(card.faceDown ? Color.white.opacity(0.85) : .black.opacity(0.88))
             if card.token {
-                Text("TOKEN").font(.system(size: 7, weight: .heavy)).foregroundStyle(.black.opacity(0.55))
+                Text("TOKEN").font(.system(size: Metric.font("tile.tokenLabel", 7), weight: .heavy)).foregroundStyle(.black.opacity(0.55))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -397,19 +403,19 @@ struct CardTile: View {
 
     /// A small card of our own: name bar in the frame colour, the art, the cost and power/toughness.
     private var artFace: some View {
-        let bar: CGFloat = large ? 17 : 14
+        let bar: CGFloat = large ? Metric.size("tile.nameBarHand", 17) : Metric.size("tile.nameBar", 14)
         return VStack(spacing: 0) {
-            HStack(spacing: 3) {
+            HStack(spacing: Metric.space("tile.inline", 3)) {
                 Text(card.name.isEmpty ? "Face-down" : card.name)
-                    .padding(.leading, card.tapped ? 7 : 0)   // the tapped mark sits on this corner
-                    .font(.system(size: large ? 11 : 9.5, weight: .semibold))
+                    .padding(.leading, card.tapped ? Metric.space("tile.tappedInset", 7) : 0)   // the tapped mark sits on this corner
+                    .font(.system(size: large ? Metric.font("tile.artNameHand", 11) : Metric.font("tile.artName", 9.5), weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .foregroundStyle(.black.opacity(0.9))
                 Spacer(minLength: 0)
-                if large { ManaCostView(symbols: card.costSymbols, size: 11).fixedSize().layoutPriority(1) }
+                if large { ManaCostView(symbols: card.costSymbols, size: Metric.size("mana.artHand", 11)).fixedSize().layoutPriority(1) }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, Metric.space("tile.nameBar", 4))
             .frame(height: bar)
             .background(frameColor)
             ZStack {
@@ -421,7 +427,7 @@ struct CardTile: View {
                 } else {
                     frameFill.opacity(0.8)
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Metric.space("tile.rows", 2)) {
                     HStack(spacing: 0) {
                         Spacer(minLength: 0)
                         iconRow
@@ -429,17 +435,17 @@ struct CardTile: View {
                     Spacer(minLength: 0)
                     combatPill
                     statusPill(badges())
-                    HStack(alignment: .bottom, spacing: 3) {
+                    HStack(alignment: .bottom, spacing: Metric.space("tile.inline", 3)) {
                         if !large, !card.costSymbols.isEmpty {
-                            ManaCostView(symbols: card.costSymbols, size: 10)
-                                .padding(1.5)
+                            ManaCostView(symbols: card.costSymbols, size: Metric.size("mana.art", 10))
+                                .padding(Metric.space("tile.manaPill", 1.5))
                                 .background(Capsule().fill(.black.opacity(0.55)))
                         }
                         Spacer(minLength: 0)
                         strengthBox
                     }
                 }
-                .padding(3)
+                .padding(Metric.space("tile.artOverlay", 3))
             }
             .frame(width: size.width, height: size.height - bar)
         }
@@ -450,7 +456,7 @@ struct CardTile: View {
     /// The permanent's keyword icons (Settings can turn them off).
     @ViewBuilder private var iconRow: some View {
         if showIcons, let icons = card.icons, !icons.isEmpty {
-            KeywordIconRow(icons: icons, size: style == .scan ? 11 : (large ? 15 : 13),
+            KeywordIconRow(icons: icons, size: style == .scan ? Metric.size("icon.scan", 11) : (large ? Metric.size("icon.hand", 15) : Metric.size("icon.tile", 13)),
                            limit: style == .scan ? 4 : (large ? 7 : 6))
         }
     }
@@ -458,11 +464,11 @@ struct CardTile: View {
     @ViewBuilder private var combatPill: some View {
         if let note = combatNote {
             Text(note)
-                .font(.system(size: 8.5, weight: .bold))
+                .font(.system(size: Metric.font("tile.pill", 8.5), weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .padding(.horizontal, 3)
-                .background(RoundedRectangle(cornerRadius: 3).fill((card.blocking ? Theme.chosen : Theme.danger).opacity(0.9)))
+                .padding(.horizontal, Metric.space("tile.pillX", 3))
+                .background(RoundedRectangle(cornerRadius: Metric.radius("tile.pill", 3)).fill((card.blocking ? Theme.chosen : Theme.danger).opacity(0.9)))
                 .help(combatHelp)
         }
     }
@@ -471,12 +477,12 @@ struct CardTile: View {
     @ViewBuilder private func statusPill(_ text: String) -> some View {
         if !text.isEmpty {
             Text(text)
-                .font(.system(size: 8.5, weight: .semibold))
+                .font(.system(size: Metric.font("tile.pill", 8.5), weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(style == .scan ? 2 : 1)
-                .padding(.horizontal, 3)
-                .padding(.vertical, 1)
-                .background(RoundedRectangle(cornerRadius: 3).fill(.black.opacity(0.72)))
+                .padding(.horizontal, Metric.space("tile.pillX", 3))
+                .padding(.vertical, Metric.space("tile.pillY", 1))
+                .background(RoundedRectangle(cornerRadius: Metric.radius("tile.pill", 3)).fill(.black.opacity(0.72)))
         }
     }
 
@@ -484,21 +490,21 @@ struct CardTile: View {
         let onPicture = style != .text
         if let p = card.power, let t = card.toughness {
             Text("\(p)/\(t)")
-                .font(.system(size: large ? 12 : 11, weight: .bold, design: .rounded))
+                .font(.system(size: large ? Metric.font("tile.strengthHand", 12) : Metric.font("tile.strength", 11), weight: .bold, design: .rounded))
                 .foregroundStyle(card.damage > 0 ? Theme.danger : .black.opacity(0.9))
-                .padding(.horizontal, 4)
-                .background(RoundedRectangle(cornerRadius: 3).fill(.white.opacity(onPicture ? 0.92 : 0.55)))
+                .padding(.horizontal, Metric.space("tile.strengthX", 4))
+                .background(RoundedRectangle(cornerRadius: Metric.radius("tile.strength", 3)).fill(.white.opacity(onPicture ? 0.92 : 0.55)))
         } else if let l = card.loyalty, !l.isEmpty {
             // the loyalty shield of a printed planeswalker: its shape and the white edge keep it apart from a
             // power/toughness box and readable on dark art
             Text(l)
-                .font(.system(size: large ? 13 : 12, weight: .heavy, design: .rounded))
+                .font(.system(size: large ? Metric.font("tile.loyaltyHand", 13) : Metric.font("tile.loyalty", 12), weight: .heavy, design: .rounded))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 6)
-                .padding(.top, 1).padding(.bottom, 3)
-                .frame(minWidth: 24)
+                .padding(.horizontal, Metric.space("tile.loyaltyX", 6))
+                .padding(.top, Metric.space("tile.loyaltyTop", 1)).padding(.bottom, Metric.space("tile.loyaltyBottom", 3))
+                .frame(minWidth: Metric.size("tile.loyaltyMin", 24))
                 .background(LoyaltyShape().fill(.black.opacity(0.9)))
-                .overlay(LoyaltyShape().stroke(.white.opacity(0.9), lineWidth: 1.2))
+                .overlay(LoyaltyShape().stroke(.white.opacity(0.9), lineWidth: Metric.border("tile.loyalty", 1.2)))
                 .help("\(l) loyalty")
                 .accessibilityLabel(Text("\(l) loyalty"))
         }
@@ -796,10 +802,10 @@ struct SettingsView: View {
             }
             .pickerStyle(.radioGroup)
             Text(tiles.style.summary)
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Show card pictures from Scryfall", isOn: $showImages)
             Text("Off: cards are drawn without pictures, on the table and in the side pane.")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             LabeledContent("Playmat") { PlaymatPicker() }
             Picker("Playmat strength", selection: $mats.strength) {
@@ -807,26 +813,26 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             Text("How much of the mats shows through under the cards.")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             Toggle("Animations", isOn: $anim.enabled)
             Text("Life gained and lost, poison counters, a Saga's next chapter, a card turning over, two cards melding.")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             Picker("Opponents' emotes", selection: $emotes.chat) {
                 ForEach(Emotes.Chat.allCases.filter { $0 != .always }) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
             Text("The opponents react to big moments with an emoji now and then, and may answer yours.")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             Toggle("Show keyword icons on permanents", isOn: $showIcons)
             Text("Flying, trample, deathtouch, protection and the rest as small icons on the table, Forge's own set; "
                  + "hover one for its name. The side pane lists them in words.")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(20)
-        .frame(width: 480)
+        .padding(Metric.space("settings", 20))
+        .frame(width: Metric.size("settings.width", 480))
     }
 }
 
@@ -837,7 +843,7 @@ struct CardInspector: View {
     @AppStorage("showCardImages") private var showImages = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Metric.space("inspector.rows", 8)) {
             if let card {
                 if showImages, let scan = images.image(for: card) {
                     // a plane or phenomenon is printed on its side
@@ -845,37 +851,38 @@ struct CardInspector: View {
                     Image(nsImage: img)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: Metric.radius("inspector.picture", 10)))
                         .frame(maxWidth: .infinity)
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text(card.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text(card.name).font(.system(size: Metric.font("inspector.name", 14), weight: .semibold)).foregroundStyle(Theme.ink)
                     Spacer()
-                    ManaCostView(symbols: card.costSymbols, size: 14)
+                    ManaCostView(symbols: card.costSymbols, size: Metric.size("mana.inspector", 14))
                 }
-                Text(card.type).font(.system(size: 11.5)).foregroundStyle(Theme.dim)
+                Text(card.type).font(.system(size: Metric.font("inspector.type", 11.5))).foregroundStyle(Theme.dim)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: Metric.space("inspector.text", 6)) {
                         // in the scrolling part: a fixed row here would take its height from the picture
                         if let icons = card.icons, !icons.isEmpty {
                             KeywordIconLegend(icons: icons)
                         }
                         Text(card.plainText)
-                            .font(.system(size: 12))
+                            .font(.system(size: Metric.font("inspector.text", 12)))
                             .foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .textSelection(.enabled)
                     }
                 }
-                .frame(maxHeight: showImages && images.image(for: card) != nil ? 90 : 220)
+                .frame(maxHeight: showImages && images.image(for: card) != nil
+                       ? Metric.size("inspector.textWithPicture", 90) : Metric.size("inspector.textAlone", 220))
                 if let p = card.power, let t = card.toughness {
-                    Text("\(p)/\(t)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
+                    Text("\(p)/\(t)").font(.system(size: Metric.font("inspector.strength", 13), weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
                 }
             } else {
                 Text("Click a card to read it")
-                    .font(.system(size: 12))
+                    .font(.system(size: Metric.font("inspector.text", 12)))
                     .foregroundStyle(Theme.dim)
-                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .frame(maxWidth: .infinity, minHeight: Metric.size("inspector.emptyHeight", 80))
             }
         }
         .onChange(of: card) { _, new in
@@ -887,9 +894,9 @@ struct CardInspector: View {
 /// The full card shown above a card in my hand while the pointer is on it, so a card can be read without clicking it
 /// (a click plays it).
 struct HandPreview: View {
-    static let width: CGFloat = 250
+    static var width: CGFloat { Metric.size("handPreview.width", 250) }
     /// Room kept for it: a scan's height at that width (63:88). The text version is drawn bottom-aligned in it.
-    static let height: CGFloat = (width * 88 / 63).rounded()
+    static var height: CGFloat { (width * 88 / 63).rounded() }
 
     let card: Card
     @ObservedObject private var images = CardImages.shared
@@ -901,15 +908,16 @@ struct HandPreview: View {
                 Image(nsImage: img)
                     .resizable()
                     .aspectRatio(63.0 / 88.0, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: Metric.radius("handPreview", 12)))
             } else {
                 CardInspector(card: card)
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.panelEdge, lineWidth: 1))
+                    .padding(Metric.space("handPreview", 10))
+                    .background(RoundedRectangle(cornerRadius: Metric.radius("handPreview", 12)).fill(Theme.panel))
+                    .overlay(RoundedRectangle(cornerRadius: Metric.radius("handPreview", 12))
+                        .strokeBorder(Theme.panelEdge, lineWidth: Metric.border("panelEdge", 1)))
             }
         }
-        .shadow(color: .black.opacity(0.6), radius: 12, y: 4)
+        .shadow(color: .black.opacity(0.6), radius: Metric.size("handPreview.shadow", 12), y: Metric.size("handPreview.shadowY", 4))
         .frame(width: Self.width, height: Self.height, alignment: .bottom)
         .task(id: "\(card.name)|\(showImages)") { if showImages { images.load(card) } }
     }

@@ -13,8 +13,8 @@ struct GameView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
+            VStack(spacing: Metric.space("table.rows", 8)) {
+                HStack(alignment: .top, spacing: Metric.space("table.opponents", 8)) {
                     ForEach(state.opponents) { opp in
                         OpponentPanel(state: state, player: opp)
                     }
@@ -28,14 +28,14 @@ struct GameView: View {
                     HandView(me: me)
                 }
             }
-            .padding(10)
+            .padding(Metric.space("table.edge", 10))
             Sidebar(state: state)
-                .frame(width: 300)
+                .frame(width: Metric.size("sidebar.width", 300))
         }
         .background(Theme.table)
         .overlay {
             if engine.flash {
-                Rectangle().strokeBorder(Theme.danger, lineWidth: 5).allowsHitTesting(false)
+                Rectangle().strokeBorder(Theme.danger, lineWidth: Metric.border("flash", 5)).allowsHitTesting(false)
             }
         }
     }
@@ -52,16 +52,16 @@ struct PanelBox<Content: View>: View {
 
     var body: some View {
         content
-            .padding(8)
+            .padding(Metric.space("seat.panelInset", 8))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 ZStack {
                     Theme.panel
                     PlaymatBackdrop(mat: mat, commander: commander)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: Metric.radius("seat.panel", 10)))
             }
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(highlighted ? Theme.selectable : Theme.panelEdge, lineWidth: highlighted ? 2 : 1))
+            .overlay(RoundedRectangle(cornerRadius: Metric.radius("seat.panel", 10)).strokeBorder(highlighted ? Theme.selectable : Theme.panelEdge, lineWidth: highlighted ? Metric.border("seat.panelLit", 2) : Metric.border("panelEdge", 1)))
     }
 }
 
@@ -89,49 +89,49 @@ struct PlayerHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Metric.space("seat.lifeGap", 8)) {
             // A lifegain deck reaches four and five digits. My own bar is 210 points wide: at full size "1,000" took
             // the room of the counts beside it, and their numbers were squeezed away.
             let digits = String(abs(player.life)).count
             Text("\(player.life)")
-                .font(.system(size: digits <= 3 ? 22 : digits == 4 ? 18 : 14, weight: .bold, design: .rounded))
+                .font(.system(size: digits <= 3 ? Metric.font("seat.life", 22) : digits == 4 ? Metric.font("seat.lifeFourDigits", 18) : Metric.font("seat.lifeFiveDigits", 14), weight: .bold, design: .rounded))
                 .foregroundStyle(player.lost ? Theme.dim : keptIn != nil ? Theme.chosen : Theme.ink)
                 .lineLimit(1)
                 .fixedSize()
-                .frame(minWidth: 38)
+                .frame(minWidth: Metric.size("seat.lifeMin", 38))
                 .overlay(alignment: .center) { PlayerAnimations(player: player.id) }
                 .zIndex(1)
                 .help(keptIn.map { state.shieldSentence($0, for: player) } ?? "")
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: Metric.space("seat.rows", 1)) {
+                HStack(spacing: Metric.space("seat.nameRow", 5)) {
                     Text(player.name)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: Metric.font("seat.name", 13), weight: .semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                     if state.activePlayer == player.id {
-                        Text("TURN").font(.system(size: 9, weight: .heavy)).foregroundStyle(.black)
-                            .padding(.horizontal, 4).padding(.vertical, 1)
+                        Text("TURN").font(.system(size: Metric.font("seat.badge", 9), weight: .heavy)).foregroundStyle(.black)
+                            .padding(.horizontal, Metric.space("seat.badgeX", 4)).padding(.vertical, Metric.space("seat.badgeY", 1))
                             .background(Capsule().fill(Theme.actionable))
                     }
                     if player.hasPriority {
-                        Circle().fill(Theme.selectable).frame(width: 7, height: 7).help("Has priority")
+                        Circle().fill(Theme.selectable).frame(width: Metric.size("seat.priorityDot", 7), height: Metric.size("seat.priorityDot", 7)).help("Has priority")
                     }
                     if player.lost && state.lossLabel(player) == nil {
-                        Text("OUT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.danger)
+                        Text("OUT").font(.system(size: Metric.font("seat.badge", 9), weight: .heavy)).foregroundStyle(Theme.danger)
                     }
                     if attackTarget {
-                        Text("ATTACKING").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
-                            .padding(.horizontal, 4).padding(.vertical, 1)
+                        Text("ATTACKING").font(.system(size: Metric.font("seat.badge", 9), weight: .heavy)).foregroundStyle(.white)
+                            .padding(.horizontal, Metric.space("seat.badgeX", 4)).padding(.vertical, Metric.space("seat.badgeY", 1))
                             .background(Capsule().fill(Theme.danger))
                     }
                     if picked {
-                        Text("CHOSEN").font(.system(size: 9, weight: .heavy)).foregroundStyle(.black)
-                            .padding(.horizontal, 4).padding(.vertical, 1)
+                        Text("CHOSEN").font(.system(size: Metric.font("seat.badge", 9), weight: .heavy)).foregroundStyle(.black)
+                            .padding(.horizontal, Metric.space("seat.badgeX", 4)).padding(.vertical, Metric.space("seat.badgeY", 1))
                             .background(Capsule().fill(Theme.chosen))
                     }
                     if incoming > 0 {
                         Label("\(incoming)", systemImage: "bolt.fill")
-                            .font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.danger)
+                            .font(.system(size: Metric.font("seat.incoming", 10), weight: .bold)).foregroundStyle(Theme.danger)
                             .labelStyle(.titleAndIcon)
                             .help("\(incoming) attacking creature\(incoming == 1 ? "" : "s") coming at \(player.name)")
                     }
@@ -139,7 +139,7 @@ struct PlayerHeader: View {
                 if player.lost, let why = state.lossLabel(player) {
                     // on a line of its own: beside the name there is no room for both in an opponent's panel
                     Text("OUT · \(why)")
-                        .font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.danger)
+                        .font(.system(size: Metric.font("seat.status", 9), weight: .heavy)).foregroundStyle(Theme.danger)
                         .lineLimit(1)
                         .help(state.lossSentence(player) ?? "")
                 }
@@ -149,7 +149,7 @@ struct PlayerHeader: View {
                         if !of.isEmpty { ShieldChip(state: state, player: player, kind: kind, shields: of) }
                     }
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: Metric.space("seat.counts", 8)) {
                     Label("\(player.handCount)", systemImage: "rectangle.portrait.on.rectangle.portrait").help("Cards in hand")
                     LibraryCount(count: player.libraryCount, victim: player.id == state.me ? "you" : player.name, out: player.lost)
                     ZoneButton(title: "Graveyard", icon: "leaf", cards: player.graveyard)
@@ -157,7 +157,7 @@ struct PlayerHeader: View {
                 }
                 .lineLimit(1)
                 .fixedSize()
-                .font(.system(size: 10.5))
+                .font(.system(size: Metric.font("seat.counts", 10.5)))
                 .foregroundStyle(Theme.dim)
                 .labelStyle(.titleAndIcon)
                 if player.libraryCount == 0, !player.lost {
@@ -169,9 +169,9 @@ struct PlayerHeader: View {
                         ?? LibraryCount.sentence(0, victim: who)
                     // the card's name is in the tooltip: with it the line was wider than my 210-point bar
                     Text(wins != nil ? "NO LIBRARY · next draw wins" : "NO LIBRARY · out at next draw")
-                        .font(.system(size: 9, weight: .heavy)).foregroundStyle(wins != nil ? .black : .white)
+                        .font(.system(size: Metric.font("seat.status", 9), weight: .heavy)).foregroundStyle(wins != nil ? .black : .white)
                         .lineLimit(1).fixedSize()
-                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .padding(.horizontal, Metric.space("seat.statusX", 5)).padding(.vertical, Metric.space("seat.statusY", 1))
                         .background(Capsule().fill(wins != nil ? Theme.actionable : Theme.danger))
                         .help(tip)
                         .accessibilityLabel(Text(tip))
@@ -179,11 +179,11 @@ struct PlayerHeader: View {
                 if !player.counters.isEmpty {
                     // a row of its own: my own bar is 210 points wide, and one more item in the row above squeezed
                     // every number in it (hand, library, the counters themselves) down to nothing
-                    HStack(spacing: 8) {
+                    HStack(spacing: Metric.space("seat.counters", 8)) {
                         if let energy = player.counters["Energy"] {
                             // a resource, not a threat: its own chip instead of the red of poison and the like
                             Label("\(energy)", systemImage: "bolt.circle.fill")
-                                .font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.selectable)
+                                .font(.system(size: Metric.font("seat.counters", 10.5), weight: .bold)).foregroundStyle(Theme.selectable)
                                 .help("\(energy) energy counter\(energy == 1 ? "" : "s") ({E})")
                                 .accessibilityLabel(Text("\(energy) energy"))
                         }
@@ -194,7 +194,7 @@ struct PlayerHeader: View {
                             Text("\(v) \(k)").foregroundStyle(Theme.danger)
                         }
                     }
-                    .font(.system(size: 10.5))
+                    .font(.system(size: Metric.font("seat.counters", 10.5)))
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                     .fixedSize()
@@ -204,17 +204,17 @@ struct PlayerHeader: View {
                 }
                 if !commanderDamageToMe.isEmpty {
                     // a row of its own: with two or three commanders at the table it would push the counts above off the bar
-                    HStack(spacing: 5) {
+                    HStack(spacing: Metric.space("seat.commanderDamage", 5)) {
                         ForEach(commanderDamageToMe) { CommanderDamageChip(damage: $0, victim: player.id == state.me ? "you" : player.name, out: player.lost) }
                     }
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(6)
+        .padding(Metric.space("seat.nameBarInset", 6))
         .overlay { PoisonAnimations(player: player.id) }
-        .background(RoundedRectangle(cornerRadius: 8).fill(attackTarget ? Theme.danger.opacity(0.18) : picked ? Theme.chosen.opacity(0.22) : selectable ? Theme.selectable.opacity(0.18) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: attackTarget || selectable || picked ? [] : [4, 3])))
+        .background(RoundedRectangle(cornerRadius: Metric.radius("seat.nameBar", 8)).fill(attackTarget ? Theme.danger.opacity(0.18) : picked ? Theme.chosen.opacity(0.22) : selectable ? Theme.selectable.opacity(0.18) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: Metric.radius("seat.nameBar", 8)).strokeBorder(edge, style: StrokeStyle(lineWidth: Metric.border("seat.nameBar", 2), dash: attackTarget || selectable || picked ? [] : [4, 3])))
         .help(canBeAttacked ? "Click to aim your next attackers at \(player.name)" : "")
         .contentShape(Rectangle())
         .onTapGesture { engine.click(player: player.id) }
@@ -232,14 +232,14 @@ struct ManaPoolChip: View {
     let you: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: Metric.space("manaPool.rows", 1)) {
             if !player.floating.isEmpty {
-                HStack(spacing: 5) {
-                    Text("MANA").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                HStack(spacing: Metric.space("manaPool.items", 5)) {
+                    Text("MANA").font(.system(size: Metric.font("manaPool.label", 9), weight: .heavy)).foregroundStyle(Theme.dim)
                     ForEach(player.floating, id: \.type) { m in
-                        HStack(spacing: 1.5) {
-                            ManaCostView(symbols: [m.type], size: 13)
-                            Text("\(m.count)").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.ink)
+                        HStack(spacing: Metric.space("manaPool.count", 1.5)) {
+                            ManaCostView(symbols: [m.type], size: Metric.size("mana.pool", 13))
+                            Text("\(m.count)").font(.system(size: Metric.font("manaPool.count", 10.5), weight: .bold)).foregroundStyle(Theme.ink)
                         }
                     }
                 }
@@ -247,11 +247,11 @@ struct ManaPoolChip: View {
                 .fixedSize()
             }
             if let line = player.floating.isEmpty ? player.manaRule : player.manaFate {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: Metric.space("manaPool.rule", 3)) {
                     Image(systemName: line.contains("becomes colorless") ? "arrow.triangle.2.circlepath" : "pin.fill")
                     Text(line).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: Metric.font("manaPool.rule", 9.5), weight: .semibold))
                 .foregroundStyle(player.floating.isEmpty ? Theme.dim : Theme.selectable)
             }
         }
@@ -296,18 +296,18 @@ struct ShieldChip: View {
     private var tint: Color { kind == "cantWin" ? Theme.selectable : Theme.chosen }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
+        HStack(alignment: .firstTextBaseline, spacing: Metric.space("shield.icon", 3)) {
             Image(systemName: kind == "cantWin" ? "nosign" : "shield.lefthalf.filled")
             // up to three lines: my own bar is narrow, and the card's name is the point of the line
             Text("\(words) \(sources)")
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 9.5, weight: holding ? .heavy : .semibold))
+        .font(.system(size: Metric.font("shield.line", 9.5), weight: holding ? .heavy : .semibold))
         .foregroundStyle(holding ? Color.black : tint)
-        .padding(.horizontal, holding ? 5 : 0)
-        .padding(.vertical, holding ? 1 : 0)
-        .background(RoundedRectangle(cornerRadius: 6).fill(holding ? tint : .clear))
+        .padding(.horizontal, holding ? Metric.space("shield.pillX", 5) : 0)
+        .padding(.vertical, holding ? Metric.space("shield.pillY", 1) : 0)
+        .background(RoundedRectangle(cornerRadius: Metric.radius("shield.pill", 6)).fill(holding ? tint : .clear))
         .help(tip)
         .accessibilityLabel(Text(tip))
     }
@@ -331,15 +331,15 @@ struct CommanderDamageChip: View {
 
     var body: some View {
         Text(damage.close ? "⚔ \(damage.amount)/\(CommanderDamage.lethal)" : "⚔ \(damage.amount)")
-            .font(.system(size: 10.5, weight: damage.close ? .heavy : .semibold))
+            .font(.system(size: Metric.font("seat.commanderDamage", 10.5), weight: damage.close ? .heavy : .semibold))
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
             .foregroundStyle(warn ? Color.white : Theme.danger)
-            .padding(.horizontal, damage.close ? 5 : 0)
-            .padding(.vertical, damage.close ? 1 : 0)
+            .padding(.horizontal, damage.close ? Metric.space("seat.chipX", 5) : 0)
+            .padding(.vertical, damage.close ? Metric.space("seat.chipY", 1) : 0)
             .background(Capsule().fill(warn ? Theme.danger : .clear))
-            .overlay(Capsule().strokeBorder(damage.close && !warn ? Theme.danger : .clear, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(damage.close && !warn ? Theme.danger : .clear, lineWidth: Metric.border("seat.chip", 1)))
             .help(tip)
             .accessibilityLabel(Text(tip))
     }
@@ -366,15 +366,15 @@ struct PoisonChip: View {
 
     var body: some View {
         Text(close ? "☠ \(amount)/\(Self.lethal) poison" : "☠ \(amount) poison")
-            .font(.system(size: 10.5, weight: close ? .heavy : .semibold))
+            .font(.system(size: Metric.font("seat.poison", 10.5), weight: close ? .heavy : .semibold))
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
             .foregroundStyle(warn ? Color.white : Theme.danger)
-            .padding(.horizontal, close ? 5 : 0)
-            .padding(.vertical, close ? 1 : 0)
+            .padding(.horizontal, close ? Metric.space("seat.chipX", 5) : 0)
+            .padding(.vertical, close ? Metric.space("seat.chipY", 1) : 0)
             .background(Capsule().fill(warn ? Theme.danger : .clear))
-            .overlay(Capsule().strokeBorder(close && !warn ? Theme.danger : .clear, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(close && !warn ? Theme.danger : .clear, lineWidth: Metric.border("seat.chip", 1)))
             .help(tip)
             .accessibilityLabel(Text(tip))
     }
@@ -426,12 +426,12 @@ struct ZoneButton: View {
         .help(title)
         .popover(isPresented: $open) {
             ScrollView {
-                FlowLayout(spacing: 6) {
+                FlowLayout(spacing: Metric.space("zone.cards", 6)) {
                     ForEach(cards) { CardTile(card: $0) }
                 }
-                .padding(10)
+                .padding(Metric.space("zone.inset", 10))
             }
-            .frame(width: 420, height: 260)
+            .frame(width: Metric.size("zone.width", 420), height: Metric.size("zone.height", 260))
             .background(Theme.panel)
             .onAppear { engine.popovers += 1 }
             .onDisappear { engine.popovers -= 1 }
@@ -452,13 +452,13 @@ struct Battlefield: View {
     var body: some View {
         let (rows, attached) = layout()
         ScrollView {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Metric.space("board.rows", 5)) {
                 ForEach(0..<3, id: \.self) { i in
                     if fixedRows || !rows[i].isEmpty {
                         if i > 0 && (fixedRows || rows[..<i].contains { !$0.isEmpty }) {
-                            Rectangle().fill(Theme.panelEdge.opacity(0.6)).frame(height: 1)
+                            Rectangle().fill(Theme.panelEdge.opacity(0.6)).frame(height: Metric.size("board.divider", 1))
                         }
-                        FlowLayout(spacing: 5) {
+                        FlowLayout(spacing: Metric.space("board.cards", 5)) {
                             ForEach(rows[i]) { CardStack(card: $0, attached: attached[$0.id] ?? []) }
                         }
                         .frame(maxWidth: .infinity, minHeight: fixedRows ? tiles.style.size(large: false).height : 0, alignment: .topLeading)
@@ -466,7 +466,7 @@ struct Battlefield: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 4)
+            .padding(.top, Metric.space("board.top", 4))
         }
     }
 }
@@ -525,21 +525,21 @@ struct OpponentPanel: View {
     var body: some View {
         PanelBox(highlighted: state.activePlayer == player.id, mat: mats.mat(for: player, in: state),
                  commander: player.commanders.first?.name) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Metric.space("opponent.rows", 4)) {
                 PlayerHeader(state: state, player: player)
                 if !state.commandShown(player).isEmpty {
-                    HStack(alignment: .center, spacing: 6) {
-                        Text("COMMAND\nZONE").font(.system(size: 8, weight: .heavy)).foregroundStyle(Theme.dim)
+                    HStack(alignment: .center, spacing: Metric.space("commandZone.cards", 6)) {
+                        Text("COMMAND\nZONE").font(.system(size: Metric.font("commandZone.opponent", 8), weight: .heavy)).foregroundStyle(Theme.dim)
                         ForEach(state.commandShown(player)) { CardTile(card: $0) }
                     }
-                    .padding(4)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.22)))
+                    .padding(Metric.space("commandZone.inset", 4))
+                    .background(RoundedRectangle(cornerRadius: Metric.radius("commandZone.corner", 8)).fill(Color.black.opacity(0.22)))
                 }
                 Battlefield(cards: player.battlefield)
             }
         }
         .opacity(player.lost ? 0.45 : 1)
-        .overlay(alignment: .topTrailing) { EmoteBubble(player: player.id).padding(10) }
+        .overlay(alignment: .topTrailing) { EmoteBubble(player: player.id).padding(Metric.space("emote.opponentInset", 10)) }
     }
 }
 
@@ -551,18 +551,18 @@ struct MyBoard: View {
     var body: some View {
         PanelBox(highlighted: state.activePlayer == me.id, mat: mats.mat(for: me, in: state),
                  commander: me.commanders.first?.name) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: Metric.space("myBoard.columns", 10)) {
+                VStack(alignment: .leading, spacing: Metric.space("myBoard.rows", 6)) {
                     PlayerHeader(state: state, player: me)
                     if !state.commandShown(me).isEmpty {
-                        Text("COMMAND ZONE").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                        Text("COMMAND ZONE").font(.system(size: Metric.font("commandZone.mine", 9), weight: .heavy)).foregroundStyle(Theme.dim)
                         ForEach(state.commandShown(me)) { CardTile(card: $0, large: true) }
                     }
                     Spacer(minLength: 0)
                     if !state.gameOver { EmoteButton(state: state) }
                 }
-                .frame(width: 210)
-                .overlay(alignment: .topTrailing) { EmoteBubble(player: me.id).offset(x: 10, y: -4) }
+                .frame(width: Metric.size("myBoard.seatWidth", 210))
+                .overlay(alignment: .topTrailing) { EmoteBubble(player: me.id).offset(x: Metric.size("emote.mineOffsetX", 10), y: -Metric.size("emote.mineOffsetY", 4)) }
                 Battlefield(cards: me.battlefield, fixedRows: true)
             }
         }
@@ -577,7 +577,7 @@ struct HandView: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 6) {
+            HStack(spacing: Metric.space("hand.cards", 6)) {
                 ForEach(me.hand) { card in
                     CardTile(card: card, large: true)
                         .onHover { inside in
@@ -586,11 +586,11 @@ struct HandView: View {
                         .anchorPreference(key: HandHoverKey.self, value: .bounds) { hovered == card.id ? $0 : nil }
                 }
             }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 6)
+            .padding(.horizontal, Metric.space("hand.x", 4))
+            .padding(.vertical, Metric.space("hand.y", 6))
         }
-        .frame(height: tiles.style.size(large: true).height + 18)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.25)))
+        .frame(height: tiles.style.size(large: true).height + Metric.size("hand.chrome", 18))
+        .background(RoundedRectangle(cornerRadius: Metric.radius("hand.corner", 10)).fill(Color.black.opacity(0.25)))
         // drawn outside the scroll view, which would cut it off; kept inside the hand's width so the sidebar does not cover it
         .overlayPreferenceValue(HandHoverKey.self) { anchor in
             GeometryReader { geo in
@@ -599,7 +599,7 @@ struct HandView: View {
                     let half = HandPreview.width / 2
                     HandPreview(card: card)
                         .position(x: min(max(r.midX, half), max(geo.size.width - half, half)),
-                                  y: r.minY - HandPreview.height / 2 - 8)
+                                  y: r.minY - HandPreview.height / 2 - Metric.size("handPreview.gap", 8))
                 }
             }
             .allowsHitTesting(false)
@@ -617,13 +617,13 @@ struct OffBoardSelectables: View {
         let onBoard = Set(state.players.flatMap { $0.battlefield + $0.command + $0.hand }.map(\.id))
         let elsewhere = state.players.flatMap { $0.graveyard + $0.exile }.filter { wanted.contains($0.id) && !onBoard.contains($0.id) }
         if !elsewhere.isEmpty {
-            HStack(spacing: 6) {
-                Text("GRAVEYARD\n& EXILE").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.selectable)
+            HStack(spacing: Metric.space("offBoard.gap", 6)) {
+                Text("GRAVEYARD\n& EXILE").font(.system(size: Metric.font("offBoard.label", 9), weight: .heavy)).foregroundStyle(Theme.selectable)
                 ScrollView(.horizontal) {
-                    HStack(spacing: 5) { ForEach(elsewhere) { CardTile(card: $0) } }.padding(4)
+                    HStack(spacing: Metric.space("offBoard.cards", 5)) { ForEach(elsewhere) { CardTile(card: $0) } }.padding(Metric.space("offBoard.inset", 4))
                 }
             }
-            .frame(height: tiles.style.size(large: false).height + 14)
+            .frame(height: tiles.style.size(large: false).height + Metric.size("offBoard.chrome", 14))
         }
     }
 }
@@ -634,26 +634,26 @@ struct TurnStrip: View {
     @State private var editingStops = false
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Metric.space("turnStrip.items", 4)) {
             Text("Turn \(state.turn)")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: Metric.font("turnStrip.turn", 11), weight: .semibold))
                 .foregroundStyle(Theme.ink)
             Text(state.player(state.activePlayer)?.name ?? "")
-                .font(.system(size: 11))
+                .font(.system(size: Metric.font("turnStrip.player", 11)))
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
-            Spacer(minLength: 6)
+            Spacer(minLength: Metric.space("turnStrip.spacer", 6))
             ForEach(phaseOrder, id: \.key) { p in
                 let current = state.phase == p.key
                 let stops = (state.activePlayer == state.me ? engine.myStops : engine.theirStops).contains(p.key)
                 Text(p.label)
-                    .font(.system(size: 10, weight: current ? .bold : .regular))
+                    .font(.system(size: Metric.font("turnStrip.phase", 10), weight: current ? .bold : .regular))
                     .foregroundStyle(current ? .black : stops ? Theme.ink : Theme.dim)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, Metric.space("turnStrip.phaseX", 6))
+                    .padding(.vertical, Metric.space("turnStrip.phaseY", 2))
                     .background(Capsule().fill(current ? Theme.actionable : .clear))
                     .overlay(alignment: .bottom) {
-                        if stops && !current { Capsule().fill(Theme.selectable).frame(width: 12, height: 2) }
+                        if stops && !current { Capsule().fill(Theme.selectable).frame(width: Metric.size("turnStrip.stopMarkWidth", 12), height: Metric.size("turnStrip.stopMarkHeight", 2)) }
                     }
             }
             Button {
@@ -662,9 +662,9 @@ struct TurnStrip: View {
                 Label("Stops", systemImage: "hand.raised")
             }
             .buttonStyle(.plain)
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(size: Metric.font("turnStrip.stops", 10), weight: .medium))
             .foregroundStyle(Theme.ink)
-            .padding(.leading, 6)
+            .padding(.leading, Metric.space("turnStrip.stopsLead", 6))
             .help("Choose the steps where the game waits for you")
             .popover(isPresented: $editingStops, arrowEdge: .bottom) {
                 StopsEditor()
@@ -673,8 +673,8 @@ struct TurnStrip: View {
                     .onExitCommand { editingStops = false }
             }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 22)
+        .padding(.horizontal, Metric.space("turnStrip.x", 8))
+        .frame(height: Metric.size("turnStrip.height", 22))
     }
 }
 
@@ -685,7 +685,7 @@ struct Sidebar: View {
     let state: GameState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Metric.space("sidebar.sections", 10)) {
             CardInspector(card: engine.inspected)
                 .frame(maxWidth: .infinity)
             Divider().overlay(Theme.panelEdge)
@@ -699,7 +699,7 @@ struct Sidebar: View {
             Divider().overlay(Theme.panelEdge)
             LogView()
         }
-        .padding(12)
+        .padding(Metric.space("sidebar.inset", 12))
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.panel)
     }
@@ -711,38 +711,38 @@ struct StackView: View {
 
     var body: some View {
         if !state.stack.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("STACK").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+            VStack(alignment: .leading, spacing: Metric.space("stack.items", 4)) {
+                Text("STACK").font(.system(size: Metric.font("sidebar.heading", 9), weight: .heavy)).foregroundStyle(Theme.dim)
                 ForEach(groups) { group in
                     let item = group.first
                     let selectable = group.ids.contains { state.prompt.selectableStack.contains($0) }
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 5) {
+                    VStack(alignment: .leading, spacing: Metric.space("stack.lines", 1)) {
+                        HStack(spacing: Metric.space("stack.nameRow", 5)) {
                             Text(item.sourceName ?? "Ability")
-                                .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                                .font(.system(size: Metric.font("stack.name", 11.5), weight: .semibold)).foregroundStyle(Theme.ink)
                             if group.ids.count > 1 {
                                 Text("×\(group.ids.count)")
-                                    .font(.system(size: 10, weight: .heavy)).foregroundStyle(.black)
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .font(.system(size: Metric.font("stack.count", 10), weight: .heavy)).foregroundStyle(.black)
+                                    .padding(.horizontal, Metric.space("stack.countX", 5)).padding(.vertical, Metric.space("stack.countY", 1))
                                     .background(Capsule().fill(Theme.actionable))
                                     .help("\(group.ids.count) of the same ability, one after another")
                             }
                         }
                         Text(Card.plain(item.text ?? ""))
-                            .font(.system(size: 10.5)).foregroundStyle(Theme.dim).lineLimit(3)
+                            .font(.system(size: Metric.font("stack.text", 10.5))).foregroundStyle(Theme.dim).lineLimit(3)
                         Text(state.player(item.controller)?.name ?? "")
-                            .font(.system(size: 9.5)).foregroundStyle(Theme.dim.opacity(0.8))
+                            .font(.system(size: Metric.font("stack.controller", 9.5))).foregroundStyle(Theme.dim.opacity(0.8))
                         let targets = item.targetCards.compactMap { state.card($0)?.name }
                             + item.targetPlayers.compactMap { state.player($0).map { $0.id == state.me ? "you" : $0.name } }
                         if !targets.isEmpty {
                             Text("→ " + targets.joined(separator: ", "))
-                                .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.selectable).lineLimit(2)
+                                .font(.system(size: Metric.font("stack.targets", 10), weight: .semibold)).foregroundStyle(Theme.selectable).lineLimit(2)
                         }
                     }
-                    .padding(6)
+                    .padding(Metric.space("stack.inset", 6))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selectable ? Theme.selectable : .clear, lineWidth: 2))
+                    .background(RoundedRectangle(cornerRadius: Metric.radius("stack.corner", 6)).fill(Color.white.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: Metric.radius("stack.corner", 6)).strokeBorder(selectable ? Theme.selectable : .clear, lineWidth: Metric.border("stack.selectable", 2)))
                     .contentShape(Rectangle())
                     .onTapGesture { engine.click(stack: group.ids.first { state.prompt.selectableStack.contains($0) } ?? item.id) }
                 }
@@ -778,16 +778,16 @@ struct PromptView: View {
 
     var body: some View {
         let prompt = state.prompt
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Metric.space("prompt.rows", 8)) {
             Text(prompt.message.isEmpty ? "…" : Card.plain(prompt.message))
-                .font(.system(size: 12.5))
+                .font(.system(size: Metric.font("prompt.message", 12.5)))
                 .foregroundStyle(Theme.ink)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: Metric.size("prompt.messageMin", 44), alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
             if let why = prompt.autoWhy {
                 // Auto is greyed out: say what it could not do, so the mana in the pool is not a puzzle
                 Text(Card.plain(why))
-                    .font(.system(size: 10.5)).foregroundStyle(Theme.selectable)
+                    .font(.system(size: Metric.font("prompt.autoWhy", 10.5))).foregroundStyle(Theme.selectable)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -795,16 +795,16 @@ struct PromptView: View {
                 CardTile(card: about, large: true, interactive: false)
             }
             if let me = state.mePlayer, !me.mana.isEmpty {
-                HStack(spacing: 6) {
-                    Text("MANA").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                HStack(spacing: Metric.space("prompt.mana", 6)) {
+                    Text("MANA").font(.system(size: Metric.font("sidebar.heading", 9), weight: .heavy)).foregroundStyle(Theme.dim)
                     ForEach(["W", "U", "B", "R", "G", "C"], id: \.self) { c in
                         if let n = me.mana[c], n > 0 {
                             Button {
                                 engine.pay(mana: c)
                             } label: {
-                                HStack(spacing: 2) {
-                                    ManaCostView(symbols: [c], size: 16)
-                                    Text("\(n)").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink)
+                                HStack(spacing: Metric.space("prompt.manaCount", 2)) {
+                                    ManaCostView(symbols: [c], size: Metric.size("mana.prompt", 16))
+                                    Text("\(n)").font(.system(size: Metric.font("prompt.manaCount", 11), weight: .semibold)).foregroundStyle(Theme.ink)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -814,18 +814,18 @@ struct PromptView: View {
                 }
             }
             if state.declaringAttackers {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("AIM ATTACKERS AT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
-                    FlowLayout(spacing: 5) {
+                VStack(alignment: .leading, spacing: Metric.space("prompt.aim", 4)) {
+                    Text("AIM ATTACKERS AT").font(.system(size: Metric.font("sidebar.heading", 9), weight: .heavy)).foregroundStyle(Theme.dim)
+                    FlowLayout(spacing: Metric.space("prompt.aimChips", 5)) {
                         ForEach(state.opponents.filter { !$0.lost }) { opp in
                             let on = prompt.chosenPlayers.contains(opp.id)
                             Button {
                                 engine.click(player: opp.id)
                             } label: {
                                 Text(opp.name.components(separatedBy: ",").first ?? opp.name)
-                                    .font(.system(size: 10.5, weight: on ? .bold : .regular))
+                                    .font(.system(size: Metric.font("prompt.chip", 10.5), weight: on ? .bold : .regular))
                                     .lineLimit(1)
-                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .padding(.horizontal, Metric.space("prompt.chipX", 7)).padding(.vertical, Metric.space("prompt.chipY", 3))
                                     .foregroundStyle(on ? .white : Theme.ink)
                                     .background(Capsule().fill(on ? Theme.danger : Color.white.opacity(0.08)))
                             }
@@ -837,19 +837,19 @@ struct PromptView: View {
                             Button {
                                 engine.click(card: walker)
                             } label: {
-                                HStack(spacing: 4) {
+                                HStack(spacing: Metric.space("prompt.walkerGap", 4)) {
                                     Text(walker.name.components(separatedBy: ",").first ?? walker.name)
                                     Text(walker.loyalty ?? "")
-                                        .font(.system(size: 9.5, weight: .heavy, design: .rounded))
-                                        .padding(.horizontal, 4).padding(.bottom, 1)
+                                        .font(.system(size: Metric.font("prompt.walkerLoyalty", 9.5), weight: .heavy, design: .rounded))
+                                        .padding(.horizontal, Metric.space("prompt.loyaltyX", 4)).padding(.bottom, Metric.space("prompt.loyaltyBottom", 1))
                                         .background(LoyaltyShape().fill(.black.opacity(0.6)))
                                 }
-                                .font(.system(size: 10.5, weight: on ? .bold : .regular))
+                                .font(.system(size: Metric.font("prompt.chip", 10.5), weight: on ? .bold : .regular))
                                 .lineLimit(1)
-                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .padding(.horizontal, Metric.space("prompt.chipX", 7)).padding(.vertical, Metric.space("prompt.chipY", 3))
                                 .foregroundStyle(on ? .white : Theme.ink)
                                 .background(Capsule().fill(on ? Theme.danger : Color.white.opacity(0.08)))
-                                .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.selectable.opacity(0.5), lineWidth: 1))
+                                .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.selectable.opacity(0.5), lineWidth: Metric.border("prompt.walkerChip", 1)))
                             }
                             .buttonStyle(.plain)
                             .help("\(walker.name), \(state.player(walker.controller)?.name ?? "an opponent")'s planeswalker with \(walker.loyalty ?? "?") loyalty")
@@ -857,30 +857,30 @@ struct PromptView: View {
                         }
                     }
                     Text("Click a creature to attack with it, again to take it back. A planeswalker (dashed edge) can be attacked in place of its controller: click it, or its name here.")
-                        .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: Metric.font("prompt.howTo", 10))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
             } else if state.declaringBlockers {
                 let walkers = state.mePlayer?.battlefield.filter { !state.attackers(of: $0).isEmpty } ?? []
                 if !walkers.isEmpty {
                     // what the attack is after, before the how-to: the planeswalkers lose loyalty, not I life
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Metric.space("prompt.walkers", 2)) {
                         ForEach(walkers) { w in
                             let dmg = state.unblockedDamage(to: w)
                             let left = (Int(w.loyalty ?? "") ?? 0) - dmg
                             Text("⚔ \(w.name) (\(w.loyalty ?? "?") loyalty): \(dmg) unblocked damage, \(left > 0 ? "left with \(left)" : "destroyed")")
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(.system(size: Metric.font("prompt.walkerDamage", 10.5), weight: .semibold))
                                 .foregroundStyle(left > 0 ? Theme.selectable : Theme.danger)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
                 Text("Click an attacker, then the creatures that block it. Click a blocker again to take it back.")
-                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("prompt.howTo", 10))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             } else if prompt.message.contains("for proliferate") {
                 Text("Click the permanents and players (yellow edge) that should get one more of each counter they have; blue is chosen. Nothing is chosen for you: leave out what you do not want to grow, such as your own poison.")
-                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("prompt.howTo", 10))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: Metric.space("prompt.buttons", 8)) {
                 if state.mePlayer?.lost == true {
                     // out of the game and watching: nothing to answer, only a way out
                     Button(engine.backTitle) { engine.backToLobby() }
@@ -943,10 +943,10 @@ struct LogView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
+                LazyVStack(alignment: .leading, spacing: Metric.space("log.rows", 3)) {
                     ForEach(engine.log.filter { $0.type != "PHASE" && $0.type != "MANA" }) { entry in
                         Text(Card.plain(entry.text))
-                            .font(.system(size: 10.5))
+                            .font(.system(size: Metric.font("log.entry", 10.5)))
                             .foregroundStyle(entry.type == "TURN" ? Theme.actionable : Theme.dim)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .id(entry.id)
@@ -968,38 +968,38 @@ struct CombatList: View {
 
     var body: some View {
         if !state.combat.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("COMBAT").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+            VStack(alignment: .leading, spacing: Metric.space("combat.items", 4)) {
+                Text("COMBAT").font(.system(size: Metric.font("sidebar.heading", 9), weight: .heavy)).foregroundStyle(Theme.dim)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Metric.space("combat.rows", 3)) {
                         ForEach(state.combat, id: \.attacker) { entry in
                             let attacker = state.card(entry.attacker)
                             let picked = state.prompt.chosen.contains(entry.attacker)
-                            VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "bolt.fill").font(.system(size: 8)).foregroundStyle(Theme.danger)
-                                    Text(label(attacker)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                    Text("→ " + state.defenderName(entry)).font(.system(size: 10.5)).foregroundStyle(Theme.dim).lineLimit(1)
+                            VStack(alignment: .leading, spacing: Metric.space("combat.lines", 1)) {
+                                HStack(spacing: Metric.space("combat.inline", 4)) {
+                                    Image(systemName: "bolt.fill").font(.system(size: Metric.font("combat.icon", 8))).foregroundStyle(Theme.danger)
+                                    Text(label(attacker)).font(.system(size: Metric.font("combat.attacker", 11), weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                    Text("→ " + state.defenderName(entry)).font(.system(size: Metric.font("combat.defender", 10.5))).foregroundStyle(Theme.dim).lineLimit(1)
                                 }
                                 if !entry.blockers.isEmpty {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "shield.fill").font(.system(size: 8)).foregroundStyle(Theme.chosen)
+                                    HStack(spacing: Metric.space("combat.inline", 4)) {
+                                        Image(systemName: "shield.fill").font(.system(size: Metric.font("combat.icon", 8))).foregroundStyle(Theme.chosen)
                                         Text(entry.blockers.map { label(state.card($0)) }.joined(separator: ", "))
-                                            .font(.system(size: 10.5)).foregroundStyle(Theme.ink).lineLimit(2)
+                                            .font(.system(size: Metric.font("combat.blockers", 10.5))).foregroundStyle(Theme.ink).lineLimit(2)
                                     }
-                                    .padding(.leading, 10)
+                                    .padding(.leading, Metric.space("combat.blockerIndent", 10))
                                 }
                             }
-                            .padding(.horizontal, 6).padding(.vertical, 4)
+                            .padding(.horizontal, Metric.space("combat.rowX", 6)).padding(.vertical, Metric.space("combat.rowY", 4))
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(picked ? Theme.chosen : .clear, lineWidth: 2))
+                            .background(RoundedRectangle(cornerRadius: Metric.radius("combat.corner", 6)).fill(Color.white.opacity(0.06)))
+                            .overlay(RoundedRectangle(cornerRadius: Metric.radius("combat.corner", 6)).strokeBorder(picked ? Theme.chosen : .clear, lineWidth: Metric.border("combat.picked", 2)))
                             .contentShape(Rectangle())
                             .onTapGesture { if let attacker { engine.inspected = attacker; engine.click(card: attacker) } }
                         }
                     }
                 }
-                .frame(maxHeight: 150)
+                .frame(maxHeight: Metric.size("combat.maxHeight", 150))
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1017,33 +1017,33 @@ struct StopsEditor: View {
     @EnvironmentObject var engine: Engine
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Stop for me at").font(.system(size: 13, weight: .semibold))
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+        VStack(alignment: .leading, spacing: Metric.space("stops.rows", 8)) {
+            Text("Stop for me at").font(.system(size: Metric.font("stops.title", 13), weight: .semibold))
+            Grid(alignment: .leading, horizontalSpacing: Metric.space("stops.columns", 16), verticalSpacing: Metric.space("stops.gridRows", 4)) {
                 GridRow {
                     Text("")
-                    Text("My turn").font(.system(size: 10, weight: .semibold))
-                    Text("Opponents' turns").font(.system(size: 10, weight: .semibold))
+                    Text("My turn").font(.system(size: Metric.font("stops.header", 10), weight: .semibold))
+                    Text("Opponents' turns").font(.system(size: Metric.font("stops.header", 10), weight: .semibold))
                 }
                 ForEach(phaseOrder.filter { $0.key != "UNTAP" && $0.key != "CLEANUP" }, id: \.key) { p in
                     GridRow {
-                        Text(p.label).font(.system(size: 12))
+                        Text(p.label).font(.system(size: Metric.font("stops.phase", 12)))
                         Toggle("My turn, \(p.label)", isOn: binding(\.myStops, p.key)).labelsHidden()
                         Toggle("Opponents' turns, \(p.label)", isOn: binding(\.theirStops, p.key)).labelsHidden()
                     }
                 }
             }
             Text("You are always asked when a spell or ability is on the stack, and to declare attackers and blockers.")
-                .font(.system(size: 10.5)).foregroundStyle(.secondary).frame(width: 250, alignment: .leading)
+                .font(.system(size: Metric.font("stops.note", 10.5))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
-            Toggle("Skip when I have nothing to play", isOn: $engine.autoPass).font(.system(size: 12))
+            Toggle("Skip when I have nothing to play", isOn: $engine.autoPass).font(.system(size: Metric.font("stops.toggle", 12)))
             Text("Passes for you, at a stop or with something on the stack, when no card you could play or activate is lit. Tapping for mana does not count.")
-                .font(.system(size: 10.5)).foregroundStyle(.secondary).frame(width: 250, alignment: .leading)
+                .font(.system(size: Metric.font("stops.note", 10.5))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .toggleStyle(.checkbox)
-        .padding(14)
+        .padding(Metric.space("stops.inset", 14))
     }
 
     private func binding(_ path: ReferenceWritableKeyPath<Engine, Set<String>>, _ key: String) -> Binding<Bool> {

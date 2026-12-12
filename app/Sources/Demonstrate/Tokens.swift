@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The app's design tokens: named colors now, sizes and motion later (docs/design-tool-plan.md). Penpot is where they
+/// The app's design tokens: colors (Theme), and type sizes, spacing, radii, sizes and motion (Metric) (docs/design-tool-plan.md). Penpot is where they
 /// are tuned; this store reads them from files and redraws the app when a file changes, without a rebuild.
 ///
 /// A token file is in Penpot's format, Tokens Studio's flavor of the W3C design-token format, as Penpot's
@@ -103,7 +103,7 @@ final class Tokens {
             switch token.type {
             case "color":
                 if let c = Self.color(value) { colors[name] = c } else { problems.append("\(name): not a color, \(value)") }
-            case "number", "opacity", "dimension", "sizing", "spacing", "borderRadius", "borderWidth", "fontSizes",
+            case "number", "opacity", "dimension", "dimensions", "sizing", "spacing", "borderRadius", "borderWidth", "fontSizes",
                  "fontWeights", "letterSpacing", "rotation":
                 if let n = Self.number(value) { numbers[name] = n } else { problems.append("\(name): not a number, \(value)") }
             default:
@@ -185,5 +185,31 @@ final class Tokens {
         if s.hasSuffix("px") { s.removeLast(2) }
         if s.hasSuffix("%") { return Double(s.dropLast().trimmingCharacters(in: .whitespaces)).map { $0 / 100 } }
         return Double(s.trimmingCharacters(in: .whitespaces))
+    }
+}
+
+/// Type sizes, spacing, radii, sizes, line widths and timings from the token file. Each call names a role and gives the
+/// value the code had, which the app also uses while the token is missing: `.font(.system(size: Metric.font("help", 11)))`.
+/// Read them inside `body`, like Theme's colors, so a change redraws the views that use them.
+///
+/// `design/tokens-scan.py` finds these calls and keeps the token file in step: a role used in more than one place
+/// takes the same fallback everywhere. Type sizes, spacing and radii point at a primitive of the same value
+/// (`font.help` is `{scale.font.11}`), so a scale can be tightened in Penpot later by re-pointing roles.
+enum Metric {
+    /// A type size in points: token `font.<role>` (Penpot type fontSizes).
+    static func font(_ role: String, _ fallback: CGFloat) -> CGFloat { n("font." + role, fallback) }
+    /// Padding and the gaps of stacks: `space.<role>` (spacing).
+    static func space(_ role: String, _ fallback: CGFloat) -> CGFloat { n("space." + role, fallback) }
+    /// A corner radius: `radius.<role>` (borderRadius).
+    static func radius(_ role: String, _ fallback: CGFloat) -> CGFloat { n("radius." + role, fallback) }
+    /// A width, height or offset: `size.<role>` (sizing).
+    static func size(_ role: String, _ fallback: CGFloat) -> CGFloat { n("size." + role, fallback) }
+    /// A line or border width: `border.<role>` (borderWidth).
+    static func border(_ role: String, _ fallback: CGFloat) -> CGFloat { n("border." + role, fallback) }
+    /// A duration or spring parameter in seconds or as a fraction: `motion.<role>` (number).
+    static func time(_ role: String, _ fallback: Double) -> Double { Tokens.shared.number("motion." + role, fallback) }
+
+    private static func n(_ name: String, _ fallback: CGFloat) -> CGFloat {
+        CGFloat(Tokens.shared.number(name, Double(fallback)))
     }
 }

@@ -73,11 +73,11 @@ final class Animations: ObservableObject {
 
     static func duration(_ kind: Kind) -> TimeInterval {
         switch kind {
-        case .life: return 1.6
-        case .poison: return 1.8
-        case .chapter: return 1.9
-        case .flip: return 0.9
-        case .meld: return 2.2
+        case .life: return Metric.time("lifeFloat.lifetime", 1.6)
+        case .poison: return Metric.time("poison.lifetime", 1.8)
+        case .chapter: return Metric.time("chapter.lifetime", 1.9)
+        case .flip: return Metric.time("flip.lifetime", 0.9)
+        case .meld: return Metric.time("meld.lifetime", 2.2)
         }
     }
 
@@ -178,35 +178,35 @@ struct LifeFloat: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(color, lineWidth: 3)
-                .frame(width: 46, height: 46)
+                .stroke(color, lineWidth: Metric.border("lifeFloat.ring", 3))
+                .frame(width: Metric.size("lifeFloat.ring", 46), height: Metric.size("lifeFloat.ring", 46))
                 .scaleEffect(pop ? 1.6 : 0.7)
                 .opacity(pop ? 0 : 1)
             if gain {
                 ForEach(0..<6, id: \.self) { i in
                     Image(systemName: "sparkle")
-                        .font(.system(size: CGFloat(8 + (i % 3) * 3), weight: .bold))
+                        .font(.system(size: Metric.font("lifeFloat.sparkle", 8) + CGFloat(i % 3) * Metric.font("lifeFloat.sparkleStep", 3), weight: .bold))
                         .foregroundStyle(color)
-                        .offset(x: CGFloat(i * 10 - 25), y: away ? -50 - CGFloat(i % 3) * 10 : 6)
+                        .offset(x: CGFloat(i * 10 - 25), y: away ? -Metric.size("lifeFloat.sparkleRise", 50) - CGFloat(i % 3) * 10 : 6)
                         .opacity(away ? 0 : 1)
-                        .animation(.easeOut(duration: 1.3).delay(Double(i) * 0.07), value: away)
+                        .animation(.easeOut(duration: Metric.time("lifeFloat.sparkle.duration", 1.3)).delay(Double(i) * Metric.time("lifeFloat.sparkle.stagger", 0.07)), value: away)
                 }
             }
             Text(gain ? "+\(amount)" : "−\(-amount)")
-                .font(.system(size: 17, weight: .black, design: .rounded))
+                .font(.system(size: Metric.font("lifeFloat.amount", 17), weight: .black, design: .rounded))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 1)
-                .background(Capsule().fill(color.opacity(0.95)).shadow(color: .black.opacity(0.6), radius: 3))
+                .padding(.horizontal, Metric.space("lifeFloat.amountX", 7))
+                .padding(.vertical, Metric.space("lifeFloat.amountY", 1))
+                .background(Capsule().fill(color.opacity(0.95)).shadow(color: .black.opacity(0.6), radius: Metric.size("lifeFloat.shadow", 3)))
                 .fixedSize()
                 .scaleEffect(pop ? 1 : 0.3)
-                .offset(x: 38, y: away ? (gain ? -24 : 20) : -2)
+                .offset(x: Metric.size("lifeFloat.amountOffset", 38), y: away ? (gain ? -Metric.size("lifeFloat.amountRise", 24) : Metric.size("lifeFloat.amountDrop", 20)) : -2)
                 .opacity(away ? 0 : 1)
         }
-        .frame(width: 46, height: 46)
+        .frame(width: Metric.size("lifeFloat.ring", 46), height: Metric.size("lifeFloat.ring", 46))
         .onAppear {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { pop = true }
-            withAnimation(.easeIn(duration: 0.7).delay(0.8)) { away = true }
+            withAnimation(.spring(response: Metric.time("lifeFloat.pop.response", 0.3), dampingFraction: Metric.time("lifeFloat.pop.damping", 0.5))) { pop = true }
+            withAnimation(.easeIn(duration: Metric.time("lifeFloat.fadeOut", 0.7)).delay(Metric.time("lifeFloat.hold", 0.8))) { away = true }
         }
         .accessibilityLabel(Text(gain ? "Gained \(amount) life" : "Lost \(-amount) life"))
     }
@@ -222,27 +222,27 @@ struct PoisonFloat: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(Self.toxic.opacity(away ? 0 : 0.32))
+                RoundedRectangle(cornerRadius: Metric.radius("poison.wash", 8)).fill(Self.toxic.opacity(away ? 0 : 0.32))
                 ForEach(0..<8, id: \.self) { i in
                     Image(systemName: "drop.fill")
-                        .font(.system(size: CGFloat(9 + (i % 3) * 3)))
+                        .font(.system(size: Metric.font("poison.drop", 9) + CGFloat(i % 3) * Metric.font("poison.dropStep", 3)))
                         .foregroundStyle(Self.toxic)
                         .position(x: geo.size.width * (0.08 + 0.12 * CGFloat(i)), y: pop ? geo.size.height + 8 : -6)
                         .opacity(away ? 0 : 1)
-                        .animation(.easeIn(duration: 0.9).delay(Double(i % 4) * 0.09), value: pop)
+                        .animation(.easeIn(duration: Metric.time("poison.drop.duration", 0.9)).delay(Double(i % 4) * Metric.time("poison.drop.stagger", 0.09)), value: pop)
                 }
                 Label("+\(amount)", systemImage: "drop.triangle.fill")
-                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .font(.system(size: Metric.font("poison.amount", 20), weight: .black, design: .rounded))
                     .foregroundStyle(Self.toxic)
-                    .shadow(color: .black, radius: 3)
+                    .shadow(color: .black, radius: Metric.size("poison.shadow", 3))
                     .fixedSize()
                     .scaleEffect(pop ? 1.1 : 0.3)
                     .opacity(away ? 0 : 1)
             }
         }
         .onAppear {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { pop = true }
-            withAnimation(.easeIn(duration: 0.6).delay(1.1)) { away = true }
+            withAnimation(.spring(response: Metric.time("poison.pop.response", 0.35), dampingFraction: Metric.time("poison.pop.damping", 0.55))) { pop = true }
+            withAnimation(.easeIn(duration: Metric.time("poison.fadeOut", 0.6)).delay(Metric.time("poison.hold", 1.1))) { away = true }
         }
         .accessibilityLabel(Text("\(amount) poison counter\(amount == 1 ? "" : "s")"))
     }
@@ -294,20 +294,20 @@ struct ChapterBanner: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.6))
+            RoundedRectangle(cornerRadius: Metric.radius("chapter.backdrop", 4)).fill(.black.opacity(0.6))
             VStack(spacing: 0) {
                 Text(numeral)
-                    .font(.system(size: 30, weight: .black, design: .serif))
+                    .font(.system(size: Metric.font("chapter.numeral", 30), weight: .black, design: .serif))
                     .foregroundStyle(LinearGradient(colors: [Self.gold, .white, Self.gold], startPoint: .top, endPoint: .bottom))
-                    .shadow(color: Self.gold.opacity(0.9), radius: pop ? 10 : 2)
-                Text("CHAPTER").font(.system(size: 7.5, weight: .heavy)).foregroundStyle(Self.gold)
+                    .shadow(color: Self.gold.opacity(0.9), radius: pop ? Metric.size("chapter.glow", 10) : Metric.size("chapter.glowRest", 2))
+                Text("CHAPTER").font(.system(size: Metric.font("chapter.label", 7.5), weight: .heavy)).foregroundStyle(Self.gold)
             }
             .scaleEffect(pop ? 1 : 0.3)
         }
         .opacity(away ? 0 : 1)
         .onAppear {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.5)) { pop = true }
-            withAnimation(.easeIn(duration: 0.5).delay(1.3)) { away = true }
+            withAnimation(.spring(response: Metric.time("chapter.pop.response", 0.35), dampingFraction: Metric.time("chapter.pop.damping", 0.5))) { pop = true }
+            withAnimation(.easeIn(duration: Metric.time("chapter.fadeOut", 0.5)).delay(Metric.time("chapter.hold", 1.3))) { away = true }
         }
         .accessibilityLabel(Text("Chapter \(numeral)"))
     }
@@ -324,7 +324,7 @@ struct FlipFlash: View {
                 .offset(x: go ? geo.size.width : -geo.size.width * 0.5)
         }
         .clipped()
-        .onAppear { withAnimation(.easeInOut(duration: 0.7)) { go = true } }
+        .onAppear { withAnimation(.easeInOut(duration: Metric.time("flip.sweep", 0.7))) { go = true } }
     }
 }
 
@@ -338,21 +338,21 @@ struct MeldBurst: View {
         ZStack {
             ForEach(0..<3, id: \.self) { i in
                 Circle()
-                    .stroke(Self.glow, lineWidth: 3)
+                    .stroke(Self.glow, lineWidth: Metric.border("meld.ring", 3))
                     .scaleEffect(go ? 2.2 + CGFloat(i) * 0.4 : 0.1)
                     .opacity(go ? 0 : 0.9)
-                    .animation(.easeOut(duration: 1.2).delay(Double(i) * 0.15), value: go)
+                    .animation(.easeOut(duration: Metric.time("meld.ring.duration", 1.2)).delay(Double(i) * Metric.time("meld.ring.stagger", 0.15)), value: go)
             }
-            VStack(spacing: 1) {
-                Text("MELD").font(.system(size: 11, weight: .black)).foregroundStyle(.white)
+            VStack(spacing: Metric.space("meld.lines", 1)) {
+                Text("MELD").font(.system(size: Metric.font("meld.title", 11), weight: .black)).foregroundStyle(.white)
                 Text(names.joined(separator: " + "))
-                    .font(.system(size: 8, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
+                    .font(.system(size: Metric.font("meld.names", 8), weight: .semibold)).foregroundStyle(.white.opacity(0.9))
                     .lineLimit(2).multilineTextAlignment(.center)
             }
-            .padding(4)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Self.glow.opacity(0.85)))
+            .padding(Metric.space("meld.label", 4))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("meld.label", 4)).fill(Self.glow.opacity(0.85)))
             .opacity(go ? 0 : 1)
-            .animation(.easeIn(duration: 0.5).delay(1.5), value: go)
+            .animation(.easeIn(duration: Metric.time("meld.fadeOut", 0.5)).delay(Metric.time("meld.hold", 1.5)), value: go)
         }
         .onAppear { go = true }
         .accessibilityLabel(Text("\(names.joined(separator: " and ")) melded"))
@@ -371,7 +371,7 @@ struct FlipTurn: ViewModifier {
             .onChange(of: anim.flipping(card)) { _, now in
                 guard now else { return }
                 angle = 90
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.7)) { angle = 0 }
+                withAnimation(.spring(response: Metric.time("flip.turn.response", 0.55), dampingFraction: Metric.time("flip.turn.damping", 0.7))) { angle = 0 }
             }
     }
 }

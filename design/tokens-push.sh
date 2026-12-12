@@ -9,7 +9,7 @@ set -e
 ROOT="${0:A:h:h}"
 SRC=${1:-"$ROOT/app/Resources/demonstrate.tokens.json"}
 python3 -I - "$SRC" <<'PY' | python3 -I "$ROOT/design/penpot-mcp.py" code -
-import json, sys
+import json, re, sys
 doc = json.load(open(sys.argv[1]))
 meta = doc.get("$metadata", {})
 sets = {}
@@ -24,6 +24,12 @@ for name, node in doc.items():
             if "$value" in v: out.append([v.get("$type", gtype), full, str(v["$value"]), v.get("$description", "")])
             else: walk(v, full, gtype)
     walk(node, "", None)
+    # Penpot refuses an alias whose target isn't there yet: plain values first, then aliases by how deep they point
+    values = {t[1]: t[2] for t in out}
+    def depth(name, seen=()):
+        m = re.fullmatch(r"\{([^}]+)\}", values.get(name, ""))
+        return 0 if not m or m.group(1) in seen else 1 + depth(m.group(1), seen + (name,))
+    out.sort(key=lambda t: depth(t[1]))
     sets[name] = out
 active = meta.get("activeSets", list(sets))
 print("""
@@ -33,9 +39,10 @@ for (const [setName, tokens] of Object.entries(want)) {
   let set = cat.sets.find(s => s.name === setName) || cat.addSet({ name: setName });
   const names = new Set(tokens.map(t => t[1]));
   let added = 0, updated = 0, removed = 0;
-  for (const t of [...set.tokens]) if (!names.has(t.name)) { t.remove(); removed++; }
+  const have = new Map();
+  for (const t of [...set.tokens]) if (!names.has(t.name)) { t.remove(); removed++; } else have.set(t.name, t);
   for (const [type, name, value, description] of tokens) {
-    let t = set.tokens.find(x => x.name === name);
+    let t = have.get(name);
     if (t && t.type !== type) { t.remove(); t = undefined; }
     if (!t) { t = set.addToken({ type, name, value }); added++; }
     else if (t.value !== value) { t.value = value; updated++; }

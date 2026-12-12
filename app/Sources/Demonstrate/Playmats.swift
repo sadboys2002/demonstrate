@@ -227,9 +227,9 @@ struct PlaymatPicker: View {
     private static let pickCard = "pick:card", pickFile = "pick:file"
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Metric.space("playmat.previewGap", 12)) {
             preview
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Metric.space("playmat.rows", 6)) {
                 Picker("Playmat", selection: Binding(get: { settings.mine.stored }, set: choose)) {
                     Text("None").tag("")
                     Text("My commander's art").tag("commander")
@@ -244,25 +244,25 @@ struct PlaymatPicker: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 250)
+                .frame(width: Metric.size("playmat.picker", 250))
                 if showOthers {
                     Picker("Opponents", selection: $settings.others) {
                         ForEach(PlaymatSettings.Others.allCases) { Text($0.label).tag($0) }
                     }
-                    .frame(width: 330)
+                    .frame(width: Metric.size("playmat.opponents", 330))
                 }
                 if let error {
-                    Text(error).font(.system(size: 11)).foregroundStyle(Theme.danger)
+                    Text(error).font(.system(size: Metric.font("playmat.error", 11))).foregroundStyle(Theme.danger)
                 }
             }
         }
         .popover(isPresented: $askingCard, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Which card's art?").font(.system(size: 12, weight: .semibold))
+            VStack(alignment: .leading, spacing: Metric.space("playmat.askRows", 8)) {
+                Text("Which card's art?").font(.system(size: Metric.font("playmat.askTitle", 12), weight: .semibold))
                 TextField("Card name, e.g. Llanowar Elves", text: $cardName)
-                    .frame(width: 260)
+                    .frame(width: Metric.size("playmat.askField", 260))
                     .onSubmit(useCard)
-                Text("The art comes from Scryfall, like the card pictures.").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("The art comes from Scryfall, like the card pictures.").font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary)
                 HStack {
                     Spacer()
                     Button("Cancel") { askingCard = false }
@@ -270,24 +270,24 @@ struct PlaymatPicker: View {
                         .disabled(cardName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .padding(14)
+            .padding(Metric.space("playmat.ask", 14))
         }
     }
 
     private var preview: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(Theme.panel)
+            RoundedRectangle(cornerRadius: Metric.radius("playmat.preview", 6)).fill(Theme.panel)
             if settings.mine == .none {
-                Text("No mat").font(.system(size: 10)).foregroundStyle(Theme.dim)
+                Text("No mat").font(.system(size: Metric.font("playmat.previewNote", 10))).foregroundStyle(Theme.dim)
             } else if settings.mine == .commander && commander == nil {
-                Text("Your commander's art").font(.system(size: 10)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                Text("Your commander's art").font(.system(size: Metric.font("playmat.previewNote", 10))).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
             } else {
                 PlaymatPicture(mat: settings.mine, commander: commander)
             }
         }
-        .frame(width: 96, height: 54)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.panelEdge))
+        .frame(width: Metric.size("playmat.previewWidth", 96), height: Metric.size("playmat.previewHeight", 54))
+        .clipShape(RoundedRectangle(cornerRadius: Metric.radius("playmat.preview", 6)))
+        .overlay(RoundedRectangle(cornerRadius: Metric.radius("playmat.preview", 6)).strokeBorder(Theme.panelEdge))
         .help(settings.mine.label)
     }
 
