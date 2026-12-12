@@ -229,6 +229,8 @@ struct LobbyView: View {
     @AppStorage("lobby.ai1") private var ai1 = ""
     @AppStorage("lobby.ai2") private var ai2 = ""
     @AppStorage("lobby.ai3") private var ai3 = ""
+    @AppStorage("lobby.aiLevel") private var difficulty = "normal"
+    @AppStorage("lobby.pileOn") private var pileOn = 100.0
     @AppStorage("showCardImages") private var showImages = true
     @ObservedObject private var tiles = TileSettings.shared
     @State private var sheet: LobbySheet?
@@ -236,6 +238,23 @@ struct LobbyView: View {
     @State private var lastSaved: String?
 
     private static let random = "Random precon"
+    /// How much the opponents play out before each move, weakest first (see Main.start in the bridge).
+    /// Measured in AI-only games with the lab; harder levels win more and take longer per turn.
+    private static let difficulties: [(level: String, label: String, note: String)] = [
+        ("easy", "Easy", "Plays by rules of thumb without looking ahead. Quick turns."),
+        ("normal", "Normal", "Tries out its main options before it plays. Turns take a few seconds."),
+        ("hard", "Hard", "Tries out the most lines, including your next turn, before it plays. The slowest turns."),
+    ]
+
+    /// What the pile-on dial does at its value (TableRead's reach term in the bridge, docs/ai-skill-todo.md S3a).
+    private var pileOnNote: String {
+        switch Int(pileOn.rounded()) {
+        case 0: return "Off: the opponents pick whom to attack by boards and threats alone, not by who is closest to losing."
+        case ..<100: return "Milder than standard: the player closest to losing draws fewer of the attacks."
+        case 100: return "Standard: attacks lean toward the player closest to losing, you included (about two in three)."
+        default: return "Stronger than standard: the opponents gang up harder on the player closest to losing, you included."
+        }
+    }
 
     enum LobbySheet: Identifiable {
         case importDeck(replacing: String?, text: String)
@@ -262,6 +281,43 @@ struct LobbyView: View {
                 deckRow("Opponent 1", $ai1)
                 deckRow("Opponent 2", $ai2)
                 deckRow("Opponent 3", $ai3)
+                Divider().overlay(Theme.panelEdge)
+                GridRow(alignment: .top) {
+                    Text("Difficulty").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker("Difficulty", selection: $difficulty) {
+                            ForEach(Self.difficulties, id: \.level) { Text($0.label).tag($0.level) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 300)
+                        Text(Self.difficulties.first { $0.level == difficulty }?.note ?? "")
+                            .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                    }
+                }
+                GridRow(alignment: .top) {
+                    Text("Pile-on").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 10) {
+                            Slider(value: $pileOn, in: 0...200, step: 25) {
+                                Text("Pile-on")
+                            } minimumValueLabel: {
+                                Text("Off").font(.system(size: 11))
+                            } maximumValueLabel: {
+                                Text("Double").font(.system(size: 11))
+                            }
+                            .labelsHidden()
+                            .frame(width: 300)
+                            Text("\(Int(pileOn.rounded()))%").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.ink)
+                                .frame(width: 44, alignment: .leading)
+                            if Int(pileOn.rounded()) != 100 {
+                                Button("Standard") { pileOn = 100 }.controlSize(.small)
+                            }
+                        }
+                        Text(pileOnNote).font(.system(size: 11)).foregroundStyle(Theme.dim)
+                            .fixedSize(horizontal: false, vertical: true).frame(width: 440, alignment: .leading)
+                    }
+                }
             }
             if let deck = (engine.myDecks + engine.ourDecks).first(where: { $0.path == human }), !deck.tags.isEmpty {
                 // what is unusual about the deck you picked: the same tags the test runner prints
@@ -284,7 +340,9 @@ struct LobbyView: View {
                 Button("My Decks…") { sheet = .myDecks }.disabled(engine.myDecks.isEmpty)
                 Spacer()
                 Button("Start game") {
-                    engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve))
+                    engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
+                                     difficulty: Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal",
+                                     pileOn: Int(pileOn.rounded()))
                 }
                 .keyboardShortcut(.defaultAction)
                 .controlSize(.large)

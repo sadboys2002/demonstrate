@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scripted check of how the AI reads the table (docs/open-bugs.md, group C3), each on a fixed board where opponent 1,
 a real AI with three opponents, takes its turn and I only pass: whom it attacks (the player whose poison, mill or
-Gates are about to win; the player its own poison is closest to finishing), where its poison creatures go when the
+Gates are about to win; the player its own poison is closest to finishing; the lobby's pile-on dial), where its poison creatures go when the
 defender has a planeswalker, whom it drains, whom Court of Cunning mills, whose creature Swords to Plowshares takes,
 what a Clone copies, and what a land tutor fetches in a Maze's End deck.
 Boards whose name ends in "_think" run with the look-ahead the opponents use in a real game.
@@ -36,9 +36,9 @@ def at(b, text):
 def table(b): return [(p["life"], poison(p), p["libraryCount"], out(p)) for p in b.state["players"]]
 
 
-def attack_board(b, title, bfs, think=False, bf=ANGELS, lives=(40, 40, 40), extra=()):
+def attack_board(b, title, bfs, think=False, bf=ANGELS, lives=(40, 40, 40), extra=(), cmd_extra=None):
     print("== " + title + (" (look-ahead)" if think else ""))
-    o = ai_turn(b, bf, "", think=think, bfs=bfs, lives=lives, extra=extra, timeout=200)
+    o = ai_turn(b, bf, "", think=think, bfs=bfs, lives=lives, extra=extra, timeout=200, cmd_extra=cmd_extra)
     a = own_attack(b, o)
     print(f"   its attack: {a[:200]!r}; table (life, poison, library): {table(b)}")
     return a
@@ -88,6 +88,18 @@ def t_attack_low_life(b):
     a = attack_board(b, "C3.1 one opponent has the big board at 40 life, another a small one at 9",
                      (BIG, SMALL, SMALL), lives=(40, 40, 9))
     check(at(b, a) == [3], "the Angels go at the player at 9 life")
+
+
+def pile_on(b, life, pile):
+    return at(b, attack_board(b, f"S3a the lobby's pile-on dial at {pile}%: a big board, and a player at {life} life with a small "
+                                 "one (out of the Angels' reach this turn)", (BIG, SMALL, SMALL), lives=(40, 40, life),
+                              cmd_extra={"pileOn": pile}))
+
+
+def t_pile_on_off(b): check(pile_on(b, 15, 0) == [0], "off: the Angels go at the big board")
+def t_pile_on_standard(b): check(pile_on(b, 15, 100) == [3], "standard: the Angels go at the player at 15 life")
+def t_pile_on_standard_20(b): check(pile_on(b, 20, 100) == [0], "standard: at 20 life the big board draws the attack")
+def t_pile_on_double(b): check(pile_on(b, 20, 200) == [3], "double: the Angels go at the player at 20 life")
 
 
 # ---- C3.5 poison creatures and planeswalkers
@@ -265,7 +277,8 @@ TESTS = {f.__name__[2:]: f for f in [t_attack_poison_deck, t_attack_poison_deck_
                                      t_poison_walkers, t_poison_walkers_think, t_walkers_mixed,
                                      t_drain, t_drain_think, t_court_of_cunning, t_swords, t_swords_only_target,
                                      t_clone_copies, t_clone_copies_think, t_clone_waits, t_clone_waits_think, t_clone_free,
-                                     t_tutor_any_land, t_tutor_any_land_think, t_tutor_gate, t_tutor_gate_think, t_tutor_new_gate, t_tutor_no_maze]}
+                                     t_tutor_any_land, t_tutor_any_land_think, t_tutor_gate, t_tutor_gate_think, t_tutor_new_gate, t_tutor_no_maze,
+    t_pile_on_off, t_pile_on_standard, t_pile_on_standard_20, t_pile_on_double]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)

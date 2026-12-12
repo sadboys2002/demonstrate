@@ -759,6 +759,13 @@ human included, is a design choice. To try: a larger constant than 65, the term 
 player this turn, or by difficulty. Measure with `bridge/gangup_stats.py` on `build/precon_check`'s seeds: share of
 attacks at the closest, first player out, the others' life then.
 
+**A dial for now (2026-12-11, on the user's word).** Until this is decided the term's weight is the lobby's
+**Pile-on** setting, 0 to 200% of the measured weight (`TableRead.setReachPercent`; the bridge's `start` and `setup`
+take `"pileOn"`); 100% is the behaviour measured above, and a game without the setting gets it. On the fixed board of
+`table_test.py` (three Serra Angels, a big board at 40 life, a player with a small board out of the Angels' reach):
+at 15 life the attack goes at the big board at 0% and at that player at 100%; at 20 life at the big board at 100% and
+at that player at 200%. Not measured in games at other values.
+
 ### S4. Threats the table doesn't see
 
 `TableRead` reads a win only when the card counts something toward it ("you win the game" at N of a thing). Alternate

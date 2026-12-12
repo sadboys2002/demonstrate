@@ -38,7 +38,7 @@ def my_main(b, timeout=180):
 
 
 def ai_turn(b, p1bf, p1hand="", think=False, life=39, lives=(40, 40, 40), bfs=("Forest", "", ""), extra=(), timeout=120,
-            turns=1, active="p0", phase="MAIN2", casts=None):
+            turns=1, active="p0", phase="MAIN2", casts=None, cmd_extra=None):
     """Opponent 1 gets this board. The turn before its own is ending (mine, unless `active` says otherwise), so it has
     a whole turn with its upkeep and draw; then it plays `turns` turns and I only pass. With `think` the opponents
     look ahead as they do in a real game, otherwise they follow Forge's fixed rules. Returns opponent 1."""
@@ -52,6 +52,7 @@ def ai_turn(b, p1bf, p1hand="", think=False, life=39, lives=(40, 40, 40), bfs=("
     cmd = {"t": "setup", "lines": lines}
     if not think: cmd["ai"] = "rules"
     if casts: cmd["casts"] = casts      # how often a player's commander has been cast before, e.g. {"p1": 2}
+    if cmd_extra: cmd.update(cmd_extra)  # more of the setup command's keys, e.g. {"pileOn": 0}
     b.log = []; b.seen = []
     b.send(cmd)
     one = b.opp(0)["id"]

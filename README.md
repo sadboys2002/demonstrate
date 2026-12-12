@@ -14,6 +14,17 @@ The engine takes 10–15 seconds to load the card pool. Then the lobby picks a d
 Each menu has three groups: **My decks** (decks you imported), **Test decks** (the edge-case decks in `decks/`)
 and **Precons** (Forge's bundled Commander precons). Any deck can go in any seat, an AI's included.
 
+Two settings under the seats apply to all three opponents and are remembered between launches:
+
+- **Difficulty** sets how far the opponents look ahead. **Easy** plays by Forge's rules of thumb alone, **Normal**
+  tries out its main options (the look-ahead sized by Forge's Default profile), **Hard** tries out the most lines,
+  your next turn included (Forge's desktop maximum, what every game had before the picker). In AI-only games Easy won
+  about 21% against about 26% for the others, and took a second a turn instead of four; Forge's own profiles
+  (Default, Hard, Hardest) made no measurable difference, so the picker does not use them.
+- **Pile-on** sets how strongly attacks lean toward the player closest to losing, you included, from Off to Double
+  (100% is standard). It weighs `TableRead`'s reach term (`docs/ai-skill-todo.md`, S3a). In ordinary precon games
+  the standard sends about two attacks in three at the player closest to losing, against about half with it off.
+
 ### Importing a deck
 
 **Import Deck…** in the lobby takes a decklist pasted in, opened from a file or dropped on the text box. It reads plain
@@ -272,7 +283,8 @@ also writes the sheet next to the window picture (`x.sheet.png`).
   nothing to show yet; its own Plague Stingers beside a player at six poison; planeswalkers in front of poison
   creatures; Sanguine Bond and Vito with one opponent low; Court of Cunning; Swords to Plowshares with the best
   creature's controller at 40 and at 5 life; Clone with Biovisionary in play, in hand and nowhere; Expedition Map and
-  Open the Gates in a deck with and without Maze's End. Several boards run twice, on Forge's fixed rules and with the
+  Open the Gates in a deck with and without Maze's End; the lobby's pile-on dial at 0, 100 and 200% (a board's
+  `setup` takes `"pileOn"`, a board without it is at 100). Several boards run twice, on Forge's fixed rules and with the
   look-ahead. About fifteen minutes. `python3 bridge/table_stats.py [--theme poison|mill|gates] DIR...` counts, for
   the games `deck_games.py` left in a folder, how many attacks went at the opponent closest to losing and how many of
   the other players' attacks went at the deck in seat 1 by how far its theme had come; it reads the `TABLE` lines

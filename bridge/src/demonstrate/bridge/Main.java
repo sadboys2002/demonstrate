@@ -35,7 +35,9 @@ import forge.util.MyRandom;
  * Entry point: boots Forge with no GUI and serves one Commander game at a time over stdin/stdout.
  *
  *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"]}
- *                  ("humanAi":true gives the first seat to an AI as well: nobody is asked anything, the game is only watched)
+ *                  ("humanAi":true gives the first seat to an AI as well: nobody is asked anything, the game is only watched;
+ *                   "difficulty":"easy"|"normal"|"hard" sets the opponents' look-ahead, left out: Forge's own setting;
+ *                   "pileOn":0..200, how strongly the AIs attack the player closest to losing, percent, left out: 100)
  *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
  *                  {"t":"importCheck"|"importSave"|"myDecks"|"deckView"|"deckRename", ...}   deck import, see DeckImport
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
@@ -261,6 +263,32 @@ public final class Main {
             human.setPlayer(humanAi ? GamePlayerUtil.createAiPlayer(aiName(humanDeck, names), 0) : GamePlayerUtil.getGuiPlayer());
             players.add(human);
 
+            // How hard the opponents play. Forge's profiles (Default, Hard, Hardest) made no measurable difference in
+            // AI-only games (the lab's difficulty ladder), the look-ahead did, so the difficulty sets that instead:
+            // easy = the heuristic AI alone, normal = the look-ahead sized by the Default profile,
+            // hard = Forge's desktop maximum (what every game got before). Without a difficulty nothing is overridden.
+            String search = null;
+            if (cmd.has("difficulty")) {
+                String difficulty = cmd.get("difficulty").getAsString();
+                search = switch (difficulty) {
+                    case "easy" -> "off";
+                    case "normal" -> "profile";
+                    case "hard" -> "max";
+                    default -> {
+                        System.err.println("[bridge] unknown AI difficulty " + difficulty + ", using hard");
+                        yield "max";
+                    }
+                };
+                System.err.println("[bridge] AI difficulty: " + difficulty + " (look-ahead " + search + ")");
+            }
+            // How strongly attacks go to the player closest to losing (TableRead's reach term, docs/ai-skill-todo.md
+            // S3a): 100 as measured, 0 leaves it out. Every game sets it, so one game's dial never carries to the next.
+            int pileOn = cmd.has("pileOn") ? cmd.get("pileOn").getAsInt() : 100;
+            forge.ai.TableRead.setReachPercent(pileOn);
+            if (pileOn != 100) {
+                System.err.println("[bridge] AI pile-on: " + forge.ai.TableRead.getReachPercent() + "%");
+            }
+
             int i = 1;
             for (JsonElement e : cmd.getAsJsonArray("ai")) {
                 Deck d = loadDeck(e.getAsString());
@@ -276,6 +304,9 @@ public final class Main {
             }
             BridgeGui g = humanAi ? null : new BridgeGui(wire);
             gui = g;
+            if (g != null) {
+                g.setAiSearch(search);
+            }
             GameRules rules = HostedMatch.getDefaultRules(GameType.Commander);
             rules.setGamesPerMatch(1);
             rules.setWarnAboutAICards(false); // three pop-ups listing cards the AI plays badly, before every game
@@ -314,6 +345,9 @@ public final class Main {
                 forge.ai.AttackDice.setSeed(cmd.get("seed").getAsLong());
                 DICE.seed(cmd.get("seed").getAsLong());
             }
+            // "pileOn": the reach term's weight for this board, percent (see start); a board without it gets 100, so a
+            // board never keeps the dial of the board before it
+            forge.ai.TableRead.setReachPercent(cmd.has("pileOn") ? cmd.get("pileOn").getAsInt() : 100);
             forge.game.Game game = hm.getGame();
             // "decks": {"p1": "<precon name or .dck path>"}: that AI's attack profile (aggro or not) is read from the
             // deck as at the start of a game (PlayerControllerAi.setupAutoProfile). Every other AI's is read again from

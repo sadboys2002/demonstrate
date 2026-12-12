@@ -1,9 +1,9 @@
 diff --git a/forge-ai/src/main/java/forge/ai/TableRead.java b/forge-ai/src/main/java/forge/ai/TableRead.java
 new file mode 100644
-index 00000000..f623b1fc
+index 00000000..0009ccf1
 --- /dev/null
 +++ b/forge-ai/src/main/java/forge/ai/TableRead.java
-@@ -0,0 +1,624 @@
+@@ -0,0 +1,636 @@
 +package forge.ai;
 +
 +import java.util.ArrayList;
@@ -389,7 +389,19 @@ index 00000000..f623b1fc
 +        }
 +        final int threat = threatTo(ai, opp);
 +        final int reach = forCombat ? reachByAttack(ai, opp) : 0;
-+        return scale * threat * threat / (NEAR * NEAR) + scale * reach * reach / (65 * 65);
++        return scale * threat * threat / (NEAR * NEAR) + scale * reach * reach / (65 * 65) * reachPercent / 100;
++    }
++
++    /** How strongly the reach term pulls attacks to the player closest to losing, in percent: 100 as measured, 0 off. */
++    private static volatile int reachPercent = 100;
++
++    /** Sets the reach term's weight for every AI (docs/ai-skill-todo.md S3a), clamped to 0..200; 100 is the default. */
++    public static void setReachPercent(final int percent) {
++        reachPercent = Math.max(0, Math.min(200, percent));
++    }
++
++    public static int getReachPercent() {
++        return reachPercent;
 +    }
 +
 +    /** A creature that gives poison goes at the player, not at their planeswalker or battle, where it gives none. */

@@ -271,7 +271,10 @@ final class Engine: ObservableObject {
         try? stdinHandle.write(contentsOf: data)
     }
 
-    func startGame(human: String, ai: [String]) {
+    /// difficulty: how much the opponents look ahead, "easy", "normal" or "hard"; nil leaves Forge's own setting (the
+    /// full desktop look-ahead), which test autostarts rely on. pileOn: how strongly the AIs attack the player closest
+    /// to losing, in percent (100 as measured, 0 off); nil is 100.
+    func startGame(human: String, ai: [String], difficulty: String? = nil, pileOn: Int? = nil) {
         log = []
         state = nil
         asks = []
@@ -281,7 +284,10 @@ final class Engine: ObservableObject {
         watching = false
         crash = nil
         status = .starting
-        send(["t": "start", "human": human, "ai": ai])
+        var start: [String: Any] = ["t": "start", "human": human, "ai": ai]
+        if let difficulty { start["difficulty"] = difficulty }
+        if let pileOn { start["pileOn"] = pileOn }
+        send(start)
     }
 
     func ok() { send(["t": "ok"]) }
