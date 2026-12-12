@@ -35,6 +35,9 @@ A handover for a new chat. The full plan, with findings and test results, is in 
   at the last pull (2026-12-12).
 - **The installed app** in `~/Applications/Demonstrate.app` is version 29d3550, with everything up to the tuning
   panel. There is no override file in Application Support.
+- **Penpot's Mockups page** is the user's: a blank 1280 × 800 board ("Screen name") and a board of notes. No script
+  clears it. The user draws new screens there for Claude to build; read a board with the MCP tools (its shapes, the
+  tokens they are bound to, and an exported picture) and build the SwiftUI view from it with `Theme` and `Metric`.
 - **Penpot's Reference page** was retaken at 58d25c4. Nothing visible in those 20 screens has changed since.
 - **Checked each time:** snapshot comparisons, a live override that changed the running app and reverted exactly, and
   a pull that matched the repo after each push.
