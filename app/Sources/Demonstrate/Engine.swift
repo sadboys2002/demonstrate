@@ -77,9 +77,14 @@ final class Engine: ObservableObject {
     private let parseQueue = DispatchQueue(label: "demonstrate.engine.parse")
     private let decoder = JSONDecoder()
     let root: URL?
+    /// The engine a packaged app carries (make_app.sh): Contents/Resources/demonstrate, read only. nil when the app runs
+    /// from the project folder (./run.sh), or when DEMONSTRATE_ROOT names one.
+    let payload: URL?
 
     init() {
-        root = Engine.findRoot()
+        let packaged = ProcessInfo.processInfo.environment["DEMONSTRATE_ROOT"] == nil ? Engine.findPayload() : nil
+        payload = packaged
+        root = packaged.flatMap(Engine.prepareHome) ?? Engine.findRoot()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
             self?.process?.terminate()
         }
@@ -119,19 +124,62 @@ final class Engine: ObservableObject {
         return nil
     }
 
+    static func findPayload() -> URL? {
+        guard let u = Bundle.main.resourceURL?.appendingPathComponent("demonstrate"),
+              FileManager.default.fileExists(atPath: u.appendingPathComponent("classpath.txt").path) else { return nil }
+        return u
+    }
+
+    /// A packaged app writes nothing into itself: Forge's preferences, card data cache, imported decks and the engine's
+    /// log go to ~/Library/Application Support/Demonstrate, laid out like the project folder (engine/ with res/ and
+    /// forge.profile.properties, decks/ and bridge/data/ beside it), the read-only parts linked from the app.
+    static func prepareHome(_ payload: URL) -> URL? {
+        let fm = FileManager.default
+        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let home = support.appendingPathComponent("Demonstrate")
+        let engine = home.appendingPathComponent("engine")
+        do {
+            try fm.createDirectory(at: engine, withIntermediateDirectories: true)
+            // the links follow the app when it is moved or replaced by a newer build
+            for (link, target) in [(engine.appendingPathComponent("res"), "res"), (home.appendingPathComponent("decks"), "decks"),
+                                   (home.appendingPathComponent("bridge"), "bridge")] {
+                let to = payload.appendingPathComponent(target).path
+                if (try? fm.destinationOfSymbolicLink(atPath: link.path)) == to { continue }
+                try? fm.removeItem(at: link)
+                try fm.createSymbolicLink(atPath: link.path, withDestinationPath: to)
+            }
+            let profile = "userDir=\(engine.path)/user\ncacheDir=\(engine.path)/cache\n"
+            try profile.write(to: engine.appendingPathComponent("forge.profile.properties"), atomically: true, encoding: .utf8)
+        } catch {
+            return nil
+        }
+        return home
+    }
+
     func launch() {
         guard process == nil else { return }
         guard let root else {
             status = .failed("Could not find the Demonstrate project folder (set DEMONSTRATE_ROOT, and run bridge/build.sh first).")
             return
         }
-        let java = root.appendingPathComponent("tools/jdk/Contents/Home/bin/java")
+        let java = payload?.appendingPathComponent("jdk/bin/java") ?? root.appendingPathComponent("tools/jdk/Contents/Home/bin/java")
         // DEMONSTRATE_CLASSPATH=<a run.classpath file>: run a bridge built somewhere else (a test build of one's own)
         let classpathFile = ProcessInfo.processInfo.environment["DEMONSTRATE_CLASSPATH"].map { URL(fileURLWithPath: $0) }
             ?? root.appendingPathComponent("bridge/build/run.classpath")
-        guard let classpath = try? String(contentsOf: classpathFile, encoding: .utf8) else {
-            status = .failed("Bridge is not built. Run bridge/build.sh.")
-            return
+        let classpath: String
+        if let payload, ProcessInfo.processInfo.environment["DEMONSTRATE_CLASSPATH"] == nil {
+            // a packaged app lists its jars by name, one a line, in the order of the project's run.classpath
+            guard let names = try? String(contentsOf: payload.appendingPathComponent("classpath.txt"), encoding: .utf8) else {
+                status = .failed("This copy of Demonstrate is incomplete (no classpath.txt). Build it again with make_app.sh.")
+                return
+            }
+            classpath = names.split(separator: "\n").map { payload.appendingPathComponent("lib/" + $0).path }.joined(separator: ":")
+        } else {
+            guard let text = try? String(contentsOf: classpathFile, encoding: .utf8) else {
+                status = .failed("Bridge is not built. Run bridge/build.sh.")
+                return
+            }
+            classpath = text
         }
         let p = Process()
         p.executableURL = java

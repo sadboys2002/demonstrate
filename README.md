@@ -25,6 +25,20 @@ Two settings under the seats apply to all three opponents and are remembered bet
   (100% is standard). It weighs `TableRead`'s reach term (`docs/ai-skill-todo.md`, S3a). In ordinary precon games
   the standard sends about two attacks in three at the player closest to losing, against about half with it off.
 
+### A standalone app
+
+```bash
+./make_app.sh
+```
+
+builds `build/Demonstrate.app` (about 550 MB, a minute and a half): the app with its own Java runtime, the bridge,
+Forge's jars and card data (without Adventure mode and the music) and the test decks. It runs from anywhere, so it can
+go in `/Applications`, and needs neither this folder nor `./run.sh`. Everything it writes (Forge's preferences and
+card cache, decks you import, the engine's log) goes to `~/Library/Application Support/Demonstrate`; the first build
+on a Mac copies the decks already imported with `./run.sh` there. Its settings (lobby seats, difficulty, pile-on,
+stops) are its own, apart from `./run.sh`'s. It is signed for this Mac only (ad hoc); another Mac would need it
+signed with a developer ID and notarized. It is a copy: rebuild it after changing the app, the bridge or Forge.
+
 ### Importing a deck
 
 **Import Deck…** in the lobby takes a decklist pasted in, opened from a file or dropped on the text box. It reads plain
