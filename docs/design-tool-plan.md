@@ -249,9 +249,7 @@ nothing. Only the address changes, to match Forgejo's.
 - **Live reload, confirmed.** During a game, an override file setting `color.base.panel` to dark red and
   `color.frame.G` to `{color.base.actionable}` changed the window with no restart: panels red, green frames in the
   actionable green. Deleting the file brought the window back exactly as it was.
-- **Not done yet:** Penpot's "Demonstrate" set still holds the Phase 0 names and samples (`color.effect.tan`,
-  `font.size.11`, and so on). It gets replaced with this file's tokens once the plugin is reconnected; that's the
-  first job of Phase 4's push. Your installed copy in ~/Applications won't have any of this until it's rebuilt with
+- **Not done yet:** your installed copy in ~/Applications won't have any of this until it's rebuilt with
   `make_app.sh` and copied there.
 
 ### Phase 2: Move the scattered values into tokens (no visible change)
@@ -284,14 +282,38 @@ nothing. Only the address changes, to match Forgejo's.
   its states, the badges, a panel, the prompt bar and buttons, the mana pips and a question dialog. Then a token
   change shows in Penpot as well as in the app.
 
-### Phase 4: Sync
-- `tools/tokens-pull.sh` calls `get-file-tokens` with the access token from the Keychain and writes the response,
-  unchanged, to the override file. The running app redraws. Add `--watch` to poll every couple of seconds
-  while you tune.
-- `tools/tokens-push.sh` goes the other way, from the repo file to Penpot, for changes made in code.
-- `tools/tokens-keep.sh` copies the override into `app/Resources` so it's ready to commit.
-- The day-to-day loop: change a token in Penpot, or ask Claude to; the app updates in about a second. Compare it
-  with the board, then keep it or throw it away.
+### Phase 4: Sync (colors done, 2026-12-12)
+Brought forward ahead of Phases 2 and 3, so colors can be tuned now. The scripts carry over unchanged to sizes and
+motion once Phase 2 turns those into tokens.
+
+- **`design/tokens-pull.sh [--watch] [file]`** calls `get-file-tokens` with the access token from the Keychain. It
+  writes the result to `~/Library/Application Support/Demonstrate/tokens.json`, the override every copy of the app
+  watches (test runs excepted). With `--watch` it pulls every 2 seconds and writes only when something changed. It
+  swaps the file in one step, so the app never reads half a file.
+- **`design/tokens-keep.sh [--leave] [file]`** copies the override over `app/Resources/demonstrate.tokens.json`,
+  ready to commit, and removes the override unless you pass `--leave`.
+- **`design/tokens-push.sh [file]`** makes Penpot's sets match a token file exactly: it adds, updates and removes
+  tokens, and sets the active sets. It goes through the local MCP server, so the plugin must be connected. The first
+  push replaced the Phase 0 set: 8 tokens added, 1 updated (the red test panel back to `#1C2629`) and 14 removed.
+  The Phase 0 test board went too. A pull afterwards matched the repo file in every name, value, type and
+  description.
+- **`design/tokens-normalize.py`** writes token files in one stable shape: keys sorted, hex colors in capitals, two-
+  space indents. Penpot sends keys in any order, so without it every keep would reshuffle the whole file. A round
+  trip from Penpot through a keep now gives a byte-for-byte copy of the repo file.
+- **`design/penpot-mcp.py`** is a small client for the local MCP server (`list`, `call`, `code <file.js | ->`). The
+  push uses it, and so can a Claude session that started before the server was registered.
+- **Tested end to end** (`build/tokens_test/e2e/`): during a game, with `tokens-pull.sh --watch` running, two
+  tokens were changed in Penpot (`color.frame.R` and `color.base.panel`). The pull picked them up within a second,
+  and the window showed purple panels and pink-red frames with no restart. Pushing the repo file back restored the
+  window exactly; the only difference was an opponent's emote bubble.
+
+**Tuning colors day to day:**
+1. Keep the Penpot MCP server running (`npx -y @penpot/mcp@2.20.0`). This is only needed for pushes and for Claude.
+2. Run `design/tokens-pull.sh --watch` in a terminal.
+3. Play or open the app; a copy built with Phase 1 or later. Change colors in Penpot's Tokens panel, or ask Claude
+   to. The app follows within about 2 seconds.
+4. Happy with it: stop the watch, run `design/tokens-keep.sh`, and commit `app/Resources/demonstrate.tokens.json`.
+   Not happy: `design/tokens-push.sh` puts Penpot back to the repo's values, and the next pull follows.
 
 ### Phase 5 (optional): A tuning panel inside the app
 Some of the feel only makes sense live: springs, hover states, emote timing. A debug window behind a menu item or

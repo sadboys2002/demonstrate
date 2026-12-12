@@ -1,0 +1,49 @@
+#!/bin/zsh
+# Pushes the app's token file into Penpot: for every token set in the file, the Penpot set of the same name gets
+# exactly the file's tokens (missing ones added, changed ones updated, others removed), and the active sets follow
+# the file's $metadata. Use it after changing tokens in code, so Penpot shows what the app ships.
+#
+# usage: design/tokens-push.sh [token file, default app/Resources/demonstrate.tokens.json]
+# Needs the local Penpot MCP server (npx -y @penpot/mcp@2.20.0) and the Penpot MCP plugin connected in the file.
+set -e
+ROOT="${0:A:h:h}"
+SRC=${1:-"$ROOT/app/Resources/demonstrate.tokens.json"}
+python3 -I - "$SRC" <<'PY' | python3 -I "$ROOT/design/penpot-mcp.py" code -
+import json, sys
+doc = json.load(open(sys.argv[1]))
+meta = doc.get("$metadata", {})
+sets = {}
+for name, node in doc.items():
+    if name.startswith("$"): continue
+    out = []
+    def walk(n, prefix, gtype):
+        gtype = n.get("$type", gtype)
+        for k, v in n.items():
+            if k.startswith("$") or not isinstance(v, dict): continue
+            full = f"{prefix}.{k}" if prefix else k
+            if "$value" in v: out.append([v.get("$type", gtype), full, str(v["$value"]), v.get("$description", "")])
+            else: walk(v, full, gtype)
+    walk(node, "", None)
+    sets[name] = out
+active = meta.get("activeSets", list(sets))
+print("""
+const want = %s, active = %s;
+const cat = penpot.library.local.tokens, report = {};
+for (const [setName, tokens] of Object.entries(want)) {
+  let set = cat.sets.find(s => s.name === setName) || cat.addSet({ name: setName });
+  const names = new Set(tokens.map(t => t[1]));
+  let added = 0, updated = 0, removed = 0;
+  for (const t of [...set.tokens]) if (!names.has(t.name)) { t.remove(); removed++; }
+  for (const [type, name, value, description] of tokens) {
+    let t = set.tokens.find(x => x.name === name);
+    if (t && t.type !== type) { t.remove(); t = undefined; }
+    if (!t) { t = set.addToken({ type, name, value }); added++; }
+    else if (t.value !== value) { t.value = value; updated++; }
+    if (description && t.description !== description) t.description = description;
+  }
+  if (set.active !== active.includes(setName)) set.toggleActive();
+  report[setName] = { tokens: set.tokens.length, added, updated, removed, active: set.active };
+}
+return report;
+""" % (json.dumps(sets), json.dumps(active)))
+PY
