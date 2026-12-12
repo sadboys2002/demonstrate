@@ -37,9 +37,9 @@ def snap(name):
 
 # name, title, how: ("window", hooks, seconds) | ("script", hooks, steps) ; "@name" in a script is a picture's path
 SCREENS = [
-    ("lobby", "Lobby", ("window", {}, 12)),
-    ("my-decks", "My Decks", ("window", {"DEMONSTRATE_MY_DECKS_SHEET": "1"}, 12)),
-    ("import", "Deck import", ("window", {"DEMONSTRATE_IMPORT": "@deck"}, 14)),
+    ("lobby", "Lobby", ("window", {}, 20)),   # the card pool takes 10-15 s to load; 12 caught the loading screen
+    ("my-decks", "My Decks", ("window", {"DEMONSTRATE_MY_DECKS_SHEET": "1"}, 20)),
+    ("import", "Deck import", ("window", {"DEMONSTRATE_IMPORT": "@deck"}, 20)),
     ("game", "Game: main phase (illustrated cards)", ("script", {}, game(snap("game")))),
     ("game-scan", "Game: card scans", ("script", {}, game(snap("game-scan"), tiles="scan"))),
     ("game-text", "Game: text-only cards", ("script", {}, game(snap("game-text"), tiles="text"))),
