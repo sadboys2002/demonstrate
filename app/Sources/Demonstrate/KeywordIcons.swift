@@ -113,7 +113,7 @@ struct KeywordIconLegend: View {
                     if let img = KeywordIconImages.shared.image(icon) {
                         Image(nsImage: img).resizable().interpolation(.high).frame(width: Metric.size("keywordLegend.icon", 16), height: Metric.size("keywordLegend.icon", 16))
                     }
-                    Text(icon.label).font(.system(size: Metric.font("keywordLegend.label", 11.5))).foregroundStyle(Theme.ink)
+                    Text(icon.label).font(.system(size: Metric.font("keywordLegend.label", 12))).foregroundStyle(Theme.ink)
                 }
             }
         }

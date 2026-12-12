@@ -327,7 +327,7 @@ struct CardTile: View {
         VStack(alignment: .leading, spacing: Metric.space("tile.rows", 2)) {
             HStack(alignment: .top, spacing: Metric.space("tile.inline", 3)) {
                 Text(card.name)
-                    .font(.system(size: large ? Metric.font("tile.nameHand", 11.5) : Metric.font("tile.name", 10), weight: .semibold))
+                    .font(.system(size: large ? Metric.font("tile.nameHand", 11) : Metric.font("tile.name", 10), weight: .semibold))
                     .lineLimit(nameLines)
                     .minimumScaleFactor(0.85)
                     .foregroundStyle(.black.opacity(0.88))
@@ -395,7 +395,7 @@ struct CardTile: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(card.faceDown ? Color.white.opacity(0.85) : .black.opacity(0.88))
             if card.token {
-                Text("TOKEN").font(.system(size: Metric.font("tile.tokenLabel", 7), weight: .heavy)).foregroundStyle(.black.opacity(0.55))
+                Text("TOKEN").font(.system(size: Metric.font("tile.tokenLabel", 8), weight: .heavy)).foregroundStyle(.black.opacity(0.55))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -408,7 +408,7 @@ struct CardTile: View {
             HStack(spacing: Metric.space("tile.inline", 3)) {
                 Text(card.name.isEmpty ? "Face-down" : card.name)
                     .padding(.leading, card.tapped ? Metric.space("tile.tappedInset", 7) : 0)   // the tapped mark sits on this corner
-                    .font(.system(size: large ? Metric.font("tile.artNameHand", 11) : Metric.font("tile.artName", 9.5), weight: .semibold))
+                    .font(.system(size: large ? Metric.font("tile.artNameHand", 11) : Metric.font("tile.artName", 10), weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .foregroundStyle(.black.opacity(0.9))
@@ -464,7 +464,7 @@ struct CardTile: View {
     @ViewBuilder private var combatPill: some View {
         if let note = combatNote {
             Text(note)
-                .font(.system(size: Metric.font("tile.pill", 8.5), weight: .bold))
+                .font(.system(size: Metric.font("tile.pill", 9), weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .padding(.horizontal, Metric.space("tile.pillX", 3))
@@ -477,7 +477,7 @@ struct CardTile: View {
     @ViewBuilder private func statusPill(_ text: String) -> some View {
         if !text.isEmpty {
             Text(text)
-                .font(.system(size: Metric.font("tile.pill", 8.5), weight: .semibold))
+                .font(.system(size: Metric.font("tile.pill", 9), weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(style == .scan ? 2 : 1)
                 .padding(.horizontal, Metric.space("tile.pillX", 3))
@@ -855,11 +855,11 @@ struct CardInspector: View {
                         .frame(maxWidth: .infinity)
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text(card.name).font(.system(size: Metric.font("inspector.name", 14), weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text(card.name).font(.system(size: Metric.font("inspector.name", 15), weight: .semibold)).foregroundStyle(Theme.ink)
                     Spacer()
                     ManaCostView(symbols: card.costSymbols, size: Metric.size("mana.inspector", 14))
                 }
-                Text(card.type).font(.system(size: Metric.font("inspector.type", 11.5))).foregroundStyle(Theme.dim)
+                Text(card.type).font(.system(size: Metric.font("inspector.type", 12))).foregroundStyle(Theme.dim)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metric.space("inspector.text", 6)) {
                         // in the scrolling part: a fixed row here would take its height from the picture

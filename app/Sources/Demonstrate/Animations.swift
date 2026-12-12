@@ -193,7 +193,7 @@ struct LifeFloat: View {
                 }
             }
             Text(gain ? "+\(amount)" : "−\(-amount)")
-                .font(.system(size: Metric.font("lifeFloat.amount", 17), weight: .black, design: .rounded))
+                .font(.system(size: Metric.font("lifeFloat.amount", 18), weight: .black, design: .rounded))
                 .foregroundStyle(.white)
                 .padding(.horizontal, Metric.space("lifeFloat.amountX", 7))
                 .padding(.vertical, Metric.space("lifeFloat.amountY", 1))
@@ -232,7 +232,7 @@ struct PoisonFloat: View {
                         .animation(.easeIn(duration: Metric.time("poison.drop.duration", 0.9)).delay(Double(i % 4) * Metric.time("poison.drop.stagger", 0.09)), value: pop)
                 }
                 Label("+\(amount)", systemImage: "drop.triangle.fill")
-                    .font(.system(size: Metric.font("poison.amount", 20), weight: .black, design: .rounded))
+                    .font(.system(size: Metric.font("poison.amount", 22), weight: .black, design: .rounded))
                     .foregroundStyle(Self.toxic)
                     .shadow(color: .black, radius: Metric.size("poison.shadow", 3))
                     .fixedSize()
@@ -300,7 +300,7 @@ struct ChapterBanner: View {
                     .font(.system(size: Metric.font("chapter.numeral", 30), weight: .black, design: .serif))
                     .foregroundStyle(LinearGradient(colors: [Self.gold, .white, Self.gold], startPoint: .top, endPoint: .bottom))
                     .shadow(color: Self.gold.opacity(0.9), radius: pop ? Metric.size("chapter.glow", 10) : Metric.size("chapter.glowRest", 2))
-                Text("CHAPTER").font(.system(size: Metric.font("chapter.label", 7.5), weight: .heavy)).foregroundStyle(Self.gold)
+                Text("CHAPTER").font(.system(size: Metric.font("chapter.label", 8), weight: .heavy)).foregroundStyle(Self.gold)
             }
             .scaleEffect(pop ? 1 : 0.3)
         }

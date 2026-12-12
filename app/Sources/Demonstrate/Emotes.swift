@@ -211,7 +211,7 @@ struct EmoteBubble: View {
         ZStack {
             if let shown = emotes.showing[player] {
                 Text(shown.emoji)
-                    .font(.system(size: Metric.font("emote.emoji", 34)))
+                    .font(.system(size: Metric.font("emote.emoji", 30)))
                     .padding(.horizontal, Metric.space("emote.bubbleX", 10))
                     .padding(.vertical, Metric.space("emote.bubbleY", 4))
                     .background(Capsule().fill(Color.white.opacity(0.92)).shadow(color: .black.opacity(0.5), radius: Metric.size("emote.shadow", 6), y: Metric.size("emote.shadowY", 2)))
@@ -242,7 +242,7 @@ struct EmoteButton: View {
         .popover(isPresented: $open, arrowEdge: .trailing) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(Metric.size("emote.cell", 38)), spacing: Metric.space("emote.grid", 4)), count: 4), spacing: Metric.space("emote.grid", 4)) {
                 ForEach(Emotes.palette, id: \.self) { e in
-                    Button { send(e) } label: { Text(e).font(.system(size: Metric.font("emote.paletteEmoji", 26))).frame(width: Metric.size("emote.cell", 38), height: Metric.size("emote.cell", 38)) }
+                    Button { send(e) } label: { Text(e).font(.system(size: Metric.font("emote.paletteEmoji", 30))).frame(width: Metric.size("emote.cell", 38), height: Metric.size("emote.cell", 38)) }
                         .buttonStyle(.borderless)
                 }
             }

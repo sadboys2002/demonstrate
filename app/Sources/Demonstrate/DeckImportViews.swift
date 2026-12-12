@@ -47,7 +47,7 @@ struct ImportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.space("import.sections", 12)) {
             VStack(alignment: .leading, spacing: Metric.space("import.header", 3)) {
-                Text(replacing.map { "Re-import “\($0)”" } ?? "Import a deck").font(.system(size: Metric.font("import.title", 20), weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(replacing.map { "Re-import “\($0)”" } ?? "Import a deck").font(.system(size: Metric.font("import.title", 18), weight: .semibold)).foregroundStyle(Theme.ink)
                 Text("Paste a list from Moxfield, Archidekt, MTGO, Arena or plain text, or open a file. The checks update as you type.")
                     .font(.system(size: Metric.font("import.subtitle", 12))).foregroundStyle(Theme.dim)
             }

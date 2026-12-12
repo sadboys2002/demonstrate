@@ -63,12 +63,12 @@ private struct ItemRow: View {
             }
             VStack(alignment: .leading, spacing: Metric.space("dialog.itemLines", 2)) {
                 Text(item.loyalty == nil ? Card.plain(item.label) : Self.withoutCost(Card.plain(item.label)))
-                    .font(.system(size: Metric.font("dialog.item", 12.5)))
+                    .font(.system(size: Metric.font("dialog.item", 13)))
                     .foregroundStyle(off ? Theme.dim.opacity(0.7) : Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if off, let why = item.why {
                     Label(why, systemImage: "nosign")
-                        .font(.system(size: Metric.font("dialog.why", 10.5), weight: .semibold))
+                        .font(.system(size: Metric.font("dialog.why", 11), weight: .semibold))
                         .foregroundStyle(Theme.selectable)
                 }
             }
@@ -236,7 +236,7 @@ struct OrderAsk: View {
             HStack {
                 if ask.canRemember == true {
                     Toggle("Don't ask again for these abilities", isOn: $remember)
-                        .toggleStyle(.checkbox).font(.system(size: Metric.font("dialog.remember", 11.5)))
+                        .toggleStyle(.checkbox).font(.system(size: Metric.font("dialog.remember", 12)))
                         .help("For the rest of this game, when exactly these abilities trigger together again, they go in this order without a question.")
                 }
                 Spacer()
@@ -327,7 +327,7 @@ struct DistributeAsk: View {
                                 Stepper(value: Binding(get: { amounts[i] }, set: { amounts[i] = $0 }),
                                         in: 0...min(item.maxAmount ?? total, amounts[i] + (total - assigned))) {
                                     Text("\(amounts[i])")
-                                        .font(.system(size: Metric.font("dialog.amount", 14), weight: .bold, design: .rounded))
+                                        .font(.system(size: Metric.font("dialog.amount", 15), weight: .bold, design: .rounded))
                                         .foregroundStyle(Theme.ink)
                                         .frame(width: Metric.size("dialog.amountWidth", 28))
                                 }

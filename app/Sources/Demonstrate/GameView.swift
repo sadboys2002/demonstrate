@@ -94,7 +94,7 @@ struct PlayerHeader: View {
             // the room of the counts beside it, and their numbers were squeezed away.
             let digits = String(abs(player.life)).count
             Text("\(player.life)")
-                .font(.system(size: digits <= 3 ? Metric.font("seat.life", 22) : digits == 4 ? Metric.font("seat.lifeFourDigits", 18) : Metric.font("seat.lifeFiveDigits", 14), weight: .bold, design: .rounded))
+                .font(.system(size: digits <= 3 ? Metric.font("seat.life", 22) : digits == 4 ? Metric.font("seat.lifeFourDigits", 18) : Metric.font("seat.lifeFiveDigits", 13), weight: .bold, design: .rounded))
                 .foregroundStyle(player.lost ? Theme.dim : keptIn != nil ? Theme.chosen : Theme.ink)
                 .lineLimit(1)
                 .fixedSize()
@@ -157,7 +157,7 @@ struct PlayerHeader: View {
                 }
                 .lineLimit(1)
                 .fixedSize()
-                .font(.system(size: Metric.font("seat.counts", 10.5)))
+                .font(.system(size: Metric.font("seat.counts", 10)))
                 .foregroundStyle(Theme.dim)
                 .labelStyle(.titleAndIcon)
                 if player.libraryCount == 0, !player.lost {
@@ -183,7 +183,7 @@ struct PlayerHeader: View {
                         if let energy = player.counters["Energy"] {
                             // a resource, not a threat: its own chip instead of the red of poison and the like
                             Label("\(energy)", systemImage: "bolt.circle.fill")
-                                .font(.system(size: Metric.font("seat.counters", 10.5), weight: .bold)).foregroundStyle(Theme.selectable)
+                                .font(.system(size: Metric.font("seat.counters", 10), weight: .bold)).foregroundStyle(Theme.selectable)
                                 .help("\(energy) energy counter\(energy == 1 ? "" : "s") ({E})")
                                 .accessibilityLabel(Text("\(energy) energy"))
                         }
@@ -194,7 +194,7 @@ struct PlayerHeader: View {
                             Text("\(v) \(k)").foregroundStyle(Theme.danger)
                         }
                     }
-                    .font(.system(size: Metric.font("seat.counters", 10.5)))
+                    .font(.system(size: Metric.font("seat.counters", 10)))
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                     .fixedSize()
@@ -239,7 +239,7 @@ struct ManaPoolChip: View {
                     ForEach(player.floating, id: \.type) { m in
                         HStack(spacing: Metric.space("manaPool.count", 1.5)) {
                             ManaCostView(symbols: [m.type], size: Metric.size("mana.pool", 13))
-                            Text("\(m.count)").font(.system(size: Metric.font("manaPool.count", 10.5), weight: .bold)).foregroundStyle(Theme.ink)
+                            Text("\(m.count)").font(.system(size: Metric.font("manaPool.count", 10), weight: .bold)).foregroundStyle(Theme.ink)
                         }
                     }
                 }
@@ -251,7 +251,7 @@ struct ManaPoolChip: View {
                     Image(systemName: line.contains("becomes colorless") ? "arrow.triangle.2.circlepath" : "pin.fill")
                     Text(line).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.system(size: Metric.font("manaPool.rule", 9.5), weight: .semibold))
+                .font(.system(size: Metric.font("manaPool.rule", 10), weight: .semibold))
                 .foregroundStyle(player.floating.isEmpty ? Theme.dim : Theme.selectable)
             }
         }
@@ -303,7 +303,7 @@ struct ShieldChip: View {
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: Metric.font("shield.line", 9.5), weight: holding ? .heavy : .semibold))
+        .font(.system(size: Metric.font("shield.line", 10), weight: holding ? .heavy : .semibold))
         .foregroundStyle(holding ? Color.black : tint)
         .padding(.horizontal, holding ? Metric.space("shield.pillX", 5) : 0)
         .padding(.vertical, holding ? Metric.space("shield.pillY", 1) : 0)
@@ -331,7 +331,7 @@ struct CommanderDamageChip: View {
 
     var body: some View {
         Text(damage.close ? "⚔ \(damage.amount)/\(CommanderDamage.lethal)" : "⚔ \(damage.amount)")
-            .font(.system(size: Metric.font("seat.commanderDamage", 10.5), weight: damage.close ? .heavy : .semibold))
+            .font(.system(size: Metric.font("seat.commanderDamage", 10), weight: damage.close ? .heavy : .semibold))
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
@@ -366,7 +366,7 @@ struct PoisonChip: View {
 
     var body: some View {
         Text(close ? "☠ \(amount)/\(Self.lethal) poison" : "☠ \(amount) poison")
-            .font(.system(size: Metric.font("seat.poison", 10.5), weight: close ? .heavy : .semibold))
+            .font(.system(size: Metric.font("seat.poison", 10), weight: close ? .heavy : .semibold))
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
@@ -719,7 +719,7 @@ struct StackView: View {
                     VStack(alignment: .leading, spacing: Metric.space("stack.lines", 1)) {
                         HStack(spacing: Metric.space("stack.nameRow", 5)) {
                             Text(item.sourceName ?? "Ability")
-                                .font(.system(size: Metric.font("stack.name", 11.5), weight: .semibold)).foregroundStyle(Theme.ink)
+                                .font(.system(size: Metric.font("stack.name", 12), weight: .semibold)).foregroundStyle(Theme.ink)
                             if group.ids.count > 1 {
                                 Text("×\(group.ids.count)")
                                     .font(.system(size: Metric.font("stack.count", 10), weight: .heavy)).foregroundStyle(.black)
@@ -729,9 +729,9 @@ struct StackView: View {
                             }
                         }
                         Text(Card.plain(item.text ?? ""))
-                            .font(.system(size: Metric.font("stack.text", 10.5))).foregroundStyle(Theme.dim).lineLimit(3)
+                            .font(.system(size: Metric.font("stack.text", 11))).foregroundStyle(Theme.dim).lineLimit(3)
                         Text(state.player(item.controller)?.name ?? "")
-                            .font(.system(size: Metric.font("stack.controller", 9.5))).foregroundStyle(Theme.dim.opacity(0.8))
+                            .font(.system(size: Metric.font("stack.controller", 10))).foregroundStyle(Theme.dim.opacity(0.8))
                         let targets = item.targetCards.compactMap { state.card($0)?.name }
                             + item.targetPlayers.compactMap { state.player($0).map { $0.id == state.me ? "you" : $0.name } }
                         if !targets.isEmpty {
@@ -780,14 +780,14 @@ struct PromptView: View {
         let prompt = state.prompt
         VStack(alignment: .leading, spacing: Metric.space("prompt.rows", 8)) {
             Text(prompt.message.isEmpty ? "…" : Card.plain(prompt.message))
-                .font(.system(size: Metric.font("prompt.message", 12.5)))
+                .font(.system(size: Metric.font("prompt.message", 13)))
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: Metric.size("prompt.messageMin", 44), alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
             if let why = prompt.autoWhy {
                 // Auto is greyed out: say what it could not do, so the mana in the pool is not a puzzle
                 Text(Card.plain(why))
-                    .font(.system(size: Metric.font("prompt.autoWhy", 10.5))).foregroundStyle(Theme.selectable)
+                    .font(.system(size: Metric.font("prompt.autoWhy", 11))).foregroundStyle(Theme.selectable)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -823,7 +823,7 @@ struct PromptView: View {
                                 engine.click(player: opp.id)
                             } label: {
                                 Text(opp.name.components(separatedBy: ",").first ?? opp.name)
-                                    .font(.system(size: Metric.font("prompt.chip", 10.5), weight: on ? .bold : .regular))
+                                    .font(.system(size: Metric.font("prompt.chip", 11), weight: on ? .bold : .regular))
                                     .lineLimit(1)
                                     .padding(.horizontal, Metric.space("prompt.chipX", 7)).padding(.vertical, Metric.space("prompt.chipY", 3))
                                     .foregroundStyle(on ? .white : Theme.ink)
@@ -840,11 +840,11 @@ struct PromptView: View {
                                 HStack(spacing: Metric.space("prompt.walkerGap", 4)) {
                                     Text(walker.name.components(separatedBy: ",").first ?? walker.name)
                                     Text(walker.loyalty ?? "")
-                                        .font(.system(size: Metric.font("prompt.walkerLoyalty", 9.5), weight: .heavy, design: .rounded))
+                                        .font(.system(size: Metric.font("prompt.walkerLoyalty", 10), weight: .heavy, design: .rounded))
                                         .padding(.horizontal, Metric.space("prompt.loyaltyX", 4)).padding(.bottom, Metric.space("prompt.loyaltyBottom", 1))
                                         .background(LoyaltyShape().fill(.black.opacity(0.6)))
                                 }
-                                .font(.system(size: Metric.font("prompt.chip", 10.5), weight: on ? .bold : .regular))
+                                .font(.system(size: Metric.font("prompt.chip", 11), weight: on ? .bold : .regular))
                                 .lineLimit(1)
                                 .padding(.horizontal, Metric.space("prompt.chipX", 7)).padding(.vertical, Metric.space("prompt.chipY", 3))
                                 .foregroundStyle(on ? .white : Theme.ink)
@@ -868,7 +868,7 @@ struct PromptView: View {
                             let dmg = state.unblockedDamage(to: w)
                             let left = (Int(w.loyalty ?? "") ?? 0) - dmg
                             Text("⚔ \(w.name) (\(w.loyalty ?? "?") loyalty): \(dmg) unblocked damage, \(left > 0 ? "left with \(left)" : "destroyed")")
-                                .font(.system(size: Metric.font("prompt.walkerDamage", 10.5), weight: .semibold))
+                                .font(.system(size: Metric.font("prompt.walkerDamage", 11), weight: .semibold))
                                 .foregroundStyle(left > 0 ? Theme.selectable : Theme.danger)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -946,7 +946,7 @@ struct LogView: View {
                 LazyVStack(alignment: .leading, spacing: Metric.space("log.rows", 3)) {
                     ForEach(engine.log.filter { $0.type != "PHASE" && $0.type != "MANA" }) { entry in
                         Text(Card.plain(entry.text))
-                            .font(.system(size: Metric.font("log.entry", 10.5)))
+                            .font(.system(size: Metric.font("log.entry", 11)))
                             .foregroundStyle(entry.type == "TURN" ? Theme.actionable : Theme.dim)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .id(entry.id)
@@ -979,13 +979,13 @@ struct CombatList: View {
                                 HStack(spacing: Metric.space("combat.inline", 4)) {
                                     Image(systemName: "bolt.fill").font(.system(size: Metric.font("combat.icon", 8))).foregroundStyle(Theme.danger)
                                     Text(label(attacker)).font(.system(size: Metric.font("combat.attacker", 11), weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                    Text("→ " + state.defenderName(entry)).font(.system(size: Metric.font("combat.defender", 10.5))).foregroundStyle(Theme.dim).lineLimit(1)
+                                    Text("→ " + state.defenderName(entry)).font(.system(size: Metric.font("combat.defender", 10))).foregroundStyle(Theme.dim).lineLimit(1)
                                 }
                                 if !entry.blockers.isEmpty {
                                     HStack(spacing: Metric.space("combat.inline", 4)) {
                                         Image(systemName: "shield.fill").font(.system(size: Metric.font("combat.icon", 8))).foregroundStyle(Theme.chosen)
                                         Text(entry.blockers.map { label(state.card($0)) }.joined(separator: ", "))
-                                            .font(.system(size: Metric.font("combat.blockers", 10.5))).foregroundStyle(Theme.ink).lineLimit(2)
+                                            .font(.system(size: Metric.font("combat.blockers", 10))).foregroundStyle(Theme.ink).lineLimit(2)
                                     }
                                     .padding(.leading, Metric.space("combat.blockerIndent", 10))
                                 }
@@ -1034,12 +1034,12 @@ struct StopsEditor: View {
                 }
             }
             Text("You are always asked when a spell or ability is on the stack, and to declare attackers and blockers.")
-                .font(.system(size: Metric.font("stops.note", 10.5))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
+                .font(.system(size: Metric.font("stops.note", 11))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
             Toggle("Skip when I have nothing to play", isOn: $engine.autoPass).font(.system(size: Metric.font("stops.toggle", 12)))
             Text("Passes for you, at a stop or with something on the stack, when no card you could play or activate is lit. Tapping for mana does not count.")
-                .font(.system(size: Metric.font("stops.note", 10.5))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
+                .font(.system(size: Metric.font("stops.note", 11))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .toggleStyle(.checkbox)
