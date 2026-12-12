@@ -99,6 +99,8 @@ struct PlayerHeader: View {
                 .lineLimit(1)
                 .fixedSize()
                 .frame(minWidth: 38)
+                .overlay(alignment: .center) { PlayerAnimations(player: player.id) }
+                .zIndex(1)
                 .help(keptIn.map { state.shieldSentence($0, for: player) } ?? "")
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
@@ -210,6 +212,7 @@ struct PlayerHeader: View {
             Spacer(minLength: 0)
         }
         .padding(6)
+        .overlay { PoisonAnimations(player: player.id) }
         .background(RoundedRectangle(cornerRadius: 8).fill(attackTarget ? Theme.danger.opacity(0.18) : picked ? Theme.chosen.opacity(0.22) : selectable ? Theme.selectable.opacity(0.18) : .clear))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(edge, style: StrokeStyle(lineWidth: 2, dash: attackTarget || selectable || picked ? [] : [4, 3])))
         .help(canBeAttacked ? "Click to aim your next attackers at \(player.name)" : "")

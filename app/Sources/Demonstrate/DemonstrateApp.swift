@@ -49,6 +49,7 @@ struct DemonstrateApp: App {
                     engine.launch()
                     DebugPilot.shared.attach(engine)
                     Emotes.shared.attach(engine)
+                    Animations.shared.attach(engine)
                 }
         }
         .windowResizability(.contentMinSize)
@@ -615,6 +616,7 @@ final class DebugPilot {
     //   {"inspect": "Name", "of": 0}             show that card in the inspector, as clicking it would
     //   {"emote": "👋"}                          show an emote of mine (the opponents may answer)
     //   {"emotes": "/path.json"}                 write this game's emotes so far, [[player id, emoji], ...]
+    //   {"animations": "/path.json"}             write this game's animations so far, [{"player"|"card", "life"|"poison"|...}]
     //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
 
     /// Set by a {"manual": true} step: from then on real questions stay up for whoever is driving the window.
@@ -667,6 +669,23 @@ final class DebugPilot {
             engine.cancel()
         } else if let style = (step["tiles"] as? String).flatMap(TileStyle.init(rawValue:)) {
             TileSettings.shared.style = style
+        } else if let path = step["animations"] as? String {
+            let list = Animations.shared.history.map { e -> [String: Any] in
+                var o: [String: Any] = [:]
+                switch e.target {
+                case .player(let id): o["player"] = id
+                case .card(let id): o["card"] = id; o["name"] = s?.card(id)?.name ?? ""
+                }
+                switch e.kind {
+                case .life(let n): o["life"] = n
+                case .poison(let n): o["poison"] = n
+                case .chapter(let n): o["chapter"] = n
+                case .flip: o["flip"] = true
+                case .meld(let names): o["meld"] = names
+                }
+                return o
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: list) { try? data.write(to: URL(fileURLWithPath: path)) }
         } else if let emoji = step["emote"] as? String {
             if let me = s?.me { Emotes.shared.send(emoji, from: me, state: s) }
         } else if let path = step["emotes"] as? String {

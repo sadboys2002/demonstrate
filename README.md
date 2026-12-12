@@ -180,6 +180,15 @@ may answer yours (a wave with a wave). Each opponent waits a while between its o
 Settings sets how often (Normal, Fewer, Off). It all happens in the app, from the change between two game states
 (`Emotes.reactions` in `Emotes.swift`); the engine knows nothing of emotes.
 
+## Animations
+
+Short animations mark what happens at the table: life gained (a green "+5" by the total, a ring and sparkles) or
+lost (a red "−3"), poison counters (the header washes green and drops fall), a Saga's next chapter (its numeral in
+gold over the card), a permanent turning to another face (transformed, turned face up, become a copy: the tile turns
+over), and two cards melding (rings of light and both names on the new card). Like emotes they come from the change
+between two game states (`Animations.events` in `Animations.swift`): a meld is a permanent with a new name while one
+of its controller's permanents vanished from every zone, or a new card where two did. Settings can turn them off.
+
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
@@ -194,7 +203,8 @@ also writes the sheet next to the window picture (`x.sheet.png`). `DEMONSTRATE_P
 run (`commander`, `forge:adv_bg_forest.jpg`, `card:Llanowar Elves`, `file:/path.png`, or empty for none) and
 `DEMONSTRATE_PLAYMAT_OPPONENTS=commander|forge|none` the opponents'. `DEMONSTRATE_EMOTES=always|normal|fewer|off` sets
 how often the opponents emote; `always` reacts to every trigger at once, for tests. Script steps `{"emote": "👋"}` and
-`{"emotes": "/path.json"}` show one of mine and write the game's emotes so far.
+`{"emotes": "/path.json"}` show one of mine and write the game's emotes so far; `{"animations": "/path.json"}` writes
+the animations played so far.
 A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
 of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
 from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby
@@ -400,6 +410,10 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
 - `python3 -I -u bridge/emote_test.py` drives the built app on fixed boards with the opponents reacting to every
   trigger: my wave answered by one opponent, a 20-life hit, and Wrath of God over two opponents' creatures (upset)
   beside one with none (impressed). Pictures go to `build/emote_test/`. About two minutes.
+- `python3 -I -u bridge/animation_test.py` drives the built app on fixed boards and checks the animations played:
+  life gained and lost, poison, a Saga set at chapter II and History of Benalia cast (chapter I), Hanweir Battlements
+  melding with Hanweir Garrison, and Concealing Curtains transforming. Pictures, taken while the animations play,
+  go to `build/animation_test/`. About four minutes.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

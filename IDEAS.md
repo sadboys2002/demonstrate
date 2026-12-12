@@ -17,15 +17,6 @@ A Magic draft instead of Commander.
 ### Planechase Commander
 An option to play a Commander game with Planechase.
 
-## Presentation
-
-### Animations for game actions
-Short animations when certain things happen. Examples:
-- a Saga moves on to its next chapter
-- a player gets a poison counter
-- two cards meld
-- a player gains life
-
 ## Done
 
 ### Deck import
@@ -43,3 +34,7 @@ table; the opponents get their commander's art or a Forge mat. See "Playmats" in
 ### Emotes
 A palette of emoji for me; the opponents react to big hits, board wipes, knockouts and my emotes. See "Emotes" in
 README.md.
+
+### Animations for game actions
+Life gained and lost, poison counters, a Saga's next chapter, a card turning over, two cards melding. See
+"Animations" in README.md.

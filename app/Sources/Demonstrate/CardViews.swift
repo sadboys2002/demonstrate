@@ -259,6 +259,8 @@ struct CardTile: View {
             }
         }
         .shadow(color: plain ? .clear : borderColor.opacity(0.7), radius: 5)
+        .overlay { if interactive { CardAnimations(card: card.id) } }
+        .modifier(FlipTurn(card: card.id))
         .overlay(alignment: .topTrailing) {
             if card.attacking || card.blocking {
                 Image(systemName: card.attacking ? "bolt.fill" : "shield.fill")
@@ -727,6 +729,7 @@ struct SettingsView: View {
     @AppStorage("showKeywordIcons") private var showIcons = true
     @ObservedObject private var mats = PlaymatSettings.shared
     @ObservedObject private var emotes = Emotes.shared
+    @ObservedObject private var anim = Animations.shared
 
     var body: some View {
         Form {
@@ -746,6 +749,10 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             Text("How much of the mats shows through under the cards.")
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            Toggle("Animations", isOn: $anim.enabled)
+            Text("Life gained and lost, poison counters, a Saga's next chapter, a card turning over, two cards melding.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             Picker("Opponents' emotes", selection: $emotes.chat) {
