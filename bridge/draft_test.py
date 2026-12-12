@@ -7,8 +7,11 @@
   seed    the same seed opens the same packs and the AI builds the same decks; another seed opens other packs
   cube    a cube drafted to the end
   errors  a pick with no draft going on, a set Forge has no boosters for
-usage: draft_test.py [part ...]   (default: all)   BRIDGE_CLASSPATH runs another bridge build."""
-import os, shutil, sys, time
+  app     the app (DEMONSTRATE_DRAFT): the lobby's Booster Draft list, the pick screen four picks in, a draft to
+          the end; pictures go to build/draft_test/
+usage: draft_test.py [part ...]   (default: all)   BRIDGE_CLASSPATH runs another bridge build; the app is
+app/.build/release/Demonstrate (./run.sh builds it), or DEMONSTRATE_APP."""
+import json, os, shutil, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = f"{ROOT}/build/draft_test"
 os.makedirs(OUT, exist_ok=True)
@@ -135,9 +138,44 @@ def main(parts):
         b2.send({"t": "quit"})
 
     b.send({"t": "quit"})
+    if "app" in parts: app()
     print(f"{check.failed} failed  ({time.time() - t0:.0f} s)")
     sys.exit(1 if check.failed else 0)
 
 
+def run_app(name, after, **hooks):
+    """Runs the app with draft hooks until its picture is taken; returns the draft dump."""
+    exe = os.environ.get("DEMONSTRATE_APP") or f"{ROOT}/app/.build/release/Demonstrate"
+    dump, png = f"{OUT}/{name}.json", f"{OUT}/{name}.png"
+    for f in (dump, png):
+        if os.path.exists(f): os.remove(f)
+    env = dict(os.environ, DEMONSTRATE_ROOT=ROOT, DEMONSTRATE_DRAFT_DUMP=dump, DEMONSTRATE_SNAPSHOT=png,
+               DEMONSTRATE_SNAPSHOT_AFTER=str(after), **hooks)
+    if os.environ.get("BRIDGE_CLASSPATH"):
+        cp = f"{OUT}/run.classpath"
+        open(cp, "w").write(os.environ["BRIDGE_CLASSPATH"])
+        env["DEMONSTRATE_CLASSPATH"] = cp
+    subprocess.run([exe], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=after + 60)
+    check(os.path.exists(png), f"a picture: build/draft_test/{name}.png")
+    return json.load(open(dump)) if os.path.exists(dump) else {}
+
+
+def app():
+    print("app")
+    d = run_app("chooser", 28, DEMONSTRATE_DRAFT="chooser")
+    check(d.get("status") == "lobby" and d.get("sets", 0) > 100 and d.get("cubes", 0) > 50,
+          f"the lobby's Booster Draft list: {d.get('sets')} sets, {d.get('cubes')} cubes")
+    check(d.get("choice") and d.get("choice") == d.get("firstSet"), f"the newest set is chosen to begin with ({d.get('choice')})")
+    d = run_app("pick", 40, DEMONSTRATE_DRAFT=f"set:{SET}", DEMONSTRATE_DRAFT_SEED="11", DEMONSTRATE_DRAFT_PICKS="4")
+    p = d.get("pack", {})
+    check(d.get("status") == "drafting" and p.get("pack") == 1 and p.get("pick") == 5 and len(p.get("cards", [])) == 11 and len(p.get("picks", [])) == 4,
+          f"the pick screen four picks in: pack {p.get('pack')}, pick {p.get('pick')}, {len(p.get('cards', []))} cards, picks {p.get('picks')}")
+    d = run_app("done", 55, DEMONSTRATE_DRAFT=f"set:{SET}", DEMONSTRATE_DRAFT_SEED="11", DEMONSTRATE_DRAFT_PICKS="all")
+    done = d.get("done", {})
+    forget(done)
+    check(len(done.get("pool", [])) == 45 and len(done.get("drafters", [])) == 7 and all(x["cards"] >= 40 for x in done.get("drafters", [])),
+          f"a draft to the end: {len(done.get('pool', []))} picks, {len(done.get('drafters', []))} AI decks ({done.get('name')})")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["sets", "draft", "seed", "cube", "errors"])
+    main(sys.argv[1:] or ["sets", "draft", "seed", "cube", "errors", "app"])

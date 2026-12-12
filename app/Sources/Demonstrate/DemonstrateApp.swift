@@ -9,7 +9,7 @@ enum Prefs {
     static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
                             "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
                             "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT", "DEMONSTRATE_PLAYMAT", "DEMONSTRATE_PLAYMAT_OPPONENTS",
-                            "DEMONSTRATE_EMOTES"]
+                            "DEMONSTRATE_EMOTES", "DEMONSTRATE_DRAFT"]
     /// The app runs under a test hook (or a settings domain named by hand).
     static let testRun: Bool = {
         let env = ProcessInfo.processInfo.environment
@@ -95,6 +95,8 @@ struct RootView: View {
                 LobbyView()
             case .starting:
                 StatusView(title: "Shuffling up…", detail: "", spinning: true)
+            case .drafting:
+                DraftView()
             case .playing:
                 if let state = engine.state {
                     GameView(state: state)
@@ -259,6 +261,8 @@ struct LobbyView: View {
     @AppStorage("lobby.aiLevel") private var difficulty = "normal"
     @AppStorage("lobby.pileOn") private var pileOn = 100.0
     @AppStorage("lobby.planechase") private var planechase = false
+    /// "commander" or "draft": what the lobby sets up.
+    @AppStorage("lobby.mode") private var mode = "commander"
     @AppStorage("showCardImages") private var showImages = true
     @ObservedObject private var tiles = TileSettings.shared
     @State private var sheet: LobbySheet?
@@ -299,10 +303,62 @@ struct LobbyView: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Demonstrate").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.ink)
-                Text("Commander, you against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
-                     + (engine.myDecks.isEmpty ? "; import your own with Import Deck." : ", and \(engine.myDecks.count) of yours."))
+                Text(mode == "draft"
+                     ? "Booster draft: open packs with seven AI drafters, take a card from each and pass the rest on."
+                     : "Commander, you against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
+                       + (engine.myDecks.isEmpty ? "; import your own with Import Deck." : ", and \(engine.myDecks.count) of yours."))
                     .font(.system(size: 13)).foregroundStyle(Theme.dim)
             }
+            Picker("Mode", selection: $mode) {
+                Text("Commander").tag("commander")
+                Text("Booster Draft").tag("draft")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 300)
+            if mode == "draft" {
+                DraftChooser()
+            } else {
+                commanderLobby
+            }
+        }
+        .padding(32)
+        .frame(width: 640)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.panelEdge))
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .importDeck(let replacing, let text):
+                ImportSheet(replacing: replacing, initialText: text) { saved in
+                    human = saved.path ?? human
+                    lastSaved = savedSentence(saved)
+                    engine.pilotSaved(saved)
+                }
+                .environmentObject(engine)
+            case .myDecks:
+                MyDecksSheet { name in
+                    sheet = nil
+                    // the import sheet opens once this one has gone
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .importDeck(replacing: name, text: "") }
+                }
+                .environmentObject(engine)
+            }
+        }
+        .onAppear {
+            if let text = engine.pilotImportText {
+                engine.pilotImportText = nil
+                mode = "commander"
+                sheet = .importDeck(replacing: nil, text: text)
+            } else if engine.pilotOpenMyDecks {
+                engine.pilotOpenMyDecks = false
+                mode = "commander"
+                sheet = .myDecks
+            }
+        }
+    }
+
+    /// The lobby of a Commander game: the seats, the opponents' play, the variant and the mat.
+    @ViewBuilder private var commanderLobby: some View {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
                 deckRow("You", $human)
                 Divider().overlay(Theme.panelEdge)
@@ -391,38 +447,6 @@ struct LobbyView: View {
                 .controlSize(.large)
                 .disabled(engine.decks.isEmpty)
             }
-        }
-        .padding(32)
-        .frame(width: 640)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.panelEdge))
-        .sheet(item: $sheet) { which in
-            switch which {
-            case .importDeck(let replacing, let text):
-                ImportSheet(replacing: replacing, initialText: text) { saved in
-                    human = saved.path ?? human
-                    lastSaved = savedSentence(saved)
-                    engine.pilotSaved(saved)
-                }
-                .environmentObject(engine)
-            case .myDecks:
-                MyDecksSheet { name in
-                    sheet = nil
-                    // the import sheet opens once this one has gone
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .importDeck(replacing: name, text: "") }
-                }
-                .environmentObject(engine)
-            }
-        }
-        .onAppear {
-            if let text = engine.pilotImportText {
-                engine.pilotImportText = nil
-                sheet = .importDeck(replacing: nil, text: text)
-            } else if engine.pilotOpenMyDecks {
-                engine.pilotOpenMyDecks = false
-                sheet = .myDecks
-            }
-        }
     }
 
     private func savedSentence(_ s: DeckSaved) -> String {
@@ -482,6 +506,8 @@ struct LobbyView: View {
 ///   DEMONSTRATE_PLAYMAT=<mat>       my playmat for this run ("forge:bg_day.jpg", "card:Name", see Playmat);
 ///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
 ///   DEMONSTRATE_EMOTES=always       how often the opponents emote (always, normal, fewer, off); always: every trigger, at once
+///   DEMONSTRATE_DRAFT=<what>        booster draft: "chooser" opens the lobby on it, "set:DOM" or "cube:<file>" starts one
+///                                   (DEMONSTRATE_DRAFT_SEED, _CHOICE, _PICKS=<n>|all, _DUMP=<json>; see attachDraft)
 final class DebugPilot {
     static let shared = DebugPilot()
     private var bag: Set<AnyCancellable> = []
@@ -502,6 +528,9 @@ final class DebugPilot {
                                      planechase: env["DEMONSTRATE_PLANECHASE"] == "1")
                 }
             }.store(in: &bag)
+        }
+        if let what = env["DEMONSTRATE_DRAFT"] {
+            attachDraft(engine, what: what, env: env)
         }
         if let until = env["DEMONSTRATE_AUTOPILOT"].flatMap(Int.init) {
             engine.$state.compactMap { $0 }.receive(on: DispatchQueue.main).sink { [weak self] s in
@@ -561,6 +590,48 @@ final class DebugPilot {
                 (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
             }
             runScript(steps, engine)
+        }
+    }
+
+    /// DEMONSTRATE_DRAFT: the lobby in Booster Draft mode ("chooser", with DEMONSTRATE_DRAFT_CHOICE preselected), or
+    /// a draft started at once ("set:DOM", "cube:<file>", seeded by DEMONSTRATE_DRAFT_SEED). DEMONSTRATE_DRAFT_PICKS=<n>
+    /// takes the first card of each pack n times ("all": to the end); DEMONSTRATE_DRAFT_DUMP=<json> writes the screen,
+    /// the pack, the picks and the finished draft whenever they change.
+    private func attachDraft(_ engine: Engine, what: String, env: [String: String]) {
+        Prefs.store.set("draft", forKey: "lobby.mode")
+        if let choice = env["DEMONSTRATE_DRAFT_CHOICE"] { Prefs.store.set(choice, forKey: "draft.choice") }
+        if what != "chooser" {
+            engine.$status.filter { $0 == .lobby }.first().sink { _ in
+                DispatchQueue.main.async { engine.startDraft(id: what, seed: env["DEMONSTRATE_DRAFT_SEED"].flatMap(Int.init)) }
+            }.store(in: &bag)
+        }
+        var left = env["DEMONSTRATE_DRAFT_PICKS"].map { $0 == "all" ? Int.max : (Int($0) ?? 0) } ?? 0
+        engine.$draftPack.compactMap { $0 }.receive(on: DispatchQueue.main).sink { _ in
+            guard left > 0 else { return }
+            left -= 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { engine.draftPick(0) }
+        }.store(in: &bag)
+        if let path = env["DEMONSTRATE_DRAFT_DUMP"] {
+            engine.$draftPack.map { _ in () }.merge(with: engine.$draftDone.map { _ in () }, engine.$draftSets.map { _ in () },
+                                                    engine.$status.map { _ in () }, engine.$draftError.map { _ in () })
+                .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+                .sink { Self.dumpDraft(engine, to: path) }.store(in: &bag)
+        }
+    }
+
+    private static func dumpDraft(_ engine: Engine, to path: String) {
+        var out: [String: Any] = ["status": "\(engine.status)", "error": engine.draftError ?? ""]
+        if let l = engine.draftSets { out["sets"] = l.sets.count; out["cubes"] = l.cubes.count; out["firstSet"] = l.sets.first?.id ?? "" }
+        out["choice"] = Prefs.store.string(forKey: "draft.choice") ?? ""
+        if let p = engine.draftPack {
+            out["pack"] = ["name": p.name, "pack": p.pack, "pick": p.pick, "cards": p.cards.map(\.name), "picks": p.picks.map(\.name)] as [String: Any]
+        }
+        if let d = engine.draftDone {
+            out["done"] = ["name": d.name, "file": d.file ?? "", "pool": d.pool.map(\.name),
+                           "drafters": d.drafters.map { ["name": $0.name, "colors": $0.colors, "cards": $0.deck.count] as [String: Any] }] as [String: Any]
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: URL(fileURLWithPath: path))
         }
     }
 

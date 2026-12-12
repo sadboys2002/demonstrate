@@ -583,16 +583,35 @@ final class CardImages: ObservableObject {
     private var waiting: [Wanted] = []
     private var flushPlanned = false
     private var lastRequest = Date.distantPast
-    /// Picture addresses by card name, then by version. Touched on `queue` only.
+    /// Picture addresses by card name (or by printing, "name|SET|number"), then by version. Touched on `queue` only.
     private var addresses: [String: [String: String]] = [:]
     private let queue = DispatchQueue(label: "demonstrate.images")
     var cacheDir: URL?
 
     private struct Wanted {
         let name: String, version: ImageVersion, key: String
+        /// A printing (a card in a draft pack): its set and collector number, as Forge names them.
+        var edition: String? = nil, number: String? = nil
+        /// What the addresses are filed under: the name, or the printing.
+        var lookup: String { edition.map { "\(name)|\($0)|\(number ?? "")" } ?? name }
     }
 
     private func key(_ name: String, _ version: ImageVersion) -> String { name + "|" + version.rawValue }
+    private func key(_ name: String, set: String, number: String, _ version: ImageVersion) -> String {
+        "\(name)|\(set)|\(number)|\(version.rawValue)"
+    }
+
+    /// The picture of one printing (a card of a draft pack, which shows the set being drafted).
+    func image(named name: String, set: String, number: String, _ version: ImageVersion = .normal) -> NSImage? {
+        images[key(name, set: set, number: number, version)]
+    }
+
+    func load(named name: String, set: String, number: String, _ version: ImageVersion = .normal) {
+        let k = key(name, set: set, number: number, version)
+        guard !name.isEmpty, images[k] == nil, !inFlight.contains(k), !missing.contains(k) else { return }
+        inFlight.insert(k)
+        enqueue(Wanted(name: name, version: version, key: k, edition: set, number: number))
+    }
 
     func image(for card: Card, _ version: ImageVersion = .normal) -> NSImage? { images[key(card.name, version)] }
 
@@ -608,7 +627,11 @@ final class CardImages: ObservableObject {
         let k = key(name, version)
         guard !name.isEmpty, images[k] == nil, !inFlight.contains(k), !missing.contains(k) else { return }
         inFlight.insert(k)
-        waiting.append(Wanted(name: name, version: version, key: k))
+        enqueue(Wanted(name: name, version: version, key: k))
+    }
+
+    private func enqueue(_ w: Wanted) {
+        waiting.append(w)
         guard !flushPlanned else { return }
         flushPlanned = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -624,7 +647,7 @@ final class CardImages: ObservableObject {
     }
 
     private func file(_ w: Wanted) -> URL? {
-        file(w.name, (w.version == .normal ? "" : "." + w.version.rawValue) + ".jpg")
+        file(w.lookup.replacingOccurrences(of: "|", with: "."), (w.version == .normal ? "" : "." + w.version.rawValue) + ".jpg")
     }
 
     private func fetch(_ batch: [Wanted]) {
@@ -637,12 +660,36 @@ final class CardImages: ObservableObject {
         guard !todo.isEmpty else { return }
         // 2. where the pictures are: one request for up to 75 names
         var unknown: [String] = []
-        for name in Set(todo.map(\.name)) where addresses[name] == nil {
-            if let f = file(name, ".urls.json"), let data = try? Data(contentsOf: f),
+        var printings: [String: Wanted] = [:]
+        for w in todo where w.edition != nil && addresses[w.lookup] == nil { printings[w.lookup] = w }
+        for name in Set(todo.map(\.lookup)) where addresses[name] == nil {
+            if let f = file(name.replacingOccurrences(of: "|", with: "."), ".urls.json"), let data = try? Data(contentsOf: f),
                let known = try? JSONDecoder().decode([String: String].self, from: data) {
                 addresses[name] = known
-            } else {
+            } else if printings[name] == nil {
                 unknown.append(name)
+            }
+        }
+        // printings: by set and collector number, up to 75 a request; one Scryfall does not know goes by its name
+        let wantedPrintings = printings.values.filter { addresses[$0.lookup] == nil }
+        for start in stride(from: 0, to: wantedPrintings.count, by: 75) {
+            let batch = Array(wantedPrintings[start..<min(start + 75, wantedPrintings.count)])
+            let body = try? JSONSerialization.data(withJSONObject: ["identifiers": batch.map {
+                ["set": ($0.edition ?? "").lowercased(), "collector_number": $0.number ?? ""] }])
+            let reply = api(URL(string: "https://api.scryfall.com/cards/collection")!, body: body)
+            let cards = reply?["data"] as? [[String: Any]] ?? []
+            for w in batch {
+                let match = cards.first {
+                    ($0["set"] as? String)?.caseInsensitiveCompare(w.edition ?? "") == .orderedSame && ($0["collector_number"] as? String) == w.number
+                }
+                if let found = match.flatMap({ Self.pictures(of: $0, named: w.name) }) {
+                    addresses[w.lookup] = found
+                    if let f = file(w.lookup.replacingOccurrences(of: "|", with: "."), ".urls.json"), let data = try? JSONEncoder().encode(found) { try? data.write(to: f) }
+                } else if let known = addresses[w.name] {
+                    addresses[w.lookup] = known
+                } else if !unknown.contains(w.name) {
+                    unknown.append(w.name)
+                }
             }
         }
         for start in stride(from: 0, to: unknown.count, by: 75) {
@@ -662,11 +709,13 @@ final class CardImages: ObservableObject {
                 if let found, let f = file(name, ".urls.json"), let data = try? JSONEncoder().encode(found) { try? data.write(to: f) }
             }
         }
+        // a printing Scryfall did not find takes the picture its name has
+        for w in todo where w.edition != nil && addresses[w.lookup] == nil { addresses[w.lookup] = addresses[w.name] }
         // 3. the pictures themselves, from Scryfall's image servers, a few at a time
         let known = addresses
         DispatchQueue.concurrentPerform(iterations: todo.count) { i in
             let w = todo[i]
-            guard let address = known[w.name]?[w.version.rawValue], let url = URL(string: address),
+            guard let address = known[w.lookup]?[w.version.rawValue], let url = URL(string: address),
                   let data = self.get(url, accept: "image/*", body: nil), let img = NSImage(data: data) else {
                 self.finish(w.key, nil)
                 return

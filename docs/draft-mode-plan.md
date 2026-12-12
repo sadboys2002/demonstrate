@@ -3,7 +3,7 @@
 The last idea in IDEAS.md: a booster draft instead of Commander. You and seven AI drafters open packs, pick a card
 each and pass the rest on. You build a 40-card deck from your picks, then play 1v1 matches at 20 life.
 
-Phase 1 is done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
+Phases 1 and 2 are done. The open questions at the end were settled with the recommended answers: three Swiss rounds,
 best-of-one, AI-against-AI matches decided by deck ratings, and every set plus the cubes.
 
 ## What Forge already does
@@ -61,7 +61,17 @@ The plan as written:
 - Test: `bridge/draft_test.py` drafts a whole set and checks it: 3 packs of the right size, 45 picks, 8 pools, and 7
   AI decks of 40 cards that are legal. The same seed gives the same draft.
 
-### Phase 2: choosing a set and picking in the app
+### Phase 2: choosing a set and picking in the app (done)
+Done as planned, with these differences:
+- Card pictures are of the printing being drafted (Scryfall by set and collector number), falling back to the
+  card's name when Scryfall doesn't know the printing.
+- The pack is laid out as large as the window allows with every card in view; it scrolls only when cards would be
+  narrower than 140 points.
+- Click to choose, click again or press Return to take. There's no double-click: it would hold up every single click.
+- After the last pick, until phase 3: a summary of the pool and the AI drafters' colors, and Back to the Lobby.
+- Test hooks `DEMONSTRATE_DRAFT`, `_SEED`, `_CHOICE`, `_PICKS`, `_DUMP`; `draft_test.py app` uses them.
+
+The plan as written:
 - In the lobby: a choice between Commander and Draft. Draft opens a set chooser with the newest sets first, a search
   box, and cubes in their own group.
 - The pick screen:

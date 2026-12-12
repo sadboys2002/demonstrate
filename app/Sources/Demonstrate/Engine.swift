@@ -8,6 +8,8 @@ final class Engine: ObservableObject {
         case lobby
         case starting
         case playing
+        /// A booster draft (Draft.swift): opening packs, picking, the finished draft.
+        case drafting
         case failed(String)
     }
 
@@ -42,6 +44,13 @@ final class Engine: ObservableObject {
     /// The latest roll of the planar die in a game of Planechase.
     @Published var dieRoll: DieRoll?
     private var dieSerial = 0
+    /// Booster draft (Draft.swift, Draft.java in the bridge): what can be drafted, the pack in front of me, the
+    /// finished draft, and whether a pick is on its way to the engine.
+    @Published var draftSets: DraftSets?
+    @Published var draftPack: DraftPack?
+    @Published var draftDone: DraftDone?
+    @Published var draftError: String?
+    @Published var draftWaiting = false
 
     struct DieRoll: Equatable {
         /// "Chaos", "Planeswalk" or "Blank", as Forge says it.
@@ -314,6 +323,30 @@ final class Engine: ObservableObject {
             case "deckSaved":
                 let m = try decoder.decode(DeckSaved.self, from: line)
                 DispatchQueue.main.async { self.deckSaved = m }
+            case "draftSets":
+                let m = try decoder.decode(DraftSets.self, from: line)
+                DispatchQueue.main.async { self.draftSets = m }
+            case "draftPack":
+                let m = try decoder.decode(DraftPack.self, from: line)
+                DispatchQueue.main.async {
+                    guard self.status == .drafting else { return }   // a draft left in the meantime
+                    self.draftPack = m
+                    self.draftWaiting = false
+                }
+            case "draftDone":
+                let m = try decoder.decode(DraftDone.self, from: line)
+                DispatchQueue.main.async {
+                    guard self.status == .drafting else { return }
+                    self.draftDone = m
+                    self.draftPack = nil
+                    self.draftWaiting = false
+                }
+            case "draftError":
+                let m = try decoder.decode(NoticeMessage.self, from: line)
+                DispatchQueue.main.async {
+                    self.draftError = m.message ?? "The draft stopped."
+                    self.draftWaiting = false
+                }
             case "setupDone":
                 DispatchQueue.main.async { self.setupsDone += 1 }
             case "crash":

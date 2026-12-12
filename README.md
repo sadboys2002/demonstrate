@@ -105,8 +105,7 @@ Booster draft (`Draft.java`, in the works, see `docs/draft-mode-plan.md`) has it
 of that file: `draftSets` lists the 192 sets Forge has boosters for and its 96 cubes, `draftStart` opens the packs
 (seeded or not), `draftPick` takes a card, and the bridge answers with the next `draftPack` or, after the last pick,
 `draftDone` with your pool and the seven AI drafters' 40-card decks. Forge does the drafting, the AI's picks and its
-decks; the finished draft is saved as Forge saves one, in `engine/user/decks/draft/`. The app has no draft screens
-yet.
+decks; the finished draft is saved as Forge saves one, in `engine/user/decks/draft/`.
 
 ## Setting up a fresh clone
 
@@ -208,6 +207,16 @@ the planar die with the latest roll (Forge's chaos and planeswalker symbols) and
 effect are left out of the command zones. The state carries `planechase` (`StateWriter.planechase`): the planes face
 up, my die, the rolls this turn and each planar deck's size; the rolls themselves arrive as notices.
 
+## Booster draft
+
+The lobby's **Booster Draft** switch lists what can be drafted: the sets Forge has boosters for, newest first, and
+its cubes, with a search box (name, set code or year). **Start draft** opens three packs for you and seven AI
+drafters. The pick screen lays the pack out as large as the window allows with every card in view (Scryfall's scan
+of the printing being drafted, or its text). Click a card to choose it, click it again or press Return to take it.
+The side pane shows the card under the pointer, your picks by color, a color count and the mana curve of your
+spells. After the last pick the draft is saved, and a summary shows your pool and the colors of the seven AI
+drafters. Building a deck from it, and playing, come next (`docs/draft-mode-plan.md`, phases 3 to 5).
+
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
@@ -224,7 +233,10 @@ run (`commander`, `forge:adv_bg_forest.jpg`, `card:Llanowar Elves`, `file:/path.
 how often the opponents emote; `always` reacts to every trigger at once, for tests. Script steps `{"emote": "👋"}` and
 `{"emotes": "/path.json"}` show one of mine and write the game's emotes so far; `{"animations": "/path.json"}` writes
 the animations played so far. `DEMONSTRATE_PLANECHASE=1` makes the AUTOSTART game one of Planechase; the script's
-`dump` then also writes the plane, the rolls and the latest roll.
+`dump` then also writes the plane, the rolls and the latest roll. `DEMONSTRATE_DRAFT=chooser` opens the lobby on
+Booster Draft; `DEMONSTRATE_DRAFT=set:DOM` (or `cube:<file>`) starts that draft, seeded by `DEMONSTRATE_DRAFT_SEED`,
+with `DEMONSTRATE_DRAFT_PICKS=<n>|all` taking the first card of each pack and `DEMONSTRATE_DRAFT_DUMP=<json>` writing
+the screen, the pack, the picks and the finished draft.
 A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
 of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
 from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby
@@ -441,7 +453,8 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
 - `python3 -I -u bridge/draft_test.py` drafts through the bridge: the list of sets and cubes, a seeded Dominaria
   draft to the end (three packs of 15, the pack a card smaller each pick, the pool, seven AI decks of 40 in at most
   three colors, the draft saved and removed again), the same seed drafting the same, a cube, and the refusals.
-  Under ten seconds.
+  `app` then runs the app three times: the lobby's draft list, the pick screen four picks in, and a draft to the
+  end, with pictures in `build/draft_test/`. About two and a half minutes, ten seconds without `app`.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.
