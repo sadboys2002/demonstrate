@@ -102,9 +102,9 @@ Game rule thresholds such as `lethal` and `warnAt` aren't design values. They st
   *Roles* say where a value is used: `color.state.actionable`, `font.card-name`, `radius.panel`. The W3C format
   supports aliases, such as `"$value": "{font.size.11}"`. Views use roles only. Tuning then means changing a
   primitive, which moves everything that uses it, or pointing one role at a different primitive.
-- **The parser is lenient.** It reads both the stable 2025.10 shapes (color as `{colorSpace, components}`,
-  dimension as `{value, unit}`) and the older string shapes (`"#5DC785"`, `"12px"`), whichever Penpot's export
-  turns out to use.
+- **The parser reads Penpot's format** (settled in Phase 0): one group per token set plus `$metadata`, nested
+  groups, and string values such as `"#RRGGBB"`, `"#RRGGBBAA"`, `"11"` and `"{alias}"`. It accepts an optional
+  `px` suffix on numbers, in case a value is typed by hand.
 - **Motion tokens are a small custom group.** W3C has `duration` and `cubicBezier`, but nothing for springs, and
   Penpot has neither. So springs are `number` tokens, `motion.spring.snappy.response` and `….damping`, which Penpot
   can store and edit.
@@ -115,7 +115,7 @@ Game rule thresholds such as `lethal` and `warnAt` aren't design values. They st
 - [x] Claude Code reaches Penpot's MCP server and can read and change the open file.
 - [x] A first token set built from today's `Theme` values is in Penpot, along with samples of the other types.
 - [x] One app screenshot is on a board on a "Reference" page.
-- [ ] The 2.20 token API (`get-file-tokens`): needs your access token, so you run that step (see below).
+- [x] The 2.20 token API (`get-file-tokens`) returns the whole token set as one JSON document.
 - [ ] Check whether editing a token in Penpot's own UI updates the shapes bound to it.
 
 #### What Phase 0 found
@@ -143,9 +143,25 @@ Game rule thresholds such as `lethal` and `warnAt` aren't design values. They st
   own token panel still need checking.
 - **Reference boards.** `import_image` with a file path works. The existing snapshot
   `build/planechase_test/before.png` is 1280×828, which is 1x, so Phase 3 should capture at 2x.
-- **The token API.** `GET /api/main/methods/get-file-tokens?fileId=…` with `Authorization: Token <access token>`.
-  Penpot's API documentation says it returns "the design tokens of a file as a DTCG document". Without a token it
-  answers 401. The real response shape is still to be seen.
+- **The token API works.** Request
+  `GET https://penpot.lab.orb.local/api/main/methods/get-file-tokens?file-id=<file id>` with the header
+  `Authorization: Token <access token>` and `Accept: application/json`. The parameter has to be spelled `file-id`;
+  `fileId` gets a 400. The response is in **Tokens Studio's flavor** of the W3C format, not the strict 2025.10 one.
+  - At the top level there's one entry per token set (here `"Demonstrate"`), plus `$themes` and `$metadata`.
+    `$metadata` holds `tokenSetOrder`, `activeSets` and `activeThemes`.
+  - Inside a set, the dotted name becomes nested groups: `color.base.table` is `color → base → table`.
+  - Each token is `{"$value": "#121A1C", "$type": "color", "$description": "…"}`. Values are the same strings the
+    plugin shows, aliases included.
+  - `$type` uses Penpot's own type names (`fontSizes`, `borderRadius`, `spacing`, `sizing`, `number`, `opacity`,
+    `dimension`) rather than the W3C ones.
+
+  **So the app's token file can be exactly this document.** The pull script saves the response unchanged. The app
+  merges the active sets in `tokenSetOrder` order (later sets win), walks the groups and resolves aliases. It
+  doesn't need to read the 2025.10 object shapes.
+- **Keeping the access token.** It's in the macOS Keychain under the service name `penpot-demonstrate`, and
+  scripts read it with `security find-generic-password -a "$USER" -s penpot-demonstrate -w`. To save it, use
+  `-w "$(pbpaste)"` with the token copied to the clipboard. The interactive `-w` prompt stops reading at 128
+  characters, and these tokens are 343.
 - **What's in the file now.** The `demonstrate` file has a token set "Demonstrate" with 37 tokens: the 27 colors
   from `Theme`, `Animations` and `CardViews`, plus 10 samples of other types and aliases. Page 1 has a test board,
   "Phase 0 token test", and the "Reference" page has one game screenshot.
@@ -241,8 +257,8 @@ nothing. Only the address changes, to match Forgejo's.
   change shows in Penpot as well as in the app.
 
 ### Phase 4: Sync
-- `tools/tokens-pull.sh` reads the file's tokens with the Penpot API and your access token. It converts them if
-  needed and writes the override file, and the running app redraws. Add `--watch` to poll every couple of seconds
+- `tools/tokens-pull.sh` calls `get-file-tokens` with the access token from the Keychain and writes the response,
+  unchanged, to the override file. The running app redraws. Add `--watch` to poll every couple of seconds
   while you tune.
 - `tools/tokens-push.sh` goes the other way, from the repo file to Penpot, for changes made in code.
 - `tools/tokens-keep.sh` copies the override into `app/Resources` so it's ready to commit.
