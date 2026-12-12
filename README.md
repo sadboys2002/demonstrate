@@ -170,6 +170,16 @@ Card art comes from Scryfall like the card pictures, so it needs "Show card pict
 of the mat shows through (Subtle, Normal, Vivid); the top of each panel stays dark so life totals read. The code is
 `Playmats.swift`; the panels draw the mat in `PanelBox`.
 
+## Emotes
+
+The **Emote** button at the bottom of your panel opens a palette of twelve emoji; the one you pick shows in a
+bubble by your name for about three seconds. The opponents emote too, reacting to what happens: a big hit (a fifth
+of their life and at least 6), a big life gain, poison piling up, a board wipe (the ones who lost creatures are
+upset, the others impressed), their commander dying, being knocked out, knocking someone out, winning. One of them
+may answer yours (a wave with a wave). Each opponent waits a while between its own, and only one emotes at a time.
+Settings sets how often (Normal, Fewer, Off). It all happens in the app, from the change between two game states
+(`Emotes.reactions` in `Emotes.swift`); the engine knows nothing of emotes.
+
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
@@ -182,7 +192,9 @@ there. `DEMONSTRATE_MY_DECKS=<folder>` keeps imported decks in another folder (t
 their own). `DEMONSTRATE_CLASSPATH=<file>` runs a bridge built elsewhere. With a sheet open, `DEMONSTRATE_SNAPSHOT`
 also writes the sheet next to the window picture (`x.sheet.png`). `DEMONSTRATE_PLAYMAT=<mat>` sets your playmat for a
 run (`commander`, `forge:adv_bg_forest.jpg`, `card:Llanowar Elves`, `file:/path.png`, or empty for none) and
-`DEMONSTRATE_PLAYMAT_OPPONENTS=commander|forge|none` the opponents'.
+`DEMONSTRATE_PLAYMAT_OPPONENTS=commander|forge|none` the opponents'. `DEMONSTRATE_EMOTES=always|normal|fewer|off` sets
+how often the opponents emote; `always` reacts to every trigger at once, for tests. Script steps `{"emote": "👋"}` and
+`{"emotes": "/path.json"}` show one of mine and write the game's emotes so far.
 A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
 of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
 from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby
@@ -385,6 +397,9 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   drives the built app (`app` alone runs only this part): the import sheet's check of a list with errors, a
   Moxfield list saved, listed under My decks and played, and the My decks sheet after a restart. Decks go to
   `build/import_test/`, never to your own folder.
+- `python3 -I -u bridge/emote_test.py` drives the built app on fixed boards with the opponents reacting to every
+  trigger: my wave answered by one opponent, a 20-life hit, and Wrath of God over two opponents' creatures (upset)
+  beside one with none (impressed). Pictures go to `build/emote_test/`. About two minutes.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

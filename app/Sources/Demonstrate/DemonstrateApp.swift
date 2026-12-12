@@ -8,7 +8,8 @@ import SwiftUI
 enum Prefs {
     static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
                             "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
-                            "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT", "DEMONSTRATE_PLAYMAT", "DEMONSTRATE_PLAYMAT_OPPONENTS"]
+                            "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT", "DEMONSTRATE_PLAYMAT", "DEMONSTRATE_PLAYMAT_OPPONENTS",
+                            "DEMONSTRATE_EMOTES"]
     /// The app runs under a test hook (or a settings domain named by hand).
     static let testRun: Bool = {
         let env = ProcessInfo.processInfo.environment
@@ -47,6 +48,7 @@ struct DemonstrateApp: App {
                     PlaymatImages.shared.engineDir = engine.root?.appendingPathComponent("engine")
                     engine.launch()
                     DebugPilot.shared.attach(engine)
+                    Emotes.shared.attach(engine)
                 }
         }
         .windowResizability(.contentMinSize)
@@ -466,6 +468,7 @@ struct LobbyView: View {
 ///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
 ///   DEMONSTRATE_PLAYMAT=<mat>       my playmat for this run ("forge:bg_day.jpg", "card:Name", see Playmat);
 ///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
+///   DEMONSTRATE_EMOTES=always       how often the opponents emote (always, normal, fewer, off); always: every trigger, at once
 final class DebugPilot {
     static let shared = DebugPilot()
     private var bag: Set<AnyCancellable> = []
@@ -610,6 +613,8 @@ final class DebugPilot {
     //                                            to /dir with the attached cards listed in /dir/attached.txt; quits at the end
     //   {"tiles": "scan"}                        draw cards as "art", "scan" or "text" for this run (see TileStyle)
     //   {"inspect": "Name", "of": 0}             show that card in the inspector, as clicking it would
+    //   {"emote": "👋"}                          show an emote of mine (the opponents may answer)
+    //   {"emotes": "/path.json"}                 write this game's emotes so far, [[player id, emoji], ...]
     //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
 
     /// Set by a {"manual": true} step: from then on real questions stay up for whoever is driving the window.
@@ -662,6 +667,11 @@ final class DebugPilot {
             engine.cancel()
         } else if let style = (step["tiles"] as? String).flatMap(TileStyle.init(rawValue:)) {
             TileSettings.shared.style = style
+        } else if let emoji = step["emote"] as? String {
+            if let me = s?.me { Emotes.shared.send(emoji, from: me, state: s) }
+        } else if let path = step["emotes"] as? String {
+            let list = Emotes.shared.history.map { [$0.player, $0.emoji] as [Any] }
+            if let data = try? JSONSerialization.data(withJSONObject: list) { try? data.write(to: URL(fileURLWithPath: path)) }
         } else if let name = step["inspect"] as? String {
             engine.inspected = owner(step["of"] as? Int ?? 0)?.battlefield.first { $0.name == name }
         } else if let name = (step["card"] ?? step["remove"]) as? String {

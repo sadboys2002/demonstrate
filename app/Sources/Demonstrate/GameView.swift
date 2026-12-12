@@ -536,6 +536,7 @@ struct OpponentPanel: View {
             }
         }
         .opacity(player.lost ? 0.45 : 1)
+        .overlay(alignment: .topTrailing) { EmoteBubble(player: player.id).padding(10) }
     }
 }
 
@@ -555,8 +556,10 @@ struct MyBoard: View {
                         ForEach(me.command) { CardTile(card: $0, large: true) }
                     }
                     Spacer(minLength: 0)
+                    if !state.gameOver { EmoteButton(state: state) }
                 }
                 .frame(width: 210)
+                .overlay(alignment: .topTrailing) { EmoteBubble(player: me.id).offset(x: 10, y: -4) }
                 Battlefield(cards: me.battlefield, fixedRows: true)
             }
         }

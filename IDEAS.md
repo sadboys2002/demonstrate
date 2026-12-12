@@ -17,12 +17,6 @@ A Magic draft instead of Commander.
 ### Planechase Commander
 An option to play a Commander game with Planechase.
 
-## Social
-
-### Emotes
-Human and AI players can briefly show an emoji to all other players,
-usually in reaction to something that happened in the game.
-
 ## Presentation
 
 ### Animations for game actions
@@ -45,3 +39,7 @@ them. Settings can turn them off. See "Card styles" in README.md.
 ### Playmats
 Your commander's art, one of Forge's backgrounds, any card's art or a picture of your own under your side of the
 table; the opponents get their commander's art or a Forge mat. See "Playmats" in README.md.
+
+### Emotes
+A palette of emoji for me; the opponents react to big hits, board wipes, knockouts and my emotes. See "Emotes" in
+README.md.

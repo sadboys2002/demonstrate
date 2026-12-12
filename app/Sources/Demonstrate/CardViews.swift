@@ -726,6 +726,7 @@ struct SettingsView: View {
     @AppStorage("showCardImages") private var showImages = true
     @AppStorage("showKeywordIcons") private var showIcons = true
     @ObservedObject private var mats = PlaymatSettings.shared
+    @ObservedObject private var emotes = Emotes.shared
 
     var body: some View {
         Form {
@@ -745,6 +746,13 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             Text("How much of the mats shows through under the cards.")
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            Picker("Opponents' emotes", selection: $emotes.chat) {
+                ForEach(Emotes.Chat.allCases.filter { $0 != .always }) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text("The opponents react to big moments with an emoji now and then, and may answer yours.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             Toggle("Show keyword icons on permanents", isOn: $showIcons)
