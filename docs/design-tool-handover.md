@@ -36,7 +36,7 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 - **The token file** holds 864 tokens: 40 colors, 774 roles and 50 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
   at the last pull (2026-12-12).
-- **The installed app** in `~/Applications/Demonstrate.app` is version ca41666, with everything up to the restyle
+- **The installed app** in `~/Applications/Demonstrate.app` is version 4afcdab, with everything up to the restyle
   (Stats and the new look included). The copy it replaced is in the Trash.
 - **Penpot's Mockups page** is the user's: a blank 1280 × 800 board ("Screen name") and a board of notes. No script
   clears it. The user draws new screens there for Claude to build; read a board with the MCP tools (its shapes, the
