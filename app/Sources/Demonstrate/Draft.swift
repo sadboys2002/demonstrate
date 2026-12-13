@@ -1283,7 +1283,7 @@ struct TournamentView: View {
                     standings.frame(width: Metric.size("draft.standings.width", 420))
                     results.frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                Spacer(minLength: 0)
+                myDeck.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .padding(Metric.space("draft.tournament.padding", 20))
             pane.frame(width: Metric.size("draft.tournament.paneWidth", 330))
@@ -1341,18 +1341,94 @@ struct TournamentView: View {
         .padding(.horizontal, Metric.space("draft.standings.rowPadX", 6))
     }
 
+    /// Every round side by side, the first on the left; a round not reached yet has no pairings.
     private var results: some View {
-        VStack(alignment: .leading, spacing: Metric.space("draft.results.stack", 14)) {
-            ForEach(Array(tournament.matches.enumerated()).reversed(), id: \.offset) { i, round in
+        HStack(alignment: .top, spacing: Metric.space("draft.results.columns", 12)) {
+            ForEach(0..<max(tournament.rounds, tournament.matches.count), id: \.self) { i in
                 VStack(alignment: .leading, spacing: Metric.space("draft.results.round", 4)) {
-                    Text("Round \(i + 1)").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
-                    ForEach(Array(round.enumerated()), id: \.offset) { _, m in
-                        Text(line(m))
-                            .font(.system(size: Metric.font("draft.results.line", 13), weight: m.a == 0 || m.b == 0 ? .semibold : .regular))
-                            .foregroundStyle(m.winner == nil ? Theme.dim : Theme.ink)
+                    Text("Round \(i + 1)").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold))
+                        .foregroundStyle(i < tournament.matches.count ? Theme.ink : Theme.dim)
+                    if i < tournament.matches.count {
+                        ForEach(Array(tournament.matches[i].enumerated()), id: \.offset) { _, m in match(m) }
+                    } else {
+                        Text("Paired after round \(i).").font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.dim)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Metric.space("draft.results.matchPad", 8))
+                            .background(Theme.panel.opacity(0.3), in: RoundedRectangle(cornerRadius: Metric.radius("draft.results.match", 6)))
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+        }
+    }
+
+    /// One match: the two players, the winner marked and the loser dimmed; mine stands out as my row of the standings does.
+    private func match(_ m: TournamentMatch) -> some View {
+        let mine = m.a == 0 || m.b == 0
+        return VStack(alignment: .leading, spacing: Metric.space("draft.results.players", 3)) {
+            player(m.a == 0 ? "You" : m.aName, won: m.winner == m.a, lost: m.winner != nil && m.winner != m.a && m.winner != -1, mine: m.a == 0)
+            if let b = m.b {
+                player(b == 0 ? "You" : m.bName, won: m.winner == b, lost: m.winner != nil && m.winner != b && m.winner != -1, mine: b == 0)
+            } else {
+                Text("Bye").font(.system(size: Metric.font("draft.results.line", 13))).foregroundStyle(Theme.dim)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Metric.space("draft.results.matchPad", 8))
+        .background(mine ? Theme.chosen.opacity(0.18) : Theme.panel.opacity(0.6), in: RoundedRectangle(cornerRadius: Metric.radius("draft.results.match", 6)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(line(m))
+    }
+
+    private func player(_ name: String, won: Bool, lost: Bool, mine: Bool) -> some View {
+        HStack(spacing: Metric.space("draft.results.mark", 4)) {
+            Text(name).lineLimit(1)
+                .font(.system(size: Metric.font("draft.results.line", 13), weight: mine || won ? .semibold : .regular))
+                .foregroundStyle(lost ? Theme.dim : Theme.ink)
+            Spacer(minLength: 0)
+            if won {
+                Image(systemName: "checkmark").font(.system(size: Metric.font("draft.results.mark", 10), weight: .bold)).foregroundStyle(Theme.actionable)
+            }
+        }
+    }
+
+    /// The deck I play, as last built: how it is made up, and its cards by mana value. It fills what is left of the window.
+    private var myDeck: some View {
+        let spells = done.spells
+        let cards = engine.draftBuild.deck.sorted().compactMap { $0 < spells.count ? spells[$0] : nil }
+            .sorted { ($0.land ? 99 : $0.cmc, $0.name) < ($1.land ? 99 : $1.cmc, $1.name) }
+        let basics = DeckBuilderView.basicNames.compactMap { n in (engine.draftBuild.basics[n] ?? 0) > 0 ? "\(engine.draftBuild.basics[n]!) \(n)" : nil }
+        let lands = engine.draftBuild.basics.values.reduce(0, +) + cards.filter(\.land).count
+        return VStack(alignment: .leading, spacing: Metric.space("draft.standings.stack", 6)) {
+            HStack(alignment: .firstTextBaseline, spacing: Metric.space("draft.header.gap", 12)) {
+                Text("Your deck").font(.system(size: Metric.font("draft.pane.heading", 13), weight: .semibold)).foregroundStyle(Theme.ink)
+                Text("\(cards.count + engine.draftBuild.basics.values.reduce(0, +)) cards: \(cards.count - cards.filter(\.land).count) spells, \(lands) lands")
+                    .font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.dim)
+            }
+            HStack(alignment: .top, spacing: Metric.space("draft.tournament.columns", 24)) {
+                VStack(alignment: .leading, spacing: Metric.space("draft.deck.summary", 10)) {
+                    ColorTally(cards: cards)
+                    ManaCurve(cards: cards)
+                    if !basics.isEmpty {
+                        Text(basics.joined(separator: " · ")).font(.system(size: Metric.font("draft.pane.note", 11))).foregroundStyle(Theme.dim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(width: Metric.size("draft.deck.summaryWidth", 190), alignment: .leading)
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Metric.size("draft.deck.card", 84)), spacing: Metric.space("draft.deck.grid", 8))],
+                              alignment: .leading, spacing: Metric.space("draft.deck.grid", 8)) {
+                        ForEach(Array(cards.enumerated()), id: \.offset) { _, c in
+                            GeometryReader { geo in DraftCardFace(card: c, width: geo.size.width) }
+                                .aspectRatio(63.0 / 88.0, contentMode: .fit)
+                        }
+                    }
+                    .padding(Metric.space("draft.deck.gridPad", 4))
+                }
+            }
+            .padding(Metric.space("draft.standings.padding", 10))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.panel.opacity(0.6), in: RoundedRectangle(cornerRadius: Metric.radius("draft.standings.table", 8)))
         }
     }
 

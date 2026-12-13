@@ -759,12 +759,12 @@
         },
         "pane": {
           "heading": {
-            "$description": "Used in Draft.swift (7)",
+            "$description": "Used in Draft.swift (8)",
             "$type": "fontSizes",
             "$value": "{scale.font.13}"
           },
           "note": {
-            "$description": "Used in Draft.swift (5)",
+            "$description": "Used in Draft.swift (8)",
             "$type": "fontSizes",
             "$value": "{scale.font.11}"
           },
@@ -837,9 +837,14 @@
         },
         "results": {
           "line": {
-            "$description": "Used in Draft.swift (1)",
+            "$description": "Used in Draft.swift (2)",
             "$type": "fontSizes",
             "$value": "{scale.font.13}"
+          },
+          "mark": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.10}"
           }
         },
         "saved": {
@@ -2020,6 +2025,13 @@
             "$value": "{scale.radius.3}"
           }
         },
+        "results": {
+          "match": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "borderRadius",
+            "$value": "{scale.radius.6}"
+          }
+        },
         "standings": {
           "row": {
             "$description": "Used in Draft.swift (1)",
@@ -2027,7 +2039,7 @@
             "$value": "{scale.radius.4}"
           },
           "table": {
-            "$description": "Used in Draft.swift (1)",
+            "$description": "Used in Draft.swift (2)",
             "$type": "borderRadius",
             "$value": "{scale.radius.8}"
           }
@@ -2634,6 +2646,11 @@
           }
         },
         "deck": {
+          "card": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "84"
+          },
           "cardWidth": {
             "$description": "Used in Draft.swift (1)",
             "$type": "sizing",
@@ -2648,6 +2665,11 @@
             "$description": "Used in Draft.swift (1)",
             "$type": "sizing",
             "$value": "24"
+          },
+          "summaryWidth": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "190"
           }
         },
         "face": {
@@ -3675,6 +3697,21 @@
             "$description": "Used in Draft.swift (1)",
             "$type": "spacing",
             "$value": "{scale.space.10}"
+          },
+          "grid": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "gridPad": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          },
+          "summary": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
           }
         },
         "face": {
@@ -3686,7 +3723,7 @@
         },
         "header": {
           "gap": {
-            "$description": "Used in Draft.swift (3)",
+            "$description": "Used in Draft.swift (4)",
             "$type": "spacing",
             "$value": "{scale.space.12}"
           },
@@ -3786,15 +3823,30 @@
           }
         },
         "results": {
-          "round": {
+          "columns": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "mark": {
             "$description": "Used in Draft.swift (1)",
             "$type": "spacing",
             "$value": "{scale.space.4}"
           },
-          "stack": {
+          "matchPad": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "players": {
             "$description": "Used in Draft.swift (1)",
             "$type": "spacing",
-            "$value": "{scale.space.14}"
+            "$value": "{scale.space.3}"
+          },
+          "round": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
           }
         },
         "saved": {
@@ -3845,7 +3897,7 @@
             "$value": "{scale.space.4}"
           },
           "padding": {
-            "$description": "Used in Draft.swift (1)",
+            "$description": "Used in Draft.swift (2)",
             "$type": "spacing",
             "$value": "{scale.space.10}"
           },
@@ -3860,7 +3912,7 @@
             "$value": "{scale.space.6}"
           },
           "stack": {
-            "$description": "Used in Draft.swift (1)",
+            "$description": "Used in Draft.swift (2)",
             "$type": "spacing",
             "$value": "{scale.space.6}"
           }
@@ -3879,7 +3931,7 @@
         },
         "tournament": {
           "columns": {
-            "$description": "Used in Draft.swift (1)",
+            "$description": "Used in Draft.swift (2)",
             "$type": "spacing",
             "$value": "{scale.space.24}"
           },
