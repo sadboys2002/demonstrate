@@ -125,11 +125,12 @@ repository. The three groups in `app/Resources/demonstrate.tokens.json` are this
 - **Check which Penpot file the plugin is in before any push or upload.** On 2026-12-13 it was connected in the
   `proxyforge` file, not this app's: `screens-upload.py` replaced proxyforge's Reference page (32 shapes) with this
   app's 33 screens, and `tokens-push.sh` left an inactive `Demonstrate` set of 328 tokens there before it failed.
-  The stray set was removed the same day; proxyforge's Reference page still holds this app's screens and is
-  proxyforge's to restore. This app's own Penpot file got the 33 screens and the new tokens later that day (the
+  The stray set was removed the same day. This app's own Penpot file got the 33 screens and the new tokens later that day (the
   two tournament boards are labelled d2880a8 but show the layout of 1611c92).
   `penpot-mcp.py code` now refuses any file but this app's (by file id, the one `tokens-pull.sh` reads), which
-  covers the push, the upload and the component sheet; `PENPOT_FILE_ID=any` turns the check off. A script that
+  covers the push, the upload and the component sheet; `PENPOT_FILE_ID=any` turns the check off. With several files connected at once the
+  client sends every call to the session on this app's file, picked by id. proxyforge's Reference page was put
+  back the same day with proxyforge's own upload. A script that
   throws in Penpot now also ends the client with exit 1 (it used to exit 0).
 - **The component sheet's sizing helper** (`value()` in `component-sheet.js`) reads plain values and whole-value
   aliases only, so a token given as arithmetic would size the sheet's fixed-position shapes wrongly. No token uses

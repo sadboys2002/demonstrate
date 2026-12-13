@@ -7,8 +7,9 @@ usage: penpot-mcp.py list | penpot-mcp.py call <tool> '<json args>' | penpot-mcp
 `code` refuses to run unless the plugin is connected in this app's own Penpot file: the plugin acts on whatever file
 it was opened in, and a push or an upload into another project's file overwrites that project's work (it happened
 once, to proxyforge's). So tokens-push.sh, screens-upload.py and component-sheet.js are all covered: each starts
-with `code`. PENPOT_FILE_ID picks another file, as in tokens-pull.sh; PENPOT_FILE_ID=any turns the check off."""
-import json, os, sys, urllib.request
+with `code`. PENPOT_FILE_ID picks another file, as in tokens-pull.sh; PENPOT_FILE_ID=any turns the check off.
+With several files connected at once, every call goes to the session on that file, picked by its id."""
+import json, os, re, sys, urllib.request
 
 URL = os.environ.get("PENPOT_MCP_URL", "http://localhost:4401/mcp")
 FILE_ID = os.environ.get("PENPOT_FILE_ID", "a2940bc6-1b97-802d-8009-160a22243be9")   # Demonstrate's file
@@ -63,6 +64,16 @@ else:
     else:
         tool, args = sys.argv[2], json.loads(sys.argv[3] if len(sys.argv) > 3 else "{}")
     r = rpc("tools/call", {"name": tool, "arguments": args})
+    # Several Penpot files connected at once (proxyforge's is in the same instance): the server lists the sessions
+    # and wants one named. The one to use is the session on this app's file, by id, never by its place in the list.
+    said = " ".join(c.get("text", "") for c in (r.get("result") or {}).get("content", []) if c.get("type") == "text")
+    if "Multiple Penpot sessions" in said:        # said as words, with no isError flag
+        mine = [m.group(1) for m in re.finditer(r"^(\S+): .*\(file ([0-9a-f-]+)\)\s*$", said, re.M)
+                if m.group(2) == FILE_ID]
+        if len(mine) != 1:
+            sys.exit(f"Penpot has several files connected and {len(mine)} of them are the wanted one ({FILE_ID}); "
+                     f"nothing was changed. Set PENPOT_FILE_ID to one of these files' ids:\n{said}")
+        r = rpc("tools/call", {"name": tool, "arguments": {**args, "sessionId": mine[0]}})
     if "error" in r:
         print("ERROR", json.dumps(r["error"]))
         sys.exit(1)
