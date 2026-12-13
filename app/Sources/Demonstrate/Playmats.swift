@@ -269,7 +269,7 @@ struct PlaymatPicker: View {
                     .textFieldStyle(DemoFieldStyle())
                     .frame(width: Metric.size("playmat.askField", 260))
                     .onSubmit(useCard)
-                Text("The art comes from Scryfall, like the card pictures.").font(.system(size: Metric.font("help", 11))).foregroundStyle(.secondary)
+                Text("The art comes from Scryfall, like the card pictures.").font(.system(size: Metric.font("help", 11))).foregroundStyle(Theme.dim)
                 HStack {
                     Spacer()
                     Button("Cancel") { askingCard = false }

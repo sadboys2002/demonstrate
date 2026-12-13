@@ -7,38 +7,38 @@ enum Theme {
         Tokens.shared.color(token, Color(red: r, green: g, blue: b))
     }
 
-    static var table: Color { c("color.base.table", 0.07, 0.10, 0.11) }
-    static var panel: Color { c("color.base.panel", 0.11, 0.15, 0.16) }
-    static var panelEdge: Color { Tokens.shared.color("color.base.panelEdge", Color.white.opacity(0.08)) }
-    static var ink: Color { c("color.base.ink", 0.92, 0.93, 0.90) }
-    static var dim: Color { c("color.base.dim", 0.60, 0.64, 0.62) }
-    static var actionable: Color { c("color.base.actionable", 0.36, 0.78, 0.52) }
-    static var selectable: Color { c("color.base.selectable", 0.98, 0.80, 0.30) }
-    static var chosen: Color { c("color.base.chosen", 0.38, 0.66, 1.0) }
-    static var danger: Color { c("color.base.danger", 0.93, 0.36, 0.33) }
+    static var table: Color { c("color.base.table", 0.08, 0.09, 0.11) }
+    static var panel: Color { c("color.base.panel", 0.12, 0.14, 0.16) }
+    static var panelEdge: Color { Tokens.shared.color("color.base.panelEdge", Theme.wash(.soft)) }
+    static var ink: Color { c("color.base.ink", 0.91, 0.92, 0.95) }
+    static var dim: Color { c("color.base.dim", 0.62, 0.65, 0.69) }
+    static var actionable: Color { c("color.base.actionable", 0.37, 0.81, 0.51) }
+    static var selectable: Color { c("color.base.selectable", 0.98, 0.79, 0.29) }
+    static var chosen: Color { c("color.base.chosen", 0.40, 0.69, 1.00) }
+    static var danger: Color { c("color.base.danger", 0.95, 0.39, 0.35) }
 
     /// Card frame colour from Forge's colour string ("W", "UB", "C"...).
     static func frame(_ colors: String?, land: Bool) -> Color {
         let letters = (colors ?? "").uppercased().filter { "WUBRG".contains($0) }
-        if letters.count > 1 { return c("color.frame.multi", 0.72, 0.60, 0.28) }
+        if letters.count > 1 { return c("color.frame.multi", 0.73, 0.60, 0.27) }
         switch letters.first {
-        case "W": return c("color.frame.W", 0.86, 0.83, 0.70)
-        case "U": return c("color.frame.U", 0.30, 0.52, 0.78)
-        case "B": return c("color.frame.B", 0.36, 0.32, 0.38)
-        case "R": return c("color.frame.R", 0.78, 0.36, 0.28)
-        case "G": return c("color.frame.G", 0.32, 0.60, 0.38)
-        default: return land ? c("color.frame.land", 0.50, 0.42, 0.34) : c("color.frame.colorless", 0.55, 0.58, 0.60)
+        case "W": return c("color.frame.W", 0.87, 0.84, 0.71)
+        case "U": return c("color.frame.U", 0.30, 0.53, 0.78)
+        case "B": return c("color.frame.B", 0.36, 0.36, 0.44)
+        case "R": return c("color.frame.R", 0.78, 0.36, 0.29)
+        case "G": return c("color.frame.G", 0.29, 0.60, 0.39)
+        default: return land ? c("color.frame.land", 0.50, 0.42, 0.34) : c("color.frame.colorless", 0.56, 0.57, 0.61)
         }
     }
 
     static func mana(_ symbol: String) -> Color {
         switch symbol.uppercased() {
         case "W": return c("color.mana.W", 0.96, 0.93, 0.78)
-        case "U": return c("color.mana.U", 0.55, 0.76, 0.95)
-        case "B": return c("color.mana.B", 0.62, 0.56, 0.62)
-        case "R": return c("color.mana.R", 0.95, 0.58, 0.48)
-        case "G": return c("color.mana.G", 0.55, 0.82, 0.60)
-        default: return c("color.mana.C", 0.80, 0.80, 0.80)
+        case "U": return c("color.mana.U", 0.58, 0.76, 0.97)
+        case "B": return c("color.mana.B", 0.59, 0.58, 0.68)
+        case "R": return c("color.mana.R", 0.96, 0.58, 0.51)
+        case "G": return c("color.mana.G", 0.54, 0.82, 0.61)
+        default: return c("color.mana.C", 0.80, 0.81, 0.83)
         }
     }
 
@@ -90,7 +90,7 @@ struct ManaCostView: View {
             ForEach(Array(symbols.enumerated()), id: \.offset) { _, s in
                 Text(s.replacingOccurrences(of: "/", with: ""))
                     .font(.system(size: size * 0.62, weight: .bold, design: .rounded))
-                    .foregroundStyle(.black.opacity(0.85))
+                    .foregroundStyle(Theme.shade(.heavy))
                     .frame(width: size, height: size)
                     .background(Circle().fill(Theme.mana(s)))
             }
@@ -175,11 +175,11 @@ final class TileSettings: ObservableObject {
 
 /// What a face-down card shows.
 struct CardBack: View {
-    private static var tan: Color { Theme.token("color.cardBack.trim", 0.80, 0.66, 0.42) }
+    private static var tan: Color { Theme.token("color.cardBack.trim", 0.87, 0.73, 0.34) }
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Theme.token("color.cardBack.top", 0.30, 0.22, 0.15), Theme.token("color.cardBack.bottom", 0.17, 0.12, 0.09)],
+            LinearGradient(colors: [Theme.token("color.cardBack.top", 0.24, 0.22, 0.36), Theme.token("color.cardBack.bottom", 0.12, 0.11, 0.19)],
                            startPoint: .top, endPoint: .bottom)
             RoundedRectangle(cornerRadius: Metric.radius("cardBack.trim", 3))
                 .strokeBorder(Self.tan.opacity(0.45), lineWidth: Metric.border("cardBack.trim", 1))
@@ -240,7 +240,7 @@ struct CardTile: View {
         case .chosen: return Theme.chosen
         case .selectable: return Theme.selectable
         case .actionable: return Theme.actionable
-        case .none: return .black.opacity(0.5)
+        case .none: return Theme.shade(.medium)
         }
     }
 
@@ -292,7 +292,7 @@ struct CardTile: View {
                     .font(.system(size: Metric.font("tile.tappedIcon", 9), weight: .heavy))
                     .foregroundStyle(.white)
                     .padding(Metric.space("tile.badge", 3))
-                    .background(Circle().fill(.black.opacity(0.75)))
+                    .background(Circle().fill(Theme.shade(.heavy)))
                     .offset(x: -Metric.size("tile.badgeOffset", 4), y: -Metric.size("tile.badgeOffset", 4))
             }
         }
@@ -330,7 +330,7 @@ struct CardTile: View {
                     .font(.system(size: large ? Metric.font("tile.nameHand", 11) : Metric.font("tile.name", 10), weight: .semibold))
                     .lineLimit(nameLines)
                     .minimumScaleFactor(0.85)
-                    .foregroundStyle(.black.opacity(0.88))
+                    .foregroundStyle(Theme.shade(.heavy))
                 Spacer(minLength: 0)
                 if large { ManaCostView(symbols: card.costSymbols, size: Metric.size("mana.textHand", 12)).fixedSize().layoutPriority(1) }
             }
@@ -340,7 +340,7 @@ struct CardTile: View {
             HStack(alignment: .bottom, spacing: Metric.space("tile.inline", 3)) {
                 Text(badges())
                     .font(.system(size: Metric.font("tile.badges", 9), weight: .medium))
-                    .foregroundStyle(.black.opacity(0.7))
+                    .foregroundStyle(Theme.shade(.strong))
                     .lineLimit(2)
                 Spacer(minLength: 0)
                 strengthBox
@@ -393,9 +393,9 @@ struct CardTile: View {
                 .lineLimit(3)
                 .minimumScaleFactor(0.8)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(card.faceDown ? Color.white.opacity(0.85) : .black.opacity(0.88))
+                .foregroundStyle(card.faceDown ? Theme.wash(.bright) : Theme.shade(.heavy))
             if card.token {
-                Text("TOKEN").font(.system(size: Metric.font("tile.tokenLabel", 8), weight: .heavy)).foregroundStyle(.black.opacity(0.55))
+                Text("TOKEN").font(.system(size: Metric.font("tile.tokenLabel", 8), weight: .heavy)).foregroundStyle(Theme.shade(.strong))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -411,7 +411,7 @@ struct CardTile: View {
                     .font(.system(size: large ? Metric.font("tile.artNameHand", 11) : Metric.font("tile.artName", 10), weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                    .foregroundStyle(.black.opacity(0.9))
+                    .foregroundStyle(Theme.shade(.heavy))
                 Spacer(minLength: 0)
                 if large { ManaCostView(symbols: card.costSymbols, size: Metric.size("mana.artHand", 11)).fixedSize().layoutPriority(1) }
             }
@@ -439,7 +439,7 @@ struct CardTile: View {
                         if !large, !card.costSymbols.isEmpty {
                             ManaCostView(symbols: card.costSymbols, size: Metric.size("mana.art", 10))
                                 .padding(Metric.space("tile.manaPill", 1.5))
-                                .background(Capsule().fill(.black.opacity(0.55)))
+                                .background(Capsule().fill(Theme.shade(.strong)))
                         }
                         Spacer(minLength: 0)
                         strengthBox
@@ -482,7 +482,7 @@ struct CardTile: View {
                 .lineLimit(style == .scan ? 2 : 1)
                 .padding(.horizontal, Metric.space("tile.pillX", 3))
                 .padding(.vertical, Metric.space("tile.pillY", 1))
-                .background(RoundedRectangle(cornerRadius: Metric.radius("tile.pill", 3)).fill(.black.opacity(0.72)))
+                .background(RoundedRectangle(cornerRadius: Metric.radius("tile.pill", 3)).fill(Theme.shade(.strong)))
         }
     }
 
@@ -491,7 +491,7 @@ struct CardTile: View {
         if let p = card.power, let t = card.toughness {
             Text("\(p)/\(t)")
                 .font(.system(size: large ? Metric.font("tile.strengthHand", 12) : Metric.font("tile.strength", 11), weight: .bold, design: .rounded))
-                .foregroundStyle(card.damage > 0 ? Theme.danger : .black.opacity(0.9))
+                .foregroundStyle(card.damage > 0 ? Theme.danger : Theme.shade(.heavy))
                 .padding(.horizontal, Metric.space("tile.strengthX", 4))
                 .background(RoundedRectangle(cornerRadius: Metric.radius("tile.strength", 3)).fill(.white.opacity(onPicture ? 0.92 : 0.55)))
         } else if let l = card.loyalty, !l.isEmpty {
@@ -503,8 +503,8 @@ struct CardTile: View {
                 .padding(.horizontal, Metric.space("tile.loyaltyX", 6))
                 .padding(.top, Metric.space("tile.loyaltyTop", 1)).padding(.bottom, Metric.space("tile.loyaltyBottom", 3))
                 .frame(minWidth: Metric.size("tile.loyaltyMin", 24))
-                .background(LoyaltyShape().fill(.black.opacity(0.9)))
-                .overlay(LoyaltyShape().stroke(.white.opacity(0.9), lineWidth: Metric.border("tile.loyalty", 1.2)))
+                .background(LoyaltyShape().fill(Theme.shade(.heavy)))
+                .overlay(LoyaltyShape().stroke(Theme.wash(.bright), lineWidth: Metric.border("tile.loyalty", 1.2)))
                 .help("\(l) loyalty")
                 .accessibilityLabel(Text("\(l) loyalty"))
         }
@@ -911,7 +911,7 @@ struct HandPreview: View {
                         .strokeBorder(Theme.panelEdge, lineWidth: Metric.border("panelEdge", 1)))
             }
         }
-        .shadow(color: .black.opacity(0.6), radius: Metric.size("handPreview.shadow", 12), y: Metric.size("handPreview.shadowY", 4))
+        .shadow(color: Theme.shade(.strong), radius: Metric.size("handPreview.shadow", 12), y: Metric.size("handPreview.shadowY", 4))
         .frame(width: Self.width, height: Self.height, alignment: .bottom)
         .task(id: "\(card.name)|\(showImages)") { if showImages { images.load(card) } }
     }

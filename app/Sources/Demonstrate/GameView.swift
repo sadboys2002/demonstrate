@@ -60,11 +60,11 @@ struct PanelBox<Content: View>: View {
                     PlaymatBackdrop(mat: mat, commander: commander)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Metric.radius("seat.panel", 14), style: .continuous))
-                .shadow(color: highlighted ? Theme.accent.opacity(0.35) : .black.opacity(0.35), radius: Metric.size("surface.panel.shadow", 10), y: highlighted ? 0 : Metric.size("surface.panel.shadowY", 4))
+                .shadow(color: highlighted ? Theme.accent.opacity(0.35) : Theme.shade(.medium), radius: Metric.size("surface.panel.shadow", 10), y: highlighted ? 0 : Metric.size("surface.panel.shadowY", 4))
             }
             // whose turn it is: the accent around their side of the table
             .overlay(RoundedRectangle(cornerRadius: Metric.radius("seat.panel", 14), style: .continuous)
-                .strokeBorder(highlighted ? AnyShapeStyle(Theme.accentInk) : AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom)),
+                .strokeBorder(highlighted ? AnyShapeStyle(Theme.accentInk) : AnyShapeStyle(LinearGradient(colors: [Theme.wash(.medium), Theme.wash(.faint)], startPoint: .top, endPoint: .bottom)),
                               lineWidth: highlighted ? Metric.border("seat.panelLit", 2) : Metric.border("panelEdge", 1)))
     }
 }
@@ -547,7 +547,7 @@ struct OpponentPanel: View {
                         ForEach(state.commandShown(player)) { CardTile(card: $0) }
                     }
                     .padding(Metric.space("commandZone.inset", 4))
-                    .background(RoundedRectangle(cornerRadius: Metric.radius("commandZone.corner", 8)).fill(Color.black.opacity(0.22)))
+                    .background(RoundedRectangle(cornerRadius: Metric.radius("commandZone.corner", 8)).fill(Theme.shade(.soft)))
                 }
                 Battlefield(cards: player.battlefield)
             }
@@ -604,7 +604,7 @@ struct HandView: View {
             .padding(.vertical, Metric.space("hand.y", 6))
         }
         .frame(height: tiles.style.size(large: true).height + Metric.size("hand.chrome", 18))
-        .background(RoundedRectangle(cornerRadius: Metric.radius("hand.corner", 10)).fill(Color.black.opacity(0.25)))
+        .background(RoundedRectangle(cornerRadius: Metric.radius("hand.corner", 10)).fill(Theme.shade(.soft)))
         // drawn outside the scroll view, which would cut it off; kept inside the hand's width so the sidebar does not cover it
         .overlayPreferenceValue(HandHoverKey.self) { anchor in
             GeometryReader { geo in
@@ -716,8 +716,8 @@ struct TurnStrip: View {
         }
         .padding(.horizontal, Metric.space("turnStrip.x", 8))
         .frame(height: Metric.size("turnStrip.height", 28))
-        .background(Capsule().fill(Color.black.opacity(0.22)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.07), lineWidth: Metric.border("panelEdge", 1)))
+        .background(Capsule().fill(Theme.shade(.soft)))
+        .overlay(Capsule().strokeBorder(Theme.wash(.soft), lineWidth: Metric.border("panelEdge", 1)))
     }
 }
 
@@ -749,8 +749,8 @@ struct Sidebar: View {
         }
         .padding(Metric.space("sidebar.inset", 10))
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.black.opacity(0.22).ignoresSafeArea())
-        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.06)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
+        .background(Theme.shade(.soft).ignoresSafeArea())
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.wash(.faint)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
     }
 }
 
@@ -817,7 +817,7 @@ struct StackView: View {
                     }
                     .padding(Metric.space("stack.inset", 6))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: Metric.radius("stack.corner", 6)).fill(Color.white.opacity(0.06)))
+                    .background(RoundedRectangle(cornerRadius: Metric.radius("stack.corner", 6)).fill(Theme.wash(.faint)))
                     .overlay(RoundedRectangle(cornerRadius: Metric.radius("stack.corner", 6)).strokeBorder(selectable ? Theme.selectable : .clear, lineWidth: Metric.border("stack.selectable", 2)))
                     .contentShape(Rectangle())
                     .onTapGesture { engine.click(stack: group.ids.first { state.prompt.selectableStack.contains($0) } ?? item.id) }
@@ -913,7 +913,7 @@ struct PromptView: View {
                                     .lineLimit(1)
                                     .padding(.horizontal, Metric.space("prompt.chipX", 7)).padding(.vertical, Metric.space("prompt.chipY", 3))
                                     .foregroundStyle(on ? .white : Theme.ink)
-                                    .background(Capsule().fill(on ? Theme.danger : Color.white.opacity(0.08)))
+                                    .background(Capsule().fill(on ? Theme.danger : Theme.wash(.soft)))
                             }
                             .buttonStyle(.plain)
                         }
@@ -928,13 +928,13 @@ struct PromptView: View {
                                     Text(walker.loyalty ?? "")
                                         .font(.system(size: Metric.font("prompt.walkerLoyalty", 11), weight: .heavy, design: .rounded))
                                         .padding(.horizontal, Metric.space("prompt.loyaltyX", 4)).padding(.bottom, Metric.space("prompt.loyaltyBottom", 1))
-                                        .background(LoyaltyShape().fill(.black.opacity(0.6)))
+                                        .background(LoyaltyShape().fill(Theme.shade(.strong)))
                                 }
                                 .font(.system(size: Metric.font("prompt.chip", 11), weight: on ? .bold : .regular))
                                 .lineLimit(1)
                                 .padding(.horizontal, Metric.space("prompt.chipX", 7)).padding(.vertical, Metric.space("prompt.chipY", 3))
                                 .foregroundStyle(on ? .white : Theme.ink)
-                                .background(Capsule().fill(on ? Theme.danger : Color.white.opacity(0.08)))
+                                .background(Capsule().fill(on ? Theme.danger : Theme.wash(.soft)))
                                 .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.selectable.opacity(0.5), lineWidth: Metric.border("prompt.walkerChip", 1)))
                             }
                             .buttonStyle(.plain)
@@ -1101,7 +1101,7 @@ struct CombatList: View {
                             }
                             .padding(.horizontal, Metric.space("combat.rowX", 6)).padding(.vertical, Metric.space("combat.rowY", 4))
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: Metric.radius("combat.corner", 6)).fill(Color.white.opacity(0.06)))
+                            .background(RoundedRectangle(cornerRadius: Metric.radius("combat.corner", 6)).fill(Theme.wash(.faint)))
                             .overlay(RoundedRectangle(cornerRadius: Metric.radius("combat.corner", 6)).strokeBorder(picked ? Theme.chosen : .clear, lineWidth: Metric.border("combat.picked", 2)))
                             .contentShape(Rectangle())
                             .onTapGesture { if let attacker { engine.inspected = attacker; engine.click(card: attacker) } }
@@ -1143,12 +1143,12 @@ struct StopsEditor: View {
                 }
             }
             Text("You are always asked when a spell or ability is on the stack, and to declare attackers and blockers.")
-                .font(.system(size: Metric.font("stops.note", 11))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
+                .font(.system(size: Metric.font("stops.note", 11))).foregroundStyle(Theme.dim).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
             Toggle("Skip when I have nothing to play", isOn: $engine.autoPass).font(.system(size: Metric.font("stops.toggle", 12)))
             Text("Passes for you, at a stop or with something on the stack, when no card you could play or activate is lit. Tapping for mana does not count.")
-                .font(.system(size: Metric.font("stops.note", 11))).foregroundStyle(.secondary).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
+                .font(.system(size: Metric.font("stops.note", 11))).foregroundStyle(Theme.dim).frame(width: Metric.size("stops.noteWidth", 250), alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .demonstrateStyle()

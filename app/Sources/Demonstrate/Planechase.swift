@@ -37,7 +37,7 @@ struct PlanePanel: View {
                         Button { engine.click(card: die) } label: {
                             HStack(spacing: Metric.space("plane.buttonInline", 4)) {
                                 Text("Roll the planar die")
-                                if cost > 0 { ManaCostView(symbols: [String(cost)], size: Metric.size("plane.rollCost", 11)) } else { Text("· free").foregroundStyle(.secondary) }
+                                if cost > 0 { ManaCostView(symbols: [String(cost)], size: Metric.size("plane.rollCost", 11)) } else { Text("· free").foregroundStyle(Theme.dim) }
                             }
                         }
                         .disabled(!canRoll)
@@ -103,8 +103,8 @@ struct PlanarDie: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Metric.radius("plane.die", 9))
-                .fill(LinearGradient(colors: [Color(white: 0.24), Color(white: 0.1)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            RoundedRectangle(cornerRadius: Metric.radius("plane.die", 9)).strokeBorder(.white.opacity(0.25), lineWidth: Metric.border("plane.die", 1))
+                .fill(LinearGradient(colors: [Theme.panel, Theme.well], startPoint: .topLeading, endPoint: .bottomTrailing))
+            RoundedRectangle(cornerRadius: Metric.radius("plane.die", 9)).strokeBorder(Theme.wash(.strong), lineWidth: Metric.border("plane.die", 1))
             if let symbol {
                 Image(nsImage: symbol).resizable().interpolation(.high).padding(Metric.space("plane.dieSymbol", 7))
             }
@@ -112,7 +112,7 @@ struct PlanarDie: View {
         .frame(width: Metric.size("plane.die", 46), height: Metric.size("plane.die", 46))
         .rotationEffect(.degrees(spin))
         .scaleEffect(scale)
-        .shadow(color: roll?.result == "Chaos" ? .orange.opacity(0.8) : roll?.result == "Planeswalk" ? .cyan.opacity(0.8) : .clear, radius: Metric.size("plane.dieGlow", 8))
+        .shadow(color: roll?.result == "Chaos" ? Theme.warning.opacity(0.8) : roll?.result == "Planeswalk" ? Theme.chosen.opacity(0.8) : .clear, radius: Metric.size("plane.dieGlow", 8))
         .onChange(of: roll) { _, new in
             guard new != nil, Animations.shared.enabled else { return }
             spin = -540

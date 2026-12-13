@@ -100,7 +100,7 @@ struct MainMenuView: View {
                 .frame(width: Metric.size("menu.pane", 620))
                 .frame(maxHeight: .infinity)
                 .background(LinearGradient(colors: [Theme.panel, Theme.table], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-                    .shadow(color: .black.opacity(0.5), radius: 24, x: -6))
+                    .shadow(color: Theme.shade(.medium), radius: 24, x: -6))
                 .overlay(alignment: .leading) { Rectangle().fill(Theme.panelEdge).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
         }
         .sheet(item: $nav.sheet) { which in
@@ -308,7 +308,7 @@ struct MenuRow: View {
                         .foregroundStyle(prominent ? Theme.onAccent : Theme.accentInk)
                         .frame(width: tile, height: tile)
                         .background(RoundedRectangle(cornerRadius: Metric.radius("menu.rowSymbol", 10), style: .continuous)
-                            .fill(prominent ? Color.white.opacity(0.18) : Theme.accent.opacity(0.22)))
+                            .fill(prominent ? Theme.wash(.medium) : Theme.accent.opacity(0.22)))
                 }
                 VStack(alignment: .leading, spacing: Metric.space("menu.row.lines", 3)) {
                     Text(title).font(.display(prominent ? Metric.font("menu.row.titleProminent", 20) : Metric.font("menu.row.title", 18), .semibold))
@@ -331,10 +331,10 @@ struct MenuRow: View {
                     shape.fill(LinearGradient(colors: [Theme.accent, Theme.accent.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing))
                         .shadow(color: Theme.accent.opacity(hover ? 0.55 : 0.35), radius: hover ? 18 : 12, y: 6)
                 } else {
-                    shape.fill(Color.white.opacity(hover && !disabled ? 0.11 : 0.055))
+                    shape.fill(Theme.wash(hover && !disabled ? .soft : .faint))
                 }
             }
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(prominent ? 0.35 : 0.12), Color.white.opacity(0.03)],
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Theme.wash(prominent ? .strong : .medium), Theme.wash(.faint)],
                                                        startPoint: .top, endPoint: .bottom), lineWidth: Metric.border("surface.edge", 1)))
             .contentShape(shape)
         }
@@ -508,7 +508,7 @@ struct CubesPage: View {
                             }
                             .padding(.horizontal, Metric.space("menu.row.padX", 16))
                             .padding(.vertical, Metric.space("menu.item.padY", 10))
-                            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
+                            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Theme.wash(.faint)))
                         }
                     }
                 }
@@ -681,6 +681,6 @@ struct MenuEmpty: View {
         Text(text).font(.system(size: Metric.font("menu.empty", 13))).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
             .padding(Metric.space("menu.empty", 24))
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Theme.wash(.faint)))
     }
 }

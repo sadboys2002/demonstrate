@@ -214,7 +214,7 @@ struct EmoteBubble: View {
                     .font(.system(size: Metric.font("emote.emoji", 30)))
                     .padding(.horizontal, Metric.space("emote.bubbleX", 10))
                     .padding(.vertical, Metric.space("emote.bubbleY", 4))
-                    .background(Capsule().fill(Color.white.opacity(0.92)).shadow(color: .black.opacity(0.5), radius: Metric.size("emote.shadow", 6), y: Metric.size("emote.shadowY", 2)))
+                    .background(Capsule().fill(Theme.wash(.bright)).shadow(color: Theme.shade(.medium), radius: Metric.size("emote.shadow", 6), y: Metric.size("emote.shadowY", 2)))
                     .id(shown.serial)
                     .transition(.scale(scale: 0.3, anchor: .bottom).combined(with: .opacity))
                     .accessibilityLabel(Text("Emote \(shown.emoji)"))

@@ -42,11 +42,11 @@ struct DraftCard: Decodable, Hashable {
 
     var rarityColor: Color {
         switch rarity {
-        case "U": return Theme.token("color.rarity.uncommon", 0.70, 0.78, 0.86)
-        case "R": return Theme.token("color.rarity.rare", 0.89, 0.74, 0.36)
-        case "M": return Theme.token("color.rarity.mythic", 0.93, 0.45, 0.20)
-        case "S": return Theme.token("color.rarity.special", 0.70, 0.50, 0.90)
-        default: return Theme.token("color.rarity.common", 0.55, 0.55, 0.55)
+        case "U": return Theme.token("color.rarity.uncommon", 0.72, 0.79, 0.87)
+        case "R": return Theme.token("color.rarity.rare", 0.87, 0.73, 0.34)
+        case "M": return Theme.token("color.rarity.mythic", 0.95, 0.46, 0.21)
+        case "S": return Theme.token("color.rarity.special", 0.61, 0.55, 0.96)
+        default: return Theme.token("color.rarity.common", 0.53, 0.55, 0.58)
         }
     }
 
@@ -797,8 +797,8 @@ struct DraftCardFace: View {
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: corner))
-        .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(selected ? Theme.chosen : .black.opacity(0.5), lineWidth: selected ? Metric.border("draft.face.chosen", 4) : Metric.border("draft.face.plain", 1)))
-        .shadow(color: selected ? Theme.chosen.opacity(0.6) : .black.opacity(0.4), radius: selected ? 10 : 4, y: 2)
+        .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(selected ? Theme.chosen : Theme.shade(.medium), lineWidth: selected ? Metric.border("draft.face.chosen", 4) : Metric.border("draft.face.plain", 1)))
+        .shadow(color: selected ? Theme.chosen.opacity(0.6) : Theme.shade(.medium), radius: selected ? 10 : 4, y: 2)
         .scaleEffect(selected ? 1.03 : 1)
         .animation(.spring(response: Metric.time("draft.face.pick.response", 0.25), dampingFraction: Metric.time("draft.face.pick.damping", 0.7)), value: selected)
         .contentShape(Rectangle())
@@ -881,8 +881,8 @@ struct DraftPicksPane: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .padding(Metric.space("sidebar.inset", 10))
-        .background(Color.black.opacity(0.22).ignoresSafeArea())
-        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.06)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
+        .background(Theme.shade(.soft).ignoresSafeArea())
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.wash(.faint)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
     }
 }
 
@@ -1178,8 +1178,8 @@ struct DeckBuilderView: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .padding(Metric.space("sidebar.inset", 10))
-        .background(Color.black.opacity(0.22).ignoresSafeArea())
-        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.06)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
+        .background(Theme.shade(.soft).ignoresSafeArea())
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.wash(.faint)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
     }
 
     /// The deck is saved as it is, and legal: it can be played.
@@ -1414,8 +1414,8 @@ struct TournamentView: View {
             Spacer(minLength: 0)
         }
         .padding(Metric.space("draft.tournament.panePadding", 16))
-        .background(Color.black.opacity(0.22).ignoresSafeArea())
-        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.06)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
+        .background(Theme.shade(.soft).ignoresSafeArea())
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.wash(.faint)).frame(width: Metric.border("panelEdge", 1)).ignoresSafeArea() }
     }
 
     private func colorName(_ c: String) -> String {

@@ -148,6 +148,7 @@ space of one card-width around it. On pictures, place it over the darkened lower
 {swatch("base.selectable", "Selectable", "Something a question lets you choose; who has priority.")}
 {swatch("base.chosen", "Chosen", "What you have picked; blockers.")}
 {swatch("base.danger", "Danger", "Attackers, damage, losses, deleting.")}
+{swatch("base.warning", "Warning", "A note that doesn't block: deck import warnings, chaos on the planar die.")}
 </div>
 <h3>Magic's own colors</h3>
 <div class="card"><div class="dots">
@@ -156,7 +157,16 @@ space of one card-width around it. On pictures, place it over the darkened lower
 {group([("frame", c, "Frame " + c) for c in ["W", "U", "B", "R", "G", "multi", "colorless", "land"]])}
 </div><div class="dots" style="margin-top:12px">
 {group([("rarity", c, c.capitalize()) for c in ["common", "uncommon", "rare", "mythic", "special"]])}
+</div><div class="dots" style="margin-top:12px">
+{group([("effect", c, label) for c, label in [("lifeGain", "Life gained"), ("lifeLoss", "Life lost"), ("poison", "Poison"), ("chapter", "Saga chapter"), ("meld", "Meld")]])}
+</div><div class="dots" style="margin-top:12px">
+{group([("cardBack", c, "Card back " + c) for c in ["top", "bottom", "trim"]])}
 </div></div>
+<h3>One palette</h3>
+<div class="card"><p>Every color comes from one neutral family and six hues: red, orange, gold, green, blue and violet.
+A state, an effect, a rarity, a frame and a mana symbol of the same hue are lighter or darker steps of it, not separate
+colors. The neutrals lean faintly toward the accent. White and black over a surface come in fixed steps only:
+washes at 5, 9, 15 and 25 percent (90 over pictures), shades at 25, 45, 60 and 85 percent.</p></div>
 
 <h2>Type</h2>
 <p>One family: the system face (SF Pro on a Mac). Hierarchy comes from size and weight, not from a second typeface.

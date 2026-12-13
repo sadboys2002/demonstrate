@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>Demonstrate brand guide</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root { --accent:#735CD6; --accentInk:#B5A6FF; --onAccent:#FFFFFF; --table:#121A1C; --panel:#1C2629; --well:#0D1316; --ink:#EBEDE6; --dim:#99A39E; }
+:root { --accent:#735CD6; --accentInk:#B4ABFE; --onAccent:#FFFFFF; --table:#14171D; --panel:#1F232A; --well:#0D0F15; --ink:#E8EBF1; --dim:#9FA5B0; }
 * { box-sizing:border-box; }
 body { margin:0; background:radial-gradient(1200px 700px at 50% 0, #1b2528, var(--table)); background-color:var(--table); color:var(--ink);
   font:14px/1.5 -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
@@ -32,7 +32,7 @@ code, small { font:11px ui-monospace, Menlo, monospace; color:var(--dim); }
   color:var(--ink); background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.14); }
 .btn.primary { color:var(--onAccent); font-weight:600; background:linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 82%, black)); border-color:rgba(255,255,255,.3);
   box-shadow:0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent); }
-.btn.danger { color:#ED5C54; }
+.btn.danger { color:#F36358; }
 .seg { display:inline-flex; padding:2px; gap:2px; background:var(--well); border:1px solid rgba(255,255,255,.1); border-radius:7px; }
 .seg span { padding:4px 14px; border-radius:5px; font-size:12px; color:var(--dim); }
 .seg .on { background:var(--accent); color:var(--onAccent); font-weight:600; }
@@ -59,28 +59,38 @@ space of one card-width around it. On pictures, place it over the darkened lower
 <h3>The app</h3>
 <div class="grid">
 <div class="sw"><div class="chip" style="background:#735CD6"></div><div><b>Accent</b><code>#735CD6</code><p>The main button of a screen, a chosen segment, a switch that is on, whose turn it is.</p><small>color.base.accent</small></div></div>
-<div class="sw"><div class="chip" style="background:#B5A6FF"></div><div><b>Accent ink</b><code>#B5A6FF</code><p>The accent as text or a glyph on a dark surface: links, icons, turn lines in the log.</p><small>color.base.accentInk</small></div></div>
-<div class="sw"><div class="chip" style="background:#121A1C"></div><div><b>Table</b><code>#121A1C</code><p>The window&#x27;s background, lighter toward the top middle.</p><small>color.base.table</small></div></div>
-<div class="sw"><div class="chip" style="background:#1C2629"></div><div><b>Panel</b><code>#1C2629</code><p>Cards, panes and dialogs standing on the table.</p><small>color.base.panel</small></div></div>
-<div class="sw"><div class="chip" style="background:#0D1316"></div><div><b>Well</b><code>#0D1316</code><p>The darkest surface: text fields and the track of a segmented choice.</p><small>color.base.well</small></div></div>
-<div class="sw"><div class="chip" style="background:#EBEDE6"></div><div><b>Ink</b><code>#EBEDE6</code><p>Main text.</p><small>color.base.ink</small></div></div>
-<div class="sw"><div class="chip" style="background:#99A39E"></div><div><b>Dim</b><code>#99A39E</code><p>Secondary text, notes, headings of groups.</p><small>color.base.dim</small></div></div>
+<div class="sw"><div class="chip" style="background:#B4ABFE"></div><div><b>Accent ink</b><code>#B4ABFE</code><p>The accent as text or a glyph on a dark surface: links, icons, turn lines in the log.</p><small>color.base.accentInk</small></div></div>
+<div class="sw"><div class="chip" style="background:#14171D"></div><div><b>Table</b><code>#14171D</code><p>The window&#x27;s background, lighter toward the top middle.</p><small>color.base.table</small></div></div>
+<div class="sw"><div class="chip" style="background:#1F232A"></div><div><b>Panel</b><code>#1F232A</code><p>Cards, panes and dialogs standing on the table.</p><small>color.base.panel</small></div></div>
+<div class="sw"><div class="chip" style="background:#0D0F15"></div><div><b>Well</b><code>#0D0F15</code><p>The darkest surface: text fields and the track of a segmented choice.</p><small>color.base.well</small></div></div>
+<div class="sw"><div class="chip" style="background:#E8EBF1"></div><div><b>Ink</b><code>#E8EBF1</code><p>Main text.</p><small>color.base.ink</small></div></div>
+<div class="sw"><div class="chip" style="background:#9FA5B0"></div><div><b>Dim</b><code>#9FA5B0</code><p>Secondary text, notes, headings of groups.</p><small>color.base.dim</small></div></div>
 </div>
 <h3>In a game</h3>
 <div class="grid">
-<div class="sw"><div class="chip" style="background:#5CC785"></div><div><b>Playable</b><code>#5CC785</code><p>A card you can play or use now; a good result.</p><small>color.base.actionable</small></div></div>
-<div class="sw"><div class="chip" style="background:#FACC4C"></div><div><b>Selectable</b><code>#FACC4C</code><p>Something a question lets you choose; who has priority.</p><small>color.base.selectable</small></div></div>
-<div class="sw"><div class="chip" style="background:#61A8FF"></div><div><b>Chosen</b><code>#61A8FF</code><p>What you have picked; blockers.</p><small>color.base.chosen</small></div></div>
-<div class="sw"><div class="chip" style="background:#ED5C54"></div><div><b>Danger</b><code>#ED5C54</code><p>Attackers, damage, losses, deleting.</p><small>color.base.danger</small></div></div>
+<div class="sw"><div class="chip" style="background:#5FCF83"></div><div><b>Playable</b><code>#5FCF83</code><p>A card you can play or use now; a good result.</p><small>color.base.actionable</small></div></div>
+<div class="sw"><div class="chip" style="background:#FACA4B"></div><div><b>Selectable</b><code>#FACA4B</code><p>Something a question lets you choose; who has priority.</p><small>color.base.selectable</small></div></div>
+<div class="sw"><div class="chip" style="background:#67AFFE"></div><div><b>Chosen</b><code>#67AFFE</code><p>What you have picked; blockers.</p><small>color.base.chosen</small></div></div>
+<div class="sw"><div class="chip" style="background:#F36358"></div><div><b>Danger</b><code>#F36358</code><p>Attackers, damage, losses, deleting.</p><small>color.base.danger</small></div></div>
+<div class="sw"><div class="chip" style="background:#FC984C"></div><div><b>Warning</b><code>#FC984C</code><p>A note that doesn&#x27;t block: deck import warnings, chaos on the planar die.</p><small>color.base.warning</small></div></div>
 </div>
 <h3>Magic's own colors</h3>
 <div class="card"><div class="dots">
-<div class="dot" title="color.mana.W"><i style="background:#F5EDC7"></i>Mana W</div><div class="dot" title="color.mana.U"><i style="background:#8CC2F2"></i>Mana U</div><div class="dot" title="color.mana.B"><i style="background:#9E8F9E"></i>Mana B</div><div class="dot" title="color.mana.R"><i style="background:#F2947A"></i>Mana R</div><div class="dot" title="color.mana.G"><i style="background:#8CD199"></i>Mana G</div><div class="dot" title="color.mana.C"><i style="background:#CCCCCC"></i>Mana C</div>
+<div class="dot" title="color.mana.W"><i style="background:#F5ECC6"></i>Mana W</div><div class="dot" title="color.mana.U"><i style="background:#93C2F7"></i>Mana U</div><div class="dot" title="color.mana.B"><i style="background:#9795AD"></i>Mana B</div><div class="dot" title="color.mana.R"><i style="background:#F49382"></i>Mana R</div><div class="dot" title="color.mana.G"><i style="background:#89D19C"></i>Mana G</div><div class="dot" title="color.mana.C"><i style="background:#CBCED3"></i>Mana C</div>
 </div><div class="dots" style="margin-top:12px">
-<div class="dot" title="color.frame.W"><i style="background:#DBD4B2"></i>Frame W</div><div class="dot" title="color.frame.U"><i style="background:#4C85C7"></i>Frame U</div><div class="dot" title="color.frame.B"><i style="background:#5C5261"></i>Frame B</div><div class="dot" title="color.frame.R"><i style="background:#C75C47"></i>Frame R</div><div class="dot" title="color.frame.G"><i style="background:#529961"></i>Frame G</div><div class="dot" title="color.frame.multi"><i style="background:#B89947"></i>Frame multi</div><div class="dot" title="color.frame.colorless"><i style="background:#8C9499"></i>Frame colorless</div><div class="dot" title="color.frame.land"><i style="background:#806B57"></i>Frame land</div>
+<div class="dot" title="color.frame.W"><i style="background:#DDD5B4"></i>Frame W</div><div class="dot" title="color.frame.U"><i style="background:#4C86C6"></i>Frame U</div><div class="dot" title="color.frame.B"><i style="background:#5C5B71"></i>Frame B</div><div class="dot" title="color.frame.R"><i style="background:#C65B4A"></i>Frame R</div><div class="dot" title="color.frame.G"><i style="background:#499A63"></i>Frame G</div><div class="dot" title="color.frame.multi"><i style="background:#BB9A46"></i>Frame multi</div><div class="dot" title="color.frame.colorless"><i style="background:#8E929B"></i>Frame colorless</div><div class="dot" title="color.frame.land"><i style="background:#7F6A56"></i>Frame land</div>
 </div><div class="dots" style="margin-top:12px">
-<div class="dot" title="color.rarity.common"><i style="background:#8C8C8C"></i>Common</div><div class="dot" title="color.rarity.uncommon"><i style="background:#B2C7DB"></i>Uncommon</div><div class="dot" title="color.rarity.rare"><i style="background:#E3BD5C"></i>Rare</div><div class="dot" title="color.rarity.mythic"><i style="background:#ED7333"></i>Mythic</div><div class="dot" title="color.rarity.special"><i style="background:#B280E6"></i>Special</div>
+<div class="dot" title="color.rarity.common"><i style="background:#888C94"></i>Common</div><div class="dot" title="color.rarity.uncommon"><i style="background:#B7C9DE"></i>Uncommon</div><div class="dot" title="color.rarity.rare"><i style="background:#DFB956"></i>Rare</div><div class="dot" title="color.rarity.mythic"><i style="background:#F27636"></i>Mythic</div><div class="dot" title="color.rarity.special"><i style="background:#9B8DF5"></i>Special</div>
+</div><div class="dots" style="margin-top:12px">
+<div class="dot" title="color.effect.lifeGain"><i style="background:#5BEB8E"></i>Life gained</div><div class="dot" title="color.effect.lifeLoss"><i style="background:#FF7267"></i>Life lost</div><div class="dot" title="color.effect.poison"><i style="background:#9EE340"></i>Poison</div><div class="dot" title="color.effect.chapter"><i style="background:#FACA4B"></i>Saga chapter</div><div class="dot" title="color.effect.meld"><i style="background:#B4ABFE"></i>Meld</div>
+</div><div class="dots" style="margin-top:12px">
+<div class="dot" title="color.cardBack.top"><i style="background:#3C385B"></i>Card back top</div><div class="dot" title="color.cardBack.bottom"><i style="background:#1E1C31"></i>Card back bottom</div><div class="dot" title="color.cardBack.trim"><i style="background:#DFB956"></i>Card back trim</div>
 </div></div>
+<h3>One palette</h3>
+<div class="card"><p>Every color comes from one neutral family and six hues: red, orange, gold, green, blue and violet.
+A state, an effect, a rarity, a frame and a mana symbol of the same hue are lighter or darker steps of it, not separate
+colors. The neutrals lean faintly toward the accent. White and black over a surface come in fixed steps only:
+washes at 5, 9, 15 and 25 percent (90 over pictures), shades at 25, 45, 60 and 85 percent.</p></div>
 
 <h2>Type</h2>
 <p>One family: the system face (SF Pro on a Mac). Hierarchy comes from size and weight, not from a second typeface.

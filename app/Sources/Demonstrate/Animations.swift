@@ -173,7 +173,7 @@ struct LifeFloat: View {
     @State private var away = false
 
     private var gain: Bool { amount > 0 }
-    private var color: Color { gain ? Theme.token("color.effect.lifeGain", 0.36, 0.9, 0.5) : Theme.token("color.effect.lifeLoss", 1, 0.38, 0.35) }
+    private var color: Color { gain ? Theme.token("color.effect.lifeGain", 0.36, 0.92, 0.56) : Theme.token("color.effect.lifeLoss", 1.00, 0.45, 0.40) }
 
     var body: some View {
         ZStack {
@@ -197,7 +197,7 @@ struct LifeFloat: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, Metric.space("lifeFloat.amountX", 7))
                 .padding(.vertical, Metric.space("lifeFloat.amountY", 1))
-                .background(Capsule().fill(color.opacity(0.95)).shadow(color: .black.opacity(0.6), radius: Metric.size("lifeFloat.shadow", 3)))
+                .background(Capsule().fill(color.opacity(0.95)).shadow(color: Theme.shade(.strong), radius: Metric.size("lifeFloat.shadow", 3)))
                 .fixedSize()
                 .scaleEffect(pop ? 1 : 0.3)
                 .offset(x: Metric.size("lifeFloat.amountOffset", 38), y: away ? (gain ? -Metric.size("lifeFloat.amountRise", 24) : Metric.size("lifeFloat.amountDrop", 20)) : -2)
@@ -217,7 +217,7 @@ struct PoisonFloat: View {
     let amount: Int
     @State private var pop = false
     @State private var away = false
-    private static var toxic: Color { Theme.token("color.effect.poison", 0.55, 0.88, 0.2) }
+    private static var toxic: Color { Theme.token("color.effect.poison", 0.62, 0.89, 0.25) }
 
     var body: some View {
         GeometryReader { geo in
@@ -285,7 +285,7 @@ struct ChapterBanner: View {
     let chapter: Int
     @State private var pop = false
     @State private var away = false
-    private static var gold: Color { Theme.token("color.effect.chapter", 0.98, 0.82, 0.4) }
+    private static var gold: Color { Theme.token("color.effect.chapter", 0.98, 0.79, 0.29) }
 
     private var numeral: String {
         let r = ["", "I", "II", "III", "IV", "V", "VI", "VII"]
@@ -294,7 +294,7 @@ struct ChapterBanner: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: Metric.radius("chapter.backdrop", 4)).fill(.black.opacity(0.6))
+            RoundedRectangle(cornerRadius: Metric.radius("chapter.backdrop", 4)).fill(Theme.shade(.strong))
             VStack(spacing: 0) {
                 Text(numeral)
                     .font(.system(size: Metric.font("chapter.numeral", 30), weight: .black, design: .serif))
@@ -319,7 +319,7 @@ struct FlipFlash: View {
 
     var body: some View {
         GeometryReader { geo in
-            LinearGradient(colors: [.clear, .white.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: [.clear, Theme.wash(.bright), .clear], startPoint: .leading, endPoint: .trailing)
                 .frame(width: geo.size.width * 0.5)
                 .offset(x: go ? geo.size.width : -geo.size.width * 0.5)
         }
@@ -332,7 +332,7 @@ struct FlipFlash: View {
 struct MeldBurst: View {
     let names: [String]
     @State private var go = false
-    private static var glow: Color { Theme.token("color.effect.meld", 0.75, 0.6, 1.0) }
+    private static var glow: Color { Theme.token("color.effect.meld", 0.71, 0.67, 1.00) }
 
     var body: some View {
         ZStack {
@@ -346,7 +346,7 @@ struct MeldBurst: View {
             VStack(spacing: Metric.space("meld.lines", 1)) {
                 Text("MELD").font(.system(size: Metric.font("meld.title", 11), weight: .black)).foregroundStyle(.white)
                 Text(names.joined(separator: " + "))
-                    .font(.system(size: Metric.font("meld.names", 8), weight: .semibold)).foregroundStyle(.white.opacity(0.9))
+                    .font(.system(size: Metric.font("meld.names", 8), weight: .semibold)).foregroundStyle(Theme.wash(.bright))
                     .lineLimit(2).multilineTextAlignment(.center)
             }
             .padding(Metric.space("meld.label", 4))

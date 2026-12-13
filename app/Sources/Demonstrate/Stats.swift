@@ -285,7 +285,7 @@ struct StatsPage: View {
                     if stats.records.isEmpty {
                         Text("No games yet").font(.system(size: Metric.font("menu.stats.line", 13))).foregroundStyle(Theme.dim)
                             .frame(maxWidth: .infinity, minHeight: Metric.size("menu.stats.empty", 60))
-                            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
+                            .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Theme.wash(.faint)))
                     } else {
                         let recent = Array(stats.records.reversed())
                         ForEach(allGames ? recent : Array(recent.prefix(Self.short))) { game($0) }
@@ -327,7 +327,7 @@ struct StatsPage: View {
                 }
                 .padding(Metric.space("menu.stats.tile", 12))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
+                .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Theme.wash(.faint)))
                 .accessibilityElement(children: .combine)
             }
         }
@@ -350,7 +350,7 @@ struct StatsPage: View {
         .font(.system(size: Metric.font("menu.stats.line", 13)))
         .padding(.horizontal, Metric.space("menu.stats.linePadX", 12))
         .padding(.vertical, Metric.space("menu.stats.linePadY", 8))
-        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Theme.wash(.faint)))
         .accessibilityElement(children: .combine)
     }
 
@@ -389,7 +389,7 @@ struct StatsPage: View {
         }
         .padding(.horizontal, Metric.space("menu.stats.linePadX", 12))
         .padding(.vertical, Metric.space("menu.stats.linePadY", 8))
-        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Color.white.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: Metric.radius("menu.row", 14)).fill(Theme.wash(.faint)))
         .accessibilityElement(children: .combine)
     }
 }

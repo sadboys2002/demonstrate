@@ -84,7 +84,7 @@ struct KeywordIconRow: View {
                 if let img = KeywordIconImages.shared.image(icon) {
                     Image(nsImage: img).resizable().interpolation(.high)
                         .frame(width: size, height: size)
-                        .shadow(color: .black.opacity(0.6), radius: Metric.size("keyword.shadow", 1))
+                        .shadow(color: Theme.shade(.strong), radius: Metric.size("keyword.shadow", 1))
                         .help(icon.label)
                         .accessibilityLabel(Text(icon.label))
                 }
@@ -95,7 +95,7 @@ struct KeywordIconRow: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, Metric.space("keyword.moreX", 2))
                     .frame(height: size)
-                    .background(RoundedRectangle(cornerRadius: Metric.radius("keyword.more", 2)).fill(.black.opacity(0.75)))
+                    .background(RoundedRectangle(cornerRadius: Metric.radius("keyword.more", 2)).fill(Theme.shade(.heavy)))
                     .help(rest.map(\.label).joined(separator: ", "))
             }
         }

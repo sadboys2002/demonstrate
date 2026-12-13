@@ -44,6 +44,13 @@ struct DemonstrateApp: App {
                 .demonstrateStyle()
                 .preferredColorScheme(.dark)
                 .onAppear {
+                    // a test run's window is always the smallest size, whatever the display or the last run left:
+                    // reference pictures stay comparable
+                    if Prefs.testRun {
+                        DispatchQueue.main.async {
+                            NSApp.windows.first { $0.title == "Demonstrate" }?.setContentSize(NSSize(width: 1280, height: 800))
+                        }
+                    }
                     CardImages.shared.cacheDir = engine.root?.appendingPathComponent("engine/cache/demonstrate-images")
                     KeywordIconImages.shared.engineDir = engine.root?.appendingPathComponent("engine")
                     PlaymatImages.shared.engineDir = engine.root?.appendingPathComponent("engine")
@@ -124,7 +131,7 @@ struct RootView: View {
                         .padding(.horizontal, Metric.space("toast.padX", 14))
                         .padding(.vertical, Metric.space("toast.padY", 8))
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Metric.radius("toast.corner", 8)))
-                        .overlay(RoundedRectangle(cornerRadius: Metric.radius("toast.corner", 8)).stroke(.secondary.opacity(0.3)))
+                        .overlay(RoundedRectangle(cornerRadius: Metric.radius("toast.corner", 8)).stroke(Theme.wash(.strong)))
                         .shadow(radius: 6)
                         .padding(.top, Metric.space("toast.top", 10))
                         .onTapGesture { engine.toast = nil }
@@ -189,7 +196,7 @@ struct GameOverOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
+            Theme.shade(.strong).ignoresSafeArea()
             VStack(spacing: Metric.space("overlay.stack", 14)) {
                 Text("Game over").font(.system(size: Metric.font("overlay.gameOver.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
                 Text(engine.state?.players.first { $0.won == true }?.id == engine.state?.me && engine.state?.me != nil
@@ -232,7 +239,7 @@ struct EliminatedOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
+            Theme.shade(.strong).ignoresSafeArea()
             VStack(spacing: Metric.space("overlay.stack", 14)) {
                 Text("You are out of the game").font(.system(size: Metric.font("overlay.eliminated.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
                 if let me = engine.state?.mePlayer, me.lossReason != nil, let why = engine.state?.lossSentence(me) {
@@ -259,7 +266,7 @@ struct EngineErrorOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
+            Theme.shade(.strong).ignoresSafeArea()
             VStack(alignment: .leading, spacing: Metric.space("overlay.error.stack", 12)) {
                 Text("The game engine hit an error").font(.system(size: Metric.font("overlay.error.title", 18), weight: .bold)).foregroundStyle(Theme.ink)
                 Text("This game may be stuck. You can try to carry on, or go back to the menu and start another. Details are in engine/bridge.log.")

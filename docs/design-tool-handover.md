@@ -33,8 +33,9 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | Restyle | The clean modern look from the design critique: `Style.swift` (accent color, button hierarchy, the app's own pop-up, segmented, switch, stepper and field, surfaces with depth), the menu, Commander setup, Settings and the game's side column rebuilt on it; text floor of 11; `design/brand-guide.py` writes `docs/brand-guide.html` | 88c19e7 |
 | Restyle, the rest | Commander art on the seat rows (the engine sends each precon's commanders), the turn strip in five parts, larger zone counts, the draft panes as cards, the whole pop-up clickable (found by clicking it), `DEMONSTRATE_SEATS`, a Controls section on the component sheet | ca41666 |
 | Pop-ups clicked | Every pop-up opened and a choice made by hand in a test copy (seat decks, both playmat menus, practice opponent, import commander and second commander, a question's value list); the chosen item had two ticks, now one; `{"ask": "pick"}` shows a sample question with a value list | 4afcdab |
+| One palette | Every color a step of one neutral family or of six hues; a warning orange; `Theme.wash` and `Theme.shade` in place of 89 ad-hoc white and black opacities; no system colors; three aliases (Saga chapter, meld, card-back trim); a violet card back; test runs open at 1280 × 800 so reference pictures match across displays | this commit |
 
-- **The token file** holds 864 tokens: 40 colors, 774 roles and 50 scale steps. Type sizes, spacing and radii point at
+- **The token file** holds 874 tokens: 50 colors, 774 roles and 50 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
   at the last pull (2026-12-12).
 - **The installed app** in `~/Applications/Demonstrate.app` is version 4afcdab, with everything up to the pop-up fix

@@ -188,6 +188,12 @@ sizes, and the card art left to carry the color. `Style.swift` holds what every 
 - **Colors by meaning.** The accent (`Theme.accent`, `Theme.accentInk`) is the app's own: the one main button of a
   screen, a chosen segment, a switch that is on, whose turn it is. Green, gold, blue and red keep their meanings in a
   game (playable, selectable, chosen, danger) and are not used for decoration.
+- **One palette.** Every color is a step of one neutral family or of six hues (red, orange, gold, green, blue,
+  violet): states, effects, rarities, frames and mana of one hue share it. Orange (`Theme.warning`) is a note that
+  doesn't block. Lighter and darker fills are `Theme.wash(.faint | .soft | .medium | .strong | .bright)` and
+  `Theme.shade(.soft | .medium | .strong | .heavy)`, never a white or black at an opacity of its own, and no system
+  color (`.orange`, `.secondary`) is used. Three colors are aliases: the Saga chapter of selectable, meld of the accent
+  ink, the card back's trim of rare.
 - **Buttons.** Every button gets `DemoButtonStyle` from the window (`demonstrateStyle()`); the main action of a screen
   or dialog adds `.buttonStyle(.primary)`. A sheet or popover needs `demonstrateStyle()` of its own.
 - **Controls** in place of the stock macOS ones: `PopUp` (wraps a `Picker`), `Segmented`, `SwitchToggleStyle` and

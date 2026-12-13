@@ -264,7 +264,7 @@ struct DeckCheckView: View {
                     icon: "checkmark.circle.fill", color: Theme.actionable)
             }
             ForEach(check.errors ?? [], id: \.self) { row($0, icon: "xmark.octagon.fill", color: Theme.danger) }
-            ForEach(check.warnings ?? [], id: \.self) { row($0, icon: "exclamationmark.triangle.fill", color: .orange) }
+            ForEach(check.warnings ?? [], id: \.self) { row($0, icon: "exclamationmark.triangle.fill", color: Theme.warning) }
             ForEach(check.info ?? [], id: \.self) { row($0, icon: "info.circle", color: Theme.dim) }
             if let tags = check.tags, !tags.isEmpty {
                 row(DeckCheckItem(kind: "tags", text: "Card tags (as the lobby shows them):",

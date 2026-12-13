@@ -7,7 +7,7 @@ struct AskOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea()
+            Theme.shade(.medium).ignoresSafeArea()
             VStack(alignment: .leading, spacing: Metric.space("dialog.stack", 12)) {
                 if let title = ask.title, !title.isEmpty {
                     Text(Card.plain(title)).font(.system(size: Metric.font("dialog.title", 15), weight: .semibold)).foregroundStyle(Theme.ink)
@@ -58,8 +58,8 @@ private struct ItemRow: View {
                     .font(.system(size: Metric.font("dialog.loyalty", 13), weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
                     .frame(width: Metric.size("dialog.loyaltyWidth", 34), height: Metric.size("dialog.loyaltyHeight", 22))
-                    .background(LoyaltyShape().fill(off ? Color.gray.opacity(0.5) : cost.hasPrefix("+") ? Theme.actionable.opacity(0.75)
-                                                    : cost.hasPrefix("−") ? Theme.danger.opacity(0.8) : Color.gray))
+                    .background(LoyaltyShape().fill(off ? Theme.dim.opacity(0.5) : cost.hasPrefix("+") ? Theme.actionable.opacity(0.75)
+                                                    : cost.hasPrefix("−") ? Theme.danger.opacity(0.8) : Theme.dim))
             }
             VStack(alignment: .leading, spacing: Metric.space("dialog.itemLines", 2)) {
                 Text(item.loyalty == nil ? Card.plain(item.label) : Self.withoutCost(Card.plain(item.label)))
@@ -132,7 +132,7 @@ struct ChooseAsk: View {
                         let on = picked.contains(i)
                         ItemRow(item: item)
                             .padding(Metric.space("dialog.row", 6))
-                            .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(on ? Theme.chosen.opacity(0.28) : Color.white.opacity(0.05)))
+                            .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(on ? Theme.chosen.opacity(0.28) : Theme.wash(.faint)))
                             .overlay(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).strokeBorder(on ? Theme.chosen : .clear, lineWidth: Metric.border("dialog.chosen", 1.5)))
                             .contentShape(Rectangle())
                             .onTapGesture { toggle(i, item) }
@@ -227,7 +227,7 @@ struct OrderAsk: View {
                                 .disabled(pos == rows.count - 1 || items[i].movable == false)
                         }
                         .padding(Metric.space("dialog.row", 6))
-                        .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(Color.white.opacity(0.05)))
+                        .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(Theme.wash(.faint)))
                     }
                 }
             }
@@ -329,7 +329,7 @@ struct DistributeAsk: View {
                             }
                         }
                         .padding(Metric.space("dialog.row", 6))
-                        .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(Color.white.opacity(0.05)))
+                        .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(Theme.wash(.faint)))
                     }
                 }
             }

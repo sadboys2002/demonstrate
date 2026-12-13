@@ -9,16 +9,32 @@ import SwiftUI
 //   selectable  (gold) something a prompt lets you choose
 //   chosen      (blue) what you have chosen
 //   danger      (red) attacks, losses, deleting
+//   warning     (orange) a note that doesn't block
 
 extension Theme {
     /// The fill of the main button and of chosen controls.
     static var accent: Color { token("color.base.accent", 0.45, 0.36, 0.84) }
     /// The accent as text or a glyph on a dark surface.
-    static var accentInk: Color { token("color.base.accentInk", 0.71, 0.65, 1.0) }
+    static var accentInk: Color { token("color.base.accentInk", 0.71, 0.67, 1.00) }
     /// Text on the accent fill.
-    static var onAccent: Color { token("color.base.onAccent", 1, 1, 1) }
+    static var onAccent: Color { token("color.base.onAccent", 1.00, 1.00, 1.00) }
     /// The darkest surface: wells that text is typed or listed in.
-    static var well: Color { token("color.base.well", 0.05, 0.075, 0.085) }
+    static var well: Color { token("color.base.well", 0.05, 0.06, 0.08) }
+    /// A warning that doesn't block: deck import notes, chaos on the planar die.
+    static var warning: Color { token("color.base.warning", 0.99, 0.60, 0.30) }
+
+    /// White over a surface, in five steps: every lighter fill, edge and highlight is one of these.
+    enum Wash: String { case faint, soft, medium, strong, bright }
+    static func wash(_ step: Wash) -> Color {
+        let alpha: Double = switch step { case .faint: 0.05; case .soft: 0.09; case .medium: 0.15; case .strong: 0.25; case .bright: 0.9 }
+        return Tokens.shared.color("color.wash.\(step.rawValue)", Color.white.opacity(alpha))
+    }
+    /// Black over a surface or a picture, in four steps: shadows, plates under words, scrims.
+    enum Shade: String { case soft, medium, strong, heavy }
+    static func shade(_ step: Shade) -> Color {
+        let alpha: Double = switch step { case .soft: 0.25; case .medium: 0.45; case .strong: 0.6; case .heavy: 0.85 }
+        return Tokens.shared.color("color.shade.\(step.rawValue)", Color.black.opacity(alpha))
+    }
 }
 
 extension Font {
@@ -40,7 +56,7 @@ struct Wordmark: View {
                 RoundedRectangle(cornerRadius: size * 0.12, style: .continuous)
                     .fill(LinearGradient(colors: [Theme.accentInk, Theme.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: size * 0.5, height: size * 0.7).rotationEffect(.degrees(8)).offset(x: size * 0.06)
-                    .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                    .shadow(color: Theme.shade(.medium), radius: 4, y: 2)
             }
             .frame(width: size * 0.8, height: size * 0.85)
             Text("Demonstrate").font(.display(size, .heavy)).tracking(-size * 0.03).foregroundStyle(Theme.ink)
@@ -87,17 +103,17 @@ private struct Surface: ViewModifier {
             .background {
                 switch level {
                 case .row:
-                    shape.fill(Color.white.opacity(lit ? 0.11 : 0.055))
+                    shape.fill(Theme.wash(lit ? .soft : .faint))
                 case .panel:
                     shape.fill(LinearGradient(colors: [Theme.panel.opacity(0.98), Theme.panel.opacity(0.9)], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: .black.opacity(0.35), radius: Metric.size("surface.panel.shadow", 10), y: Metric.size("surface.panel.shadowY", 4))
+                        .shadow(color: Theme.shade(.medium), radius: Metric.size("surface.panel.shadow", 10), y: Metric.size("surface.panel.shadowY", 4))
                 case .floating:
                     shape.fill(LinearGradient(colors: [Theme.panel, Theme.panel.opacity(0.96)], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: .black.opacity(0.55), radius: Metric.size("surface.floating.shadow", 30), y: Metric.size("surface.floating.shadowY", 12))
+                        .shadow(color: Theme.shade(.strong), radius: Metric.size("surface.floating.shadow", 30), y: Metric.size("surface.floating.shadowY", 12))
                 }
             }
             // a lit top edge and a dark bottom one: the surface catches light from above
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(level == .row ? 0.10 : 0.16), Color.white.opacity(0.03)],
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Theme.wash(level == .row ? .soft : .medium), Theme.wash(.faint)],
                                                        startPoint: .top, endPoint: .bottom), lineWidth: Metric.border("surface.edge", 1)))
     }
 }
@@ -143,10 +159,10 @@ struct DemoButtonStyle: ButtonStyle {
                         shape.fill(LinearGradient(colors: [Theme.accent.opacity(hover ? 1 : 0.94), Theme.accent.opacity(hover ? 0.9 : 0.8)], startPoint: .top, endPoint: .bottom))
                             .shadow(color: Theme.accent.opacity(enabled ? 0.45 : 0), radius: hover ? 9 : 5, y: 2)
                     } else {
-                        shape.fill(Color.white.opacity(hover ? 0.15 : 0.09))
+                        shape.fill(Theme.wash(hover ? .medium : .soft))
                     }
                 }
-                .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(kind == .primary ? 0.35 : 0.16), Color.white.opacity(0.04)],
+                .overlay(shape.strokeBorder(LinearGradient(colors: [Theme.wash(kind == .primary ? .strong : .medium), Theme.wash(.faint)],
                                                            startPoint: .top, endPoint: .bottom), lineWidth: Metric.border("button.edge", 1)))
                 .brightness(pressed ? -0.08 : 0)
                 .scaleEffect(pressed ? 0.98 : 1)
@@ -183,8 +199,8 @@ struct DemoToggleStyle: ToggleStyle {
             Button { configuration.isOn.toggle() } label: {
                 HStack(spacing: Metric.space("toggle.gap", 8)) {
                     ZStack {
-                        shape.fill(configuration.isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.08)))
-                        shape.strokeBorder(Color.white.opacity(configuration.isOn ? 0.3 : 0.22), lineWidth: Metric.border("toggle.edge", 1))
+                        shape.fill(configuration.isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.wash(.soft)))
+                        shape.strokeBorder(Theme.wash(.strong), lineWidth: Metric.border("toggle.edge", 1))
                         if configuration.isOn {
                             Image(systemName: "checkmark").font(.system(size: side * 0.6, weight: .heavy)).foregroundStyle(Theme.onAccent)
                         }
@@ -235,7 +251,7 @@ struct Segmented<Value: Hashable>: View {
         }
         .padding(Metric.space("segmented.inset", 2))
         .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.well.opacity(0.7)))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: Metric.border("segmented.edge", 1)))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.wash(.soft), lineWidth: Metric.border("segmented.edge", 1)))
     }
 }
 
@@ -262,9 +278,9 @@ struct PopUp<Content: View>: View {
         .padding(.horizontal, Metric.space("popUp.padX", 10))
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
         .accessibilityHidden(true)
-        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white.opacity(hover ? 0.13 : 0.08)))
+        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.wash(hover ? .medium : .soft)))
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom),
+            .strokeBorder(LinearGradient(colors: [Theme.wash(.medium), Theme.wash(.faint)], startPoint: .top, endPoint: .bottom),
                           lineWidth: Metric.border("popUp.edge", 1)))
         .overlay {
             Menu {
@@ -294,7 +310,7 @@ struct DemoFieldStyle: TextFieldStyle {
             .padding(.horizontal, Metric.space("field.padX", 10))
             .frame(minHeight: Metric.size("field.height", 28))
             .background(shape.fill(Theme.well.opacity(0.8)))
-            .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: Metric.border("field.edge", 1)))
+            .overlay(shape.strokeBorder(Theme.wash(.medium), lineWidth: Metric.border("field.edge", 1)))
     }
 }
 
@@ -325,8 +341,8 @@ struct StepControl: View {
         return Button(action: action) {
             Image(systemName: icon).font(.system(size: Metric.font("stepper.icon", 10), weight: .bold)).foregroundStyle(Theme.ink)
                 .frame(width: side, height: side)
-                .background(Circle().fill(Color.white.opacity(0.1)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: Metric.border("stepper.edge", 1)))
+                .background(Circle().fill(Theme.wash(.soft)))
+                .overlay(Circle().strokeBorder(Theme.wash(.medium), lineWidth: Metric.border("stepper.edge", 1)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -384,7 +400,7 @@ struct SeatBadge: View {
     var body: some View {
         let side = Metric.size("seatBadge", 26)
         ZStack {
-            Circle().fill(seat == 0 ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.1)))
+            Circle().fill(seat == 0 ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.wash(.soft)))
             if seat == 0 {
                 Image(systemName: "person.fill").font(.system(size: side * 0.46, weight: .semibold)).foregroundStyle(Theme.onAccent)
             } else {
@@ -406,7 +422,7 @@ struct SeatArt: View {
         let w = Metric.size("seatArt.width", 46), h = Metric.size("seatArt.height", 34)
         let shape = RoundedRectangle(cornerRadius: Metric.radius("seatArt", 8), style: .continuous)
         ZStack {
-            shape.fill(Color.white.opacity(0.06))
+            shape.fill(Theme.wash(.faint))
             if let commander, showImages {
                 PlaymatPicture(mat: .card(commander)).clipShape(shape)
             } else {
@@ -414,7 +430,7 @@ struct SeatArt: View {
             }
         }
         .frame(width: w, height: h)
-        .overlay(shape.strokeBorder(seat == 0 ? AnyShapeStyle(Theme.accentInk.opacity(0.8)) : AnyShapeStyle(Color.white.opacity(0.14)), lineWidth: Metric.border("seatArt.edge", 1)))
+        .overlay(shape.strokeBorder(seat == 0 ? AnyShapeStyle(Theme.accentInk.opacity(0.8)) : AnyShapeStyle(Theme.wash(.medium)), lineWidth: Metric.border("seatArt.edge", 1)))
         .help(commander ?? "")
         .accessibilityHidden(true)
     }
@@ -436,7 +452,7 @@ struct EmptyState: View {
 
 /// A hairline between the rows of a group.
 struct RowDivider: View {
-    var body: some View { Rectangle().fill(Color.white.opacity(0.07)).frame(height: Metric.border("group.divider", 1)) }
+    var body: some View { Rectangle().fill(Theme.wash(.soft)).frame(height: Metric.border("group.divider", 1)) }
 }
 
 /// An on/off switch, for a setting row whose name stands beside it.
@@ -444,10 +460,10 @@ struct SwitchToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         let w = Metric.size("switch.width", 36), h = Metric.size("switch.height", 20)
         return Button { withAnimation(.easeOut(duration: Metric.time("switch.move", 0.14))) { configuration.isOn.toggle() } } label: {
-            Capsule().fill(configuration.isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.14)))
+            Capsule().fill(configuration.isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.wash(.medium)))
                 .frame(width: w, height: h)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(Color.white).padding(Metric.space("switch.inset", 2)).shadow(color: .black.opacity(0.3), radius: 1, y: 1)
+                    Circle().fill(Color.white).padding(Metric.space("switch.inset", 2)).shadow(color: Theme.shade(.soft), radius: 1, y: 1)
                 }
                 .contentShape(Capsule())
         }

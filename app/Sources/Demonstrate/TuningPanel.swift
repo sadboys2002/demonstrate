@@ -46,12 +46,12 @@ struct TuningPanel: View {
             .labelsHidden()
             if tokens.overrideTarget == nil {
                 Text("This is a test run, which reads no override file, so changes can't be written. Start the app normally, or with DEMONSTRATE_TOKENS=<file>.")
-                    .font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 11)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
             }
             List(shown) { TuningRow(entry: $0) }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
                 .overlay {
-                    if shown.isEmpty { Text(changedOnly ? "Nothing is changed." : "No token matches.").foregroundStyle(.secondary) }
+                    if shown.isEmpty { Text(changedOnly ? "Nothing is changed." : "No token matches.").foregroundStyle(Theme.dim) }
                 }
             footer(tokens, shown: shown.count)
         }
@@ -64,7 +64,7 @@ struct TuningPanel: View {
         let changed = tokens.entries.filter(\.changed).count
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
-                Text("\(shown) of \(tokens.entries.count) tokens · \(changed) changed").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("\(shown) of \(tokens.entries.count) tokens · \(changed) changed").font(.system(size: 11)).foregroundStyle(Theme.dim)
                 Spacer()
                 Button("Show File") {
                     if let url = tokens.overrideTarget { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -76,7 +76,7 @@ struct TuningPanel: View {
             }
             if let url = tokens.overrideTarget {
                 Text("Changes go to \((url.path as NSString).abbreviatingWithTildeInPath). Keep them with design/tokens-keep.sh, then design/tokens-push.sh sends them to Penpot.")
-                    .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             if let problem = tokens.problem {
                 Text(problem).font(.system(size: 10)).foregroundStyle(.red).lineLimit(3).textSelection(.enabled)
@@ -99,7 +99,7 @@ struct TuningRow: View {
                 Text(entry.name).font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(entry.changed ? Color.accentColor : Color.primary).lineLimit(1)
                 if !entry.description.isEmpty {
-                    Text(entry.description).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(entry.description).font(.system(size: 10)).foregroundStyle(Theme.dim).lineLimit(1)
                 }
             }
             .help(entry.description)

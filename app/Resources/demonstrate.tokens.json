@@ -222,32 +222,32 @@
         "accentInk": {
           "$description": "The accent as text or a glyph on a dark surface (Theme.accentInk)",
           "$type": "color",
-          "$value": "#B5A6FF"
+          "$value": "#B4ABFE"
         },
         "actionable": {
           "$description": "Something you can play or do now (Theme.actionable)",
           "$type": "color",
-          "$value": "#5CC785"
+          "$value": "#5FCF83"
         },
         "chosen": {
           "$description": "Something you have picked; blockers (Theme.chosen)",
           "$type": "color",
-          "$value": "#61A8FF"
+          "$value": "#67AFFE"
         },
         "danger": {
           "$description": "Attackers, damage, targets on you (Theme.danger)",
           "$type": "color",
-          "$value": "#ED5C54"
+          "$value": "#F36358"
         },
         "dim": {
           "$description": "Secondary text (Theme.dim)",
           "$type": "color",
-          "$value": "#99A39E"
+          "$value": "#9FA5B0"
         },
         "ink": {
           "$description": "Main text (Theme.ink)",
           "$type": "color",
-          "$value": "#EBEDE6"
+          "$value": "#E8EBF1"
         },
         "onAccent": {
           "$description": "Text on the accent fill (Theme.onAccent)",
@@ -257,7 +257,7 @@
         "panel": {
           "$description": "Side panels and popovers (Theme.panel)",
           "$type": "color",
-          "$value": "#1C2629"
+          "$value": "#1F232A"
         },
         "panelEdge": {
           "$description": "Hairline around panels: white at 8% (Theme.panelEdge)",
@@ -267,162 +267,216 @@
         "selectable": {
           "$description": "Something a prompt lets you pick (Theme.selectable)",
           "$type": "color",
-          "$value": "#FACC4C"
+          "$value": "#FACA4B"
         },
         "table": {
           "$description": "The table behind everything (Theme.table)",
           "$type": "color",
-          "$value": "#121A1C"
+          "$value": "#14171D"
+        },
+        "warning": {
+          "$description": "Warnings that don't block: deck import notes, chaos on the planar die (Theme.warning)",
+          "$type": "color",
+          "$value": "#FC984C"
         },
         "well": {
           "$description": "The darkest surface: wells that choices sit in (Theme.well)",
           "$type": "color",
-          "$value": "#0D1316"
+          "$value": "#0D0F15"
         }
       },
       "cardBack": {
         "bottom": {
           "$description": "Face-down card, bottom of the gradient",
           "$type": "color",
-          "$value": "#2B1F17"
+          "$value": "#1E1C31"
         },
         "top": {
           "$description": "Face-down card, top of the gradient",
           "$type": "color",
-          "$value": "#4C3826"
+          "$value": "#3C385B"
         },
         "trim": {
           "$description": "Face-down card, inner border and eye mark",
           "$type": "color",
-          "$value": "#CCA86B"
+          "$value": "{color.rarity.rare}"
         }
       },
       "effect": {
         "chapter": {
           "$description": "Saga chapter banner (ChapterBanner)",
           "$type": "color",
-          "$value": "#FAD166"
+          "$value": "{color.base.selectable}"
         },
         "lifeGain": {
           "$description": "Floating +N when life goes up (LifeFloat)",
           "$type": "color",
-          "$value": "#5CE680"
+          "$value": "#5BEB8E"
         },
         "lifeLoss": {
           "$description": "Floating -N when life goes down (LifeFloat)",
           "$type": "color",
-          "$value": "#FF6159"
+          "$value": "#FF7267"
         },
         "meld": {
           "$description": "Meld rings and label (MeldBurst)",
           "$type": "color",
-          "$value": "#BF99FF"
+          "$value": "{color.base.accentInk}"
         },
         "poison": {
           "$description": "Poison counter wash and drops (PoisonFloat)",
           "$type": "color",
-          "$value": "#8CE033"
+          "$value": "#9EE340"
         }
       },
       "frame": {
         "B": {
           "$description": "Black card frame",
           "$type": "color",
-          "$value": "#5C5261"
+          "$value": "#5C5B71"
         },
         "G": {
           "$description": "Green card frame",
           "$type": "color",
-          "$value": "#529961"
+          "$value": "#499A63"
         },
         "R": {
           "$description": "Red card frame",
           "$type": "color",
-          "$value": "#C75C47"
+          "$value": "#C65B4A"
         },
         "U": {
           "$description": "Blue card frame",
           "$type": "color",
-          "$value": "#4C85C7"
+          "$value": "#4C86C6"
         },
         "W": {
           "$description": "White card frame",
           "$type": "color",
-          "$value": "#DBD4B2"
+          "$value": "#DDD5B4"
         },
         "colorless": {
           "$description": "Frame of any other colorless card",
           "$type": "color",
-          "$value": "#8C9499"
+          "$value": "#8E929B"
         },
         "land": {
           "$description": "Frame of a colorless land",
           "$type": "color",
-          "$value": "#806B57"
+          "$value": "#7F6A56"
         },
         "multi": {
           "$description": "Frame of a card of two or more colors",
           "$type": "color",
-          "$value": "#B89947"
+          "$value": "#BB9A46"
         }
       },
       "mana": {
         "B": {
           "$description": "Black mana pip",
           "$type": "color",
-          "$value": "#9E8F9E"
+          "$value": "#9795AD"
         },
         "C": {
           "$description": "Generic and colorless mana pip",
           "$type": "color",
-          "$value": "#CCCCCC"
+          "$value": "#CBCED3"
         },
         "G": {
           "$description": "Green mana pip",
           "$type": "color",
-          "$value": "#8CD199"
+          "$value": "#89D19C"
         },
         "R": {
           "$description": "Red mana pip",
           "$type": "color",
-          "$value": "#F2947A"
+          "$value": "#F49382"
         },
         "U": {
           "$description": "Blue mana pip",
           "$type": "color",
-          "$value": "#8CC2F2"
+          "$value": "#93C2F7"
         },
         "W": {
           "$description": "White mana pip",
           "$type": "color",
-          "$value": "#F5EDC7"
+          "$value": "#F5ECC6"
         }
       },
       "rarity": {
         "common": {
           "$description": "Draft: the rarity color of common cards (Draft.swift)",
           "$type": "color",
-          "$value": "#8C8C8C"
+          "$value": "#888C94"
         },
         "mythic": {
           "$description": "Draft: the rarity color of mythic rare cards (Draft.swift)",
           "$type": "color",
-          "$value": "#ED7333"
+          "$value": "#F27636"
         },
         "rare": {
           "$description": "Draft: the rarity color of rare cards (Draft.swift)",
           "$type": "color",
-          "$value": "#E3BD5C"
+          "$value": "#DFB956"
         },
         "special": {
           "$description": "Draft: the rarity color of special cards (Draft.swift)",
           "$type": "color",
-          "$value": "#B280E6"
+          "$value": "#9B8DF5"
         },
         "uncommon": {
           "$description": "Draft: the rarity color of uncommon cards (Draft.swift)",
           "$type": "color",
-          "$value": "#B2C7DB"
+          "$value": "#B7C9DE"
+        }
+      },
+      "shade": {
+        "heavy": {
+          "$description": "Black at 85%: scrims behind dialogs, dark plates (Theme.shade(.heavy))",
+          "$type": "color",
+          "$value": "#000000D9"
+        },
+        "medium": {
+          "$description": "Black at 45%: shadows, dimmed pictures (Theme.shade(.medium))",
+          "$type": "color",
+          "$value": "#00000073"
+        },
+        "soft": {
+          "$description": "Black at 25%: soft shadows (Theme.shade(.soft))",
+          "$type": "color",
+          "$value": "#00000040"
+        },
+        "strong": {
+          "$description": "Black at 60%: plates under words on pictures (Theme.shade(.strong))",
+          "$type": "color",
+          "$value": "#00000099"
+        }
+      },
+      "wash": {
+        "bright": {
+          "$description": "White at 90%: marks and words over pictures (Theme.wash(.bright))",
+          "$type": "color",
+          "$value": "#FFFFFFE6"
+        },
+        "faint": {
+          "$description": "White at 5%: the quietest fill, rows at rest (Theme.wash(.faint))",
+          "$type": "color",
+          "$value": "#FFFFFF0D"
+        },
+        "medium": {
+          "$description": "White at 15%: hovered controls, top edges (Theme.wash(.medium))",
+          "$type": "color",
+          "$value": "#FFFFFF26"
+        },
+        "soft": {
+          "$description": "White at 9%: controls at rest, hovered rows (Theme.wash(.soft))",
+          "$type": "color",
+          "$value": "#FFFFFF17"
+        },
+        "strong": {
+          "$description": "White at 25%: the strongest fill, highlights (Theme.wash(.strong))",
+          "$type": "color",
+          "$value": "#FFFFFF40"
         }
       }
     },
