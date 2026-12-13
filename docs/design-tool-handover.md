@@ -121,12 +121,13 @@ repository. The three groups in `app/Resources/demonstrate.tokens.json` are this
 - **Meld animation fixed:** it was skipped whenever the engine sent the state with the two halves
   in exile before the melded card; `Animations.events` now also reads a meld from exile.
 - **The tournament screens fill the window (2026-12-13, local):** the rounds stand side by side as match cards, and
-  "Your deck" (colors, curve, the cards) takes the rest. Ten new roles are in the token file but NOT in Penpot.
+  "Your deck" (colors, curve, the cards) takes the rest. Its eleven new roles went to Penpot on 2026-12-13.
 - **Check which Penpot file the plugin is in before any push or upload.** On 2026-12-13 it was connected in the
   `proxyforge` file, not this app's: `screens-upload.py` replaced proxyforge's Reference page (32 shapes) with this
   app's 33 screens, and `tokens-push.sh` left an inactive `Demonstrate` set of 328 tokens there before it failed.
   The stray set was removed the same day; proxyforge's Reference page still holds this app's screens and is
-  proxyforge's to restore. This app's own Penpot file has neither the six new screens nor the new tokens.
+  proxyforge's to restore. This app's own Penpot file got the 33 screens and the new tokens later that day (the
+  two tournament boards are labelled d2880a8 but show the layout of 1611c92).
   `penpot-mcp.py code` now refuses any file but this app's (by file id, the one `tokens-pull.sh` reads), which
   covers the push, the upload and the component sheet; `PENPOT_FILE_ID=any` turns the check off. A script that
   throws in Penpot now also ends the client with exit 1 (it used to exit 0).
