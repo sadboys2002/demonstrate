@@ -112,8 +112,15 @@ repository. The three groups in `app/Resources/demonstrate.tokens.json` are this
 
 - **The tuning panel hasn't been operated by hand.** Its sliders, color wells, step menus and the Design menu item
   were checked only through snapshots and `DEMONSTRATE_TUNE_SET`. The user is trying it in the installed app.
-- **Not seen at their new sizes:** the tournament screens and the game-over, eliminated and engine-error overlays
-  have no snapshot.
+- **Seen on 2026-12-13, looked right:** the tournament screens (round 1, over), the game-over, out-of-the-game and
+  engine-error overlays, and the import sheet's warnings are now pictures of `design/snap-screens.py` (33 in all,
+  about fifteen minutes). `design/snap-motion.py` records the animations a still can't show (life lost and gained,
+  poison, a Saga's chapter, a card turning over, a meld, the planar die's two glows) as `build/motion/<name>.gif`,
+  with the app's new script steps `{"frames": ...}` and `{"roll": ...}`. A board for a script is always given whole
+  (`board(...)` in snap-screens): Forge crashes on one without the turn and the active player.
+- **Meld animation fixed (local, not pushed):** it was skipped whenever the engine sent the state with the two halves
+  in exile before the melded card; `Animations.events` now also reads a meld from exile.
+- **The tournament screens are sparse:** the lower half of the window is empty. Not changed; the user's call.
 - **The component sheet's sizing helper** (`value()` in `component-sheet.js`) reads plain values and whole-value
   aliases only, so a token given as arithmetic would size the sheet's fixed-position shapes wrongly. No token uses
   arithmetic today.

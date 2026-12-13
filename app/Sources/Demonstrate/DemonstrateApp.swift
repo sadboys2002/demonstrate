@@ -744,6 +744,9 @@ final class DebugPilot {
     //   {"emote": "👋"}                          show an emote of mine (the opponents may answer)
     //   {"emotes": "/path.json"}                 write this game's emotes so far, [[player id, emoji], ...]
     //   {"animations": "/path.json"}             write this game's animations so far, [{"player"|"card", "life"|"poison"|...}]
+    //   {"frames": "/dir/name", "count": 16, "every": 0.12}   a run of pictures name-01.png on, while the steps carry on;
+    //                                            "on": "animation" starts it when an animation plays ("wait": seconds, default 30)
+    //   {"roll": "Chaos"}                        show a sample planar die roll (Chaos, Planeswalk or Blank)
     //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
 
     /// Set by a {"manual": true} step: from then on real questions stay up for whoever is driving the window.
@@ -775,6 +778,22 @@ final class DebugPilot {
             lastKey = key
             if p.okEnabled { engine.ok() } else if let me = s.me, p.selectablePlayers.contains(me) { engine.click(player: me) }
         }.store(in: &bag)
+    }
+
+    /// A run of pictures, "<prefix>-01.png" on, one every `every` seconds: at once, or from the moment an animation plays.
+    private func frames(_ prefix: String, count: Int, every: Double, onAnimation: Bool, deadline: Date, taken: Int = 0) {
+        if onAnimation, taken == 0, Animations.shared.playing.isEmpty {
+            guard Date() < deadline else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                self.frames(prefix, count: count, every: every, onAnimation: true, deadline: deadline)
+            }
+            return
+        }
+        Self.snapshot(to: String(format: "%@-%02d.png", prefix, taken + 1))
+        guard taken + 1 < count else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + every) {
+            self.frames(prefix, count: count, every: every, onAnimation: false, deadline: deadline, taken: taken + 1)
+        }
     }
 
     private func step(_ steps: ArraySlice<[String: Any]>, _ engine: Engine) {
@@ -864,6 +883,13 @@ final class DebugPilot {
             delay = secs
         } else if let path = step["snapshot"] as? String {
             Self.snapshot(to: path)
+        } else if let prefix = step["frames"] as? String {
+            // the steps carry on meanwhile: this only starts the run of pictures
+            frames(prefix, count: step["count"] as? Int ?? 16, every: step["every"] as? Double ?? 0.12,
+                   onAnimation: step["on"] as? String == "animation", deadline: Date().addingTimeInterval(step["wait"] as? Double ?? 30))
+            delay = 0.05
+        } else if let result = step["roll"] as? String {
+            engine.rolled(result)
         } else if step["quit"] != nil {
             NSApp.terminate(nil)
         }

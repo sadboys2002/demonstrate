@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Takes a 2x picture of every screen of the app, for the Reference page in Penpot (design/screens-upload.py).
 
-It runs the app with its test hooks (DEMONSTRATE_SNAPSHOT, _SCRIPT, _MENU, _IMPORT, _PLANECHASE, _DRAFT); the
+It runs the app with its test hooks (DEMONSTRATE_SNAPSHOT, _SCRIPT, _MENU, _IMPORT, _PLANECHASE, _DRAFT, _DRAFT_TOURNAMENT); the
 app's behaviour doesn't change. Each picture goes to build/screens/<name>.png, and build/screens/screens.json lists
 them with a title, in order, with the build's version and the date.
 
 usage: design/snap-screens.py [--app <binary>] [name ...]
   --app   the app to run (default app/.build/release/Demonstrate; build it first with `swift build -c release`)
   names   only these screens (default all); see SCREENS below
-Takes about nine minutes for all of them. A picture is never of the loading screen: the app waits for the card pool. Test runs leave your settings and decks alone (Prefs.testRun)."""
+Takes about fifteen minutes for all of them. A picture is never of the loading screen: the app waits for the card pool. Test runs leave your settings and decks alone (Prefs.testRun)."""
 import datetime, json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,8 +27,16 @@ BOARD = {"setup": [
     "p2library=" + ";".join(["Swamp"] * 20), "p3library=" + ";".join(["Plains"] * 20)]}
 
 
-def game(*steps, tiles="art"):
-    return [{"tiles": tiles}, BOARD, {"sleep": 4}, *steps, {"quit": True}]
+def board(**changed):
+    """The fixed board with some of its lines changed: board(p1life="1", p0hand="Flame Rift"). A board is always given
+    whole: Forge can't apply one without the turn and the active player."""
+    lines = dict(l.split("=", 1) for l in BOARD["setup"])
+    lines.update(changed)
+    return {"setup": [f"{k}={v}" for k, v in lines.items()]}
+
+
+def game(*steps, tiles="art", start=BOARD):
+    return [{"tiles": tiles}, start, {"sleep": 4}, *steps, {"quit": True}]
 
 
 def snap(name):
@@ -47,6 +55,7 @@ SCREENS = [
     ("menu-playmats", "Menu: Manage > Playmats", ("window", {"DEMONSTRATE_MENU": "playmats"}, 20)),
     ("menu-settings", "Menu: Settings", ("window", {"DEMONSTRATE_MENU": "settings"}, 20)),
     ("import", "Deck import", ("window", {"DEMONSTRATE_IMPORT": "@deck"}, 20)),
+    ("import-warnings", "Deck import: warnings", ("window", {"DEMONSTRATE_IMPORT": "@warnings"}, 20)),
     ("game", "Game: main phase (illustrated cards)", ("script", {}, game(snap("game")))),
     ("game-scan", "Game: card scans", ("script", {}, game(snap("game-scan"), tiles="scan"))),
     ("game-text", "Game: text-only cards", ("script", {}, game(snap("game-text"), tiles="text"))),
@@ -62,12 +71,28 @@ SCREENS = [
     ("emote", "Emote", None),                        # taken by "stack"
     *[(f"ask-{k}", f"Question: {k}", ("script", {}, game({"ask": k}, {"sleep": 1.5}, snap(f"ask-{k}"))))
       for k in ("choose", "distribute", "order", "confirm", "input")],
+    # I win: one spell takes the three opponents' last life
+    ("game-over", "Game over", ("script", {}, game(
+        {"card": "Flame Rift", "of": 0}, {"sleep": 1}, {"ok": True}, {"sleep": 1}, {"ok": True}, {"sleep": 3}, snap("game-over"),
+        start=board(p1life="1", p2life="1", p3life="1", p0hand="Flame Rift")))),
+    # I concede; the opponents have nothing to attack with, so their game is still going when the picture is taken
+    ("eliminated", "Out of the game", ("script", {}, game(
+        {"send": {"t": "concede"}}, {"sleep": 1.5}, snap("eliminated"),
+        start=board(p1battlefield="Island;Island", p2battlefield="Swamp;Mountain", p3battlefield="Plains",
+                    p1library=";".join(["Island"] * 60), p2library=";".join(["Swamp"] * 60), p3library=";".join(["Plains"] * 60))))),
+    ("engine-error", "The engine hit an error", ("script", {}, game({"send": {"t": "crashTest"}}, {"sleep": 2}, snap("engine-error")))),
     ("planechase", "Planechase", ("script", {"DEMONSTRATE_PLANECHASE": "1"}, [{"sleep": 4}, snap("planechase"), {"quit": True}])),
     ("draft-lobby", "Menu: Play > Draft", ("window", {"DEMONSTRATE_DRAFT": "chooser"}, 28)),
     ("draft-pick", "Booster Draft: picking, four picks in", ("window", {
         "DEMONSTRATE_DRAFT": "set:DOM", "DEMONSTRATE_DRAFT_SEED": "11", "DEMONSTRATE_DRAFT_PICKS": "4"}, 40)),
     ("draft-deck", "Booster Draft: deck builder", ("window", {
         "DEMONSTRATE_DRAFT": "set:DOM", "DEMONSTRATE_DRAFT_SEED": "11", "DEMONSTRATE_DRAFT_PICKS": "all"}, 60)),
+    ("tournament", "Booster Draft: tournament, round 1", ("window", {
+        "DEMONSTRATE_DRAFT": "set:DOM", "DEMONSTRATE_DRAFT_SEED": "11", "DEMONSTRATE_DRAFT_PICKS": "all",
+        "DEMONSTRATE_DRAFT_TOURNAMENT": "start"}, 75)),
+    ("tournament-over", "Booster Draft: tournament, over", ("window", {
+        "DEMONSTRATE_DRAFT": "set:DOM", "DEMONSTRATE_DRAFT_SEED": "11", "DEMONSTRATE_DRAFT_PICKS": "all",
+        "DEMONSTRATE_DRAFT_TOURNAMENT": "all"}, 150)),
 ]
 
 
@@ -80,7 +105,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="screens-")
     decks = sorted(f for f in os.listdir(os.path.join(ROOT, "decks")) if f.endswith(".dck"))
-    sub = {"@deck": os.path.join(ROOT, "decks", decks[0])}
+    sub = {"@deck": os.path.join(ROOT, "decks", decks[0]), "@warnings": os.path.join(ROOT, "design/fixtures/import-warnings.txt")}
     base = dict(os.environ, DEMONSTRATE_ROOT=ROOT)
     for k in [k for k in base if k.startswith("DEMONSTRATE_") and k != "DEMONSTRATE_ROOT"]:
         del base[k]
@@ -137,4 +162,5 @@ def main():
     print(f"{len(listed)} pictures in {os.path.relpath(OUT, ROOT)}/ (screens.json lists them)")
 
 
-main()
+if __name__ == "__main__":
+    main()

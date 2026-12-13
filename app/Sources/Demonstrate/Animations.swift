@@ -105,6 +105,11 @@ final class Animations: ObservableObject {
         // into it vanishes too: such a card only counts beside a melded one)
         var vanished: [Int: [Card]] = [:]   // controller -> cards
         for (id, (c, ctl)) in oldField where !anywhere.contains(id) { vanished[ctl, default: []].append(c) }
+        // a meld exiles its two halves first, and the engine may send that state on its own: then the melded card comes
+        // from exile, under the id of one half, while the other half leaves exile for nowhere
+        let oldExile = Dictionary(old.players.flatMap { p in p.exile.map { ($0.id, ($0, p.id)) } }, uniquingKeysWith: { a, _ in a })
+        var vanishedExile: [Int: [Card]] = [:]   // whose exile -> cards
+        for (id, (c, owner)) in oldExile where !anywhere.contains(id) { vanishedExile[owner, default: []].append(c) }
 
         for p in new.players {
             for c in p.battlefield {
@@ -122,6 +127,10 @@ final class Animations: ObservableObject {
                     } else {
                         out.append((.card(c.id), .flip))
                     }
+                } else if let (o, owner) = oldExile[c.id], o.name != c.name, !c.faceDown, !c.token,
+                          let gone = vanishedExile[owner]?.first {
+                    vanishedExile[owner]?.removeFirst()
+                    out.append((.card(c.id), .meld([o.name, gone.name])))
                 } else if !old.players.contains(where: { pl in (pl.hand + pl.graveyard + pl.exile + pl.command).contains { $0.id == c.id } }),
                           !old.stack.contains(where: { $0.source == c.id }),
                           let gone = vanished[p.id], gone.count >= 2, !c.token {
