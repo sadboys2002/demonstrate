@@ -15,7 +15,7 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 - **`design/penpot-mcp.py`** is a small client for that server: `list`, `call <tool> '<json>'`, and
   `code <file.js | ->` to run Plugin API JavaScript. A session can use it even if the `penpot` tools aren't loaded.
 
-## Done (pushed up to 627d09d on 2026-12-12; anything later is local)
+## Done (pushed up to dd5856c on 2026-12-12; anything later is local)
 
 | Phase | What | Commit |
 |---|---|---|
@@ -33,18 +33,18 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | Restyle | The clean modern look from the design critique: `Style.swift` (accent color, button hierarchy, the app's own pop-up, segmented, switch, stepper and field, surfaces with depth), the menu, Commander setup, Settings and the game's side column rebuilt on it; text floor of 11; `design/brand-guide.py` writes `docs/brand-guide.html` | 88c19e7 |
 | Restyle, the rest | Commander art on the seat rows (the engine sends each precon's commanders), the turn strip in five parts, larger zone counts, the draft panes as cards, the whole pop-up clickable (found by clicking it), `DEMONSTRATE_SEATS`, a Controls section on the component sheet | ca41666 |
 | Pop-ups clicked | Every pop-up opened and a choice made by hand in a test copy (seat decks, both playmat menus, practice opponent, import commander and second commander, a question's value list); the chosen item had two ticks, now one; `{"ask": "pick"}` shows a sample question with a value list | 4afcdab |
-| One palette | Every color a step of one neutral family or of six hues; a warning orange; `Theme.wash` and `Theme.shade` in place of 89 ad-hoc white and black opacities; no system colors; three aliases (Saga chapter, meld, card-back trim); a violet card back; test runs open at 1280 × 800 so reference pictures match across displays | this commit |
+| One palette | Every color a step of one neutral family or of six hues; a warning orange; `Theme.wash` and `Theme.shade` in place of 89 ad-hoc white and black opacities; no system colors; three aliases (Saga chapter, meld, card-back trim); a violet card back; test runs open at 1280 × 800 so reference pictures match across displays | dd5856c |
 
 - **The token file** holds 874 tokens: 50 colors, 774 roles and 50 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
   at the last pull (2026-12-12).
-- **The installed app** in `~/Applications/Demonstrate.app` is version 4afcdab, with everything up to the pop-up fix
+- **The installed app** in `~/Applications/Demonstrate.app` is version dd5856c, with everything up to the single palette
   (Stats and the new look included). The copy it replaced is in the Trash.
 - **Penpot's Mockups page** is the user's: a blank 1280 × 800 board ("Screen name") and a board of notes. No script
   clears it. The user draws new screens there for Claude to build; read a board with the MCP tools (its shapes, the
   tokens they are bound to, and an exported picture) and build the SwiftUI view from it with `Theme` and `Metric`.
-- **Penpot's Reference page** was retaken at 627d09d (2026-12-12): 27 screens, nine of them the main menu's pages.
-  The Components page was redrawn at ca41666, with a Controls section.
+- **Penpot's Reference page** was retaken at dd5856c (2026-12-12): 27 screens, nine of them the main menu's pages.
+  The Components page was redrawn at dd5856c, with a Controls section.
 - **Checked each time:** snapshot comparisons, a live override that changed the running app and reverted exactly, and
   a pull that matched the repo after each push.
 
@@ -106,6 +106,7 @@ Either way:
 - **Pushed once, on the user's say-so:** on 2026-12-12 the user had all 45 local commits on `main` pushed to the
   Forgejo remote, up to 627d09d (this work and the other chats' draft mode, Planechase, playmats, emotes, animations
   and keyword icons). That was a one-time go-ahead: commits after 627d09d wait for the user's testing again.
+  The user then had 5fb9fab (this file) and dd5856c (the single palette) pushed the same day, each on request.
 - Not tokenized, on purpose: opacities, dash patterns, rotation angles, sparkle and drop math, AI emote pacing, the
   window's minimum size, and the draft card face's sizes that scale with the card's width.
 
@@ -115,7 +116,7 @@ Either way:
   touch the ai-lab worktree.
 - Commit only your own files, by path. End each message with the co-author line your own session gives you.
 - **Never push** unless the user says so in that chat: nothing goes up until the user has tested it. The push of
-  2026-12-12 covered the commits up to 627d09d only.
+  2026-12-12 covered the commits up to 627d09d only; 5fb9fab and dd5856c went up later that day, each asked for.
 - Check `git status` before editing `Draft.swift`, `Engine.swift` or `DemonstrateApp.swift`: another chat may have
   them open.
 - Don't sign up for or install anything that needs an account without asking.
@@ -123,7 +124,7 @@ Either way:
 ## Prompt for the new chat
 
 > Continue the Demonstrate design-tool work. Read `docs/design-tool-handover.md` first, then `docs/design-tool-plan.md`.
-> Every phase of the plan is done and pushed (up to 627d09d): tokens for the whole app, the Penpot sync, the reference
+> Every phase of the plan is done and pushed (up to dd5856c): tokens for the whole app, the Penpot sync, the reference
 > screens and component sheet, the 10-step type scale, the in-app tuning panel and the restyle. Penpot runs at
 > penpot.lab.orb.local. The local Penpot MCP server is `npx -y @penpot/mcp@2.20.0`; check it's running, and ask me to
 > connect the plugin if `design/penpot-mcp.py list` or a push fails. Follow the house rules in the handover: stay on
