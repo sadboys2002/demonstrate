@@ -15,7 +15,7 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 - **`design/penpot-mcp.py`** is a small client for that server: `list`, `call <tool> '<json>'`, and
   `code <file.js | ->` to run Plugin API JavaScript. A session can use it even if the `penpot` tools aren't loaded.
 
-## Done (all commits local, none pushed)
+## Done (pushed up to 627d09d on 2026-12-12; anything later is local)
 
 | Phase | What | Commit |
 |---|---|---|
@@ -32,16 +32,18 @@ A handover for a new chat. The full plan, with findings and test results, is in 
 | Menu | The main menu (`MainMenu.swift`) in place of the lobby: Play, Stats, Manage, Settings in a right-hand pane, with `menu.*` tokens; the sheet's lobby section redrawn as the menu pane; nine menu screens in `snap-screens.py` | 7d1580f |
 | Restyle | The clean modern look from the design critique: `Style.swift` (accent color, button hierarchy, the app's own pop-up, segmented, switch, stepper and field, surfaces with depth), the menu, Commander setup, Settings and the game's side column rebuilt on it; text floor of 11; `design/brand-guide.py` writes `docs/brand-guide.html` | 88c19e7 |
 | Restyle, the rest | Commander art on the seat rows (the engine sends each precon's commanders), the turn strip in five parts, larger zone counts, the draft panes as cards, the whole pop-up clickable (found by clicking it), `DEMONSTRATE_SEATS`, a Controls section on the component sheet | ca41666 |
+| Pop-ups clicked | Every pop-up opened and a choice made by hand in a test copy (seat decks, both playmat menus, practice opponent, import commander and second commander, a question's value list); the chosen item had two ticks, now one; `{"ask": "pick"}` shows a sample question with a value list | 4afcdab |
 
 - **The token file** holds 864 tokens: 40 colors, 774 roles and 50 scale steps. Type sizes, spacing and radii point at
   a primitive, e.g. `font.help` = `{scale.font.11}`. Penpot's "Demonstrate" set matched the repo file byte for byte
   at the last pull (2026-12-12).
-- **The installed app** in `~/Applications/Demonstrate.app` is version 4afcdab, with everything up to the restyle
+- **The installed app** in `~/Applications/Demonstrate.app` is version 4afcdab, with everything up to the pop-up fix
   (Stats and the new look included). The copy it replaced is in the Trash.
 - **Penpot's Mockups page** is the user's: a blank 1280 × 800 board ("Screen name") and a board of notes. No script
   clears it. The user draws new screens there for Claude to build; read a board with the MCP tools (its shapes, the
   tokens they are bound to, and an exported picture) and build the SwiftUI view from it with `Theme` and `Metric`.
-- **Penpot's Reference page** was retaken at 7d1580f: 27 screens, nine of them the main menu's pages.
+- **Penpot's Reference page** was retaken at 627d09d (2026-12-12): 27 screens, nine of them the main menu's pages.
+  The Components page was redrawn at ca41666, with a Controls section.
 - **Checked each time:** snapshot comparisons, a live override that changed the running app and reverted exactly, and
   a pull that matched the repo after each push.
 
@@ -100,7 +102,9 @@ Either way:
 - **The component sheet's sizing helper** (`value()` in `component-sheet.js`) reads plain values and whole-value
   aliases only, so a token given as arithmetic would size the sheet's fixed-position shapes wrongly. No token uses
   arithmetic today.
-- **Nothing is pushed.** Every design-tool commit waits for the user's testing.
+- **Pushed once, on the user's say-so:** on 2026-12-12 the user had all 45 local commits on `main` pushed to the
+  Forgejo remote, up to 627d09d (this work and the other chats' draft mode, Planechase, playmats, emotes, animations
+  and keyword icons). That was a one-time go-ahead: commits after 627d09d wait for the user's testing again.
 - Not tokenized, on purpose: opacities, dash patterns, rotation angles, sparkle and drop math, AI emote pacing, the
   window's minimum size, and the draft card face's sizes that scale with the card's width.
 
@@ -109,7 +113,8 @@ Either way:
 - Several chats share `/Volumes/ExDev/demonstrate`. Stay on `main` and never switch branches, stash or reset. Don't
   touch the ai-lab worktree.
 - Commit only your own files, by path. End each message with the co-author line your own session gives you.
-- **Never push:** nothing goes up until the user has tested it.
+- **Never push** unless the user says so in that chat: nothing goes up until the user has tested it. The push of
+  2026-12-12 covered the commits up to 627d09d only.
 - Check `git status` before editing `Draft.swift`, `Engine.swift` or `DemonstrateApp.swift`: another chat may have
   them open.
 - Don't sign up for or install anything that needs an account without asking.
@@ -117,8 +122,8 @@ Either way:
 ## Prompt for the new chat
 
 > Continue the Demonstrate design-tool work. Read `docs/design-tool-handover.md` first, then `docs/design-tool-plan.md`.
-> Every phase of the plan is done and committed locally: tokens for the whole app, the Penpot sync, the reference
-> screens and component sheet, the 10-step type scale and the in-app tuning panel. Penpot runs at
+> Every phase of the plan is done and pushed (up to 627d09d): tokens for the whole app, the Penpot sync, the reference
+> screens and component sheet, the 10-step type scale, the in-app tuning panel and the restyle. Penpot runs at
 > penpot.lab.orb.local. The local Penpot MCP server is `npx -y @penpot/mcp@2.20.0`; check it's running, and ask me to
 > connect the plugin if `design/penpot-mcp.py list` or a push fails. Follow the house rules in the handover: stay on
 > main, commit only your files, never push.
