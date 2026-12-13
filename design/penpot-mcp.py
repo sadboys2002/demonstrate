@@ -2,10 +2,19 @@
 """A small client for the local Penpot MCP server (npx -y @penpot/mcp@2.20.0, see docs/design-tool-plan.md), for
 scripts and for Claude sessions that started before the server was registered. The Penpot MCP plugin must be open
 and connected in the Penpot file.
-usage: penpot-mcp.py list | penpot-mcp.py call <tool> '<json args>' | penpot-mcp.py code <file.js | ->"""
+usage: penpot-mcp.py list | penpot-mcp.py call <tool> '<json args>' | penpot-mcp.py code <file.js | ->
+
+`code` refuses to run unless the plugin is connected in this app's own Penpot file: the plugin acts on whatever file
+it was opened in, and a push or an upload into another project's file overwrites that project's work (it happened
+once, to proxyforge's). So tokens-push.sh, screens-upload.py and component-sheet.js are all covered: each starts
+with `code`. PENPOT_FILE_ID picks another file, as in tokens-pull.sh; PENPOT_FILE_ID=any turns the check off."""
 import json, os, sys, urllib.request
 
 URL = os.environ.get("PENPOT_MCP_URL", "http://localhost:4401/mcp")
+FILE_ID = os.environ.get("PENPOT_FILE_ID", "a2940bc6-1b97-802d-8009-160a22243be9")   # Demonstrate's file
+GUARD = ('if (penpot.currentFile.id !== %s) throw new Error("The Penpot plugin is connected in the file \\"" + '
+         'penpot.currentFile.name + "\\" (" + penpot.currentFile.id + "), not in Demonstrate\'s. Nothing was changed. '
+         'Open the plugin in the Demonstrate file and run this again."); ' % json.dumps(FILE_ID))
 HDR = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
 sid = None
 nid = 0
@@ -49,14 +58,17 @@ if cmd == "list":
         print("==", t["name"], "\n", t.get("description", "")[:1500], "\n", json.dumps(t.get("inputSchema", {}))[:800])
 else:
     if cmd == "code":
-        tool, args = "execute_code", {"code": sys.stdin.read() if sys.argv[2] == "-" else open(sys.argv[2]).read()}
+        js = sys.stdin.read() if sys.argv[2] == "-" else open(sys.argv[2]).read()
+        tool, args = "execute_code", {"code": js if FILE_ID == "any" else GUARD + js}   # one line: line numbers hold
     else:
         tool, args = sys.argv[2], json.loads(sys.argv[3] if len(sys.argv) > 3 else "{}")
     r = rpc("tools/call", {"name": tool, "arguments": args})
     if "error" in r:
         print("ERROR", json.dumps(r["error"]))
         sys.exit(1)
-    if r.get("result", {}).get("isError"):
+    # the server reports a script that threw as ordinary text, not as an error: it is one
+    texts = [c.get("text", "") for c in r.get("result", {}).get("content", []) if c.get("type") == "text"]
+    if r.get("result", {}).get("isError") or any(t.startswith("Tool execution failed") for t in texts):
         for c in r["result"].get("content", []):
             print(c.get("text", ""), file=sys.stderr)
         sys.exit(1)

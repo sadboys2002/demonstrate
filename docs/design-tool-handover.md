@@ -118,15 +118,18 @@ repository. The three groups in `app/Resources/demonstrate.tokens.json` are this
   poison, a Saga's chapter, a card turning over, a meld, the planar die's two glows) as `build/motion/<name>.gif`,
   with the app's new script steps `{"frames": ...}` and `{"roll": ...}`. A board for a script is always given whole
   (`board(...)` in snap-screens): Forge crashes on one without the turn and the active player.
-- **Meld animation fixed (local, not pushed):** it was skipped whenever the engine sent the state with the two halves
+- **Meld animation fixed:** it was skipped whenever the engine sent the state with the two halves
   in exile before the melded card; `Animations.events` now also reads a meld from exile.
 - **The tournament screens fill the window (2026-12-13, local):** the rounds stand side by side as match cards, and
   "Your deck" (colors, curve, the cards) takes the rest. Ten new roles are in the token file but NOT in Penpot.
 - **Check which Penpot file the plugin is in before any push or upload.** On 2026-12-13 it was connected in the
   `proxyforge` file, not this app's: `screens-upload.py` replaced proxyforge's Reference page (32 shapes) with this
   app's 33 screens, and `tokens-push.sh` left an inactive `Demonstrate` set of 328 tokens there before it failed.
-  Neither was undone yet; this app's own Penpot file has neither the six new screens nor the new tokens. Neither
-  script checks the file's name: it should.
+  The stray set was removed the same day; proxyforge's Reference page still holds this app's screens and is
+  proxyforge's to restore. This app's own Penpot file has neither the six new screens nor the new tokens.
+  `penpot-mcp.py code` now refuses any file but this app's (by file id, the one `tokens-pull.sh` reads), which
+  covers the push, the upload and the component sheet; `PENPOT_FILE_ID=any` turns the check off. A script that
+  throws in Penpot now also ends the client with exit 1 (it used to exit 0).
 - **The component sheet's sizing helper** (`value()` in `component-sheet.js`) reads plain values and whole-value
   aliases only, so a token given as arithmetic would size the sheet's fixed-position shapes wrongly. No token uses
   arithmetic today.
