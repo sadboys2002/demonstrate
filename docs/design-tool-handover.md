@@ -94,6 +94,20 @@ Either way:
   `DEMONSTRATE_TUNE_SET="name=value;name=value"` makes changes the panel's way, and a snapshot also writes
   `<name>.tuning.png` when the panel is open.
 
+## The palette is shared with the suite (2026-12-13)
+
+demonstrate is one app of a suite; proxyforge wears the same look. The colors both use (`color.base.*`,
+`color.wash.*`, `color.shade.*`) are stated once, in `/Volumes/ExDev/dev-ui/suite.tokens.json`, its own small
+repository. The three groups in `app/Resources/demonstrate.tokens.json` are this app's copy.
+
+- **Don't change those three groups here.** Change the palette in `dev-ui`, then run
+  `python3 /Volumes/ExDev/dev-ui/suite-sync.py --all`, which writes it into every app's token file (values and
+  types only; the descriptions here stay), then `python3 design/brand-guide.py` and a push to Penpot.
+- `python3 /Volumes/ExDev/dev-ui/suite-sync.py --check` changes nothing and lists any difference.
+- A color tuned in Penpot or the tuning panel that belongs to those groups goes into `dev-ui` first, or the
+  next sync puts the old value back.
+- Everything else in the token file (mana, frames, rarities, effects, sizes, spacing, type) is this app's own.
+
 ## Still open
 
 - **The tuning panel hasn't been operated by hand.** Its sliders, color wells, step menus and the Design menu item
