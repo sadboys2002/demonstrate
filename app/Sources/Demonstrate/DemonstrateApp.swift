@@ -60,6 +60,7 @@ struct DemonstrateApp: App {
                     Emotes.shared.attach(engine)
                     Animations.shared.attach(engine)
                     GameStats.shared.attach(engine)
+                    GameSummaryTracker.shared.attach(engine)
                 }
         }
         .windowResizability(.contentMinSize)
@@ -194,6 +195,7 @@ struct StatusView: View {
 
 struct GameOverOverlay: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var tracker = GameSummaryTracker.shared
 
     /// Forge ended the game for everyone at once with nobody winning.
     private var isDraw: Bool {
@@ -230,6 +232,7 @@ struct GameOverOverlay: View {
                     }
                     .frame(maxWidth: Metric.size("overlay.gameOver.linesWidth", 440), alignment: .leading)
                 }
+                if let summary = tracker.summary { SummaryBox(summary: summary) }
                 HStack(spacing: Metric.space("overlay.buttons", 10)) {
                     Button("Report a problem…") { engine.reportProblem() }
                     Button(engine.backTitle) { engine.backToLobby() }
@@ -243,9 +246,26 @@ struct GameOverOverlay: View {
     }
 }
 
+/// The game's summary for your deck (GameSummary.swift), as the screens that end a game show it: it scrolls when
+/// the window is too short for all of it.
+struct SummaryBox: View {
+    let summary: GameSummary
+
+    var body: some View {
+        ScrollView {
+            GameSummaryView(summary: summary).padding(Metric.space("summary.box", 12))
+        }
+        .frame(width: Metric.size("summary.width", 520))
+        .frame(maxHeight: Metric.size("summary.maxHeight", 400))
+        .fixedSize(horizontal: false, vertical: true)
+        .background(RoundedRectangle(cornerRadius: Metric.radius("summary.box", 12)).fill(Theme.wash(.faint)))
+    }
+}
+
 /// Shown when you are out of a game the other three are still playing.
 struct EliminatedOverlay: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var tracker = GameSummaryTracker.shared
 
     var body: some View {
         ZStack {
@@ -257,6 +277,7 @@ struct EliminatedOverlay: View {
                         .multilineTextAlignment(.center).frame(maxWidth: Metric.size("overlay.eliminated.whyWidth", 420))
                 }
                 Text("The other players are still playing.").font(.system(size: Metric.font("overlay.eliminated.note", 13))).foregroundStyle(Theme.dim)
+                if let summary = tracker.summary { SummaryBox(summary: summary) }
                 HStack(spacing: Metric.space("overlay.buttons", 10)) {
                     Button("Keep watching") { engine.watching = true }
                     Button("Report a problem…") { engine.reportProblem() }
@@ -476,8 +497,9 @@ final class DebugPilot {
                 // DEMONSTRATE_DECK=<name of a deck in decks/> puts that deck in my seat
                 DispatchQueue.main.async {
                     let mine = env["DEMONSTRATE_DECK"].flatMap { name in (engine.ourDecks + engine.myDecks).first { $0.name == name }?.path }
+                    // DEMONSTRATE_DIFFICULTY=easy|normal|hard sets the opponents' look-ahead (without it: Forge's own)
                     engine.startGame(human: mine ?? decks[from], ai: Array(decks[(from + 1)...(from + 3)]),
-                                     planechase: env["DEMONSTRATE_PLANECHASE"] == "1")
+                                     difficulty: env["DEMONSTRATE_DIFFICULTY"], planechase: env["DEMONSTRATE_PLANECHASE"] == "1")
                 }
             }.store(in: &bag)
         }
@@ -753,6 +775,7 @@ final class DebugPilot {
     //                                            ("sheet": true only opens its sheet); the dump then names its folder
     //   {"autoplay": "/dir", "every": 4}         play the game out (cards from hand, no attacks); every 4th turn a picture of the window goes
     //                                            to /dir with the attached cards listed in /dir/attached.txt; quits at the end
+    //                                            ("then": [steps] runs those once the game is over, then quits)
     //   {"tiles": "scan"}                        draw cards as "art", "scan" or "text" for this run (see TileStyle)
     //   {"inspect": "Name", "of": 0}             show that card in the inspector, as clicking it would
     //   {"emote": "👋"}                          show an emote of mine (the opponents may answer)
@@ -893,7 +916,7 @@ final class DebugPilot {
             engine.reportProblem()
             if step["sheet"] == nil { engine.saveReport(note: note) }
         } else if let dir = step["autoplay"] as? String {
-            autoplay(engine, dir: dir, every: step["every"] as? Int ?? 4)
+            autoplay(engine, dir: dir, every: step["every"] as? Int ?? 4, then: step["then"] as? [[String: Any]])
             return
         } else if step["dismiss"] != nil {
             engine.asks.removeAll { $0.id < 0 }
@@ -916,7 +939,7 @@ final class DebugPilot {
 
     /// Plays the rest of the game for me in the simplest way (play what the hand allows, never attack), and records
     /// what the table looked like.
-    private func autoplay(_ engine: Engine, dir: String, every: Int) {
+    private func autoplay(_ engine: Engine, dir: String, every: Int, then: [[String: Any]]? = nil) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         var lastKey = "", lastAct = Date.distantPast, lastShot = -1
         var tried: Set<Int> = [], triedTurn = -1
@@ -974,7 +997,12 @@ final class DebugPilot {
             if engine.gameOver || engine.crash != nil {
                 timer.invalidate()
                 shoot(s, engine.crash != nil ? "crash" : "end")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+                if let then {
+                    // "then": steps to run once the game is over (its summary has been written by then), before quitting
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.step((then + [["quit": true]])[...], engine) }
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+                }
                 return
             }
             if s.mePlayer?.lost == true, !engine.watching { engine.watching = true }
@@ -1068,6 +1096,7 @@ final class DebugPilot {
         out["gameOver"] = engine.gameOver
         out["winner"] = engine.winner ?? ""
         out["report"] = engine.lastReport?.path ?? ""
+        out["summary"] = GameSummaryTracker.shared.saved?.path ?? ""
         out["seed"] = GameJournal.shared.game?.seed ?? 0
         out["notice"] = engine.notice ?? ""
         out["log"] = engine.log.suffix(25).map { Card.plain($0.text) }

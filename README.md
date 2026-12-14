@@ -36,6 +36,32 @@ why they were out. It is a JSON file, `~/Library/Application Support/Demonstrate
 Stats…** moves it to the Trash. A run with a test hook keeps its record in memory only; `DEMONSTRATE_STATS=<file>`
 reads and writes that file instead.
 
+### The game's summary
+
+When a game is over, or when you are out of it, the screen that says so also sums the game up for your deck
+(`GameSummary.swift`):
+
+- **Tiles:** your turns, your final life, mana spent, spells cast, cards never played.
+- **Life over the game:** every player's life at the end of each turn; the heavy line is yours.
+- **Mana spent on your turns, against your lands:** one bar a turn, then the spells by kind (creatures, instants,
+  sorceries, artifacts, enchantments, planeswalkers) with the mana that went into each kind.
+- **Commander:** how often you cast it and the commander damage it dealt to each opponent; the commander damage you took.
+- **In hand and never played:** cards that were in your hand and never reached the stack or the battlefield.
+- **Damage you took:** by opponent, and the cards that dealt most of it.
+- **Biggest swings:** the largest changes of any player's life within one turn.
+
+Every game's summary is saved once, as `~/Library/Application Support/Demonstrate/summaries/<date and time> <deck>.json`
+with a page of the same name beside it (`.html`: the table, a life chart, the mana and spells turn by turn, the
+cards never played with the turn they came to hand, the damage in both directions). **Open the full summary** and
+**Show in Finder** under the summary go there. The JSON is what a later report across games would read; nothing
+adds games up yet.
+
+How it counts. A spell is an item of yours on the stack that is not an ability; its mana is the card's cost, plus
+commander tax, plus X where the game log says what X was. Mana paid into abilities is not counted, and a cost
+reduced or paid another way still counts in full. Lands are those in play at the end of each of your turns. Damage
+is read from the game log's damage lines, so life lost to anything that is not damage shows in the life chart and
+not under Damage.
+
 ### Reporting a problem
 
 **Report a problem…** saves the game you are in as a folder a chat can work from. It is in the … menu beside the
@@ -101,7 +127,7 @@ Two settings under the seats apply to all three opponents and are remembered bet
 builds `build/Demonstrate.app` (about 550 MB, a minute and a half): the app with its own Java runtime, the bridge,
 Forge's jars and card data (without Adventure mode and the music) and the test decks. It runs from anywhere, so it can
 go in `/Applications`, and needs neither this folder nor `./run.sh`. Everything it writes (Forge's preferences and
-card cache, decks you import, the engine's log, your reports) goes to `~/Library/Application Support/Demonstrate`; the first build
+card cache, decks you import, the engine's log, your reports and game summaries) goes to `~/Library/Application Support/Demonstrate`; the first build
 on a Mac copies the decks already imported with `./run.sh` there. Its settings (lobby seats, difficulty, pile-on,
 stops) are its own, apart from `./run.sh`'s. It is signed for this Mac only (ad hoc); another Mac would need it
 signed with a developer ID and notarized. It is a copy: rebuild it after changing the app, the bridge or Forge.
@@ -344,8 +370,10 @@ Deleting one moves its file to the Trash; drafts made from it stay saved.
 start a game, play itself to a turn and save a picture of its window (see `DebugPilot`).
 `DEMONSTRATE_DECK="Atraxa Superfriends [B2]"` puts a deck from `decks/` or My decks in your seat of that game.
 `DEMONSTRATE_SEED=<n>` is the seed of every game of the run (without it each game draws its own).
-`DEMONSTRATE_REPORTS=<folder>` keeps `reports/` in that folder; a run with any other hook and without this one
-writes its reports to a temporary folder, never to yours. The script step `{"report": "what happened"}` saves a
+`DEMONSTRATE_REPORTS=<folder>` keeps `reports/` and `summaries/` in that folder; a run with any other hook and
+without this one writes its reports to a temporary folder and keeps its summaries in memory, never in yours.
+`DEMONSTRATE_DIFFICULTY=easy|normal|hard` sets the opponents of the AUTOSTART game. The script step `autoplay` takes
+`"then": [steps]`, run once the game is over and before the app quits; `dump` names the summary's file. The script step `{"report": "what happened"}` saves a
 report with that note (`"sheet": true` only opens the sheet), and `dump` then names its folder and the game's seed.
 `DEMONSTRATE_IMPORT=<file>` opens the import sheet with that list, over Manage > Decks; `DEMONSTRATE_IMPORT_SAVE=1` saves it
 once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_DECKS_SHEET=1` opens Manage > Decks on the first deck.
@@ -577,6 +605,12 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   picture of the report sheet, saves a report and checks the folder has every part and that nothing went to your own
   reports; `replay` plays that report again with `report_replay.py` and checks the opening hand is the same; `board`
   sets the report's last board up in a game through `setup`. Everything goes to `build/report_test/`. About two minutes.
+- `python3 -I -u bridge/summary_test.py` checks the game's summary: `lost` has the app play a whole seeded game (the
+  script's autoplay in your seat, which never attacks and so loses), takes a picture of Game over with the summary,
+  and counts the summary's turn, result, spells, commander casts, lands, final life and damage again from the game
+  log of a report of the same game; `won` ends a game with one spell on a fixed board and checks the summary says so.
+  Both check the saved JSON and page, that the sums add up, and that nothing went to your own folders. Everything goes
+  to `build/summary_test/`. About ten minutes, a minute for `won` alone.
 - `python3 -I -u bridge/emote_test.py` drives the built app on fixed boards with the opponents reacting to every
   trigger: my wave answered by one opponent, a 20-life hit, and Wrath of God over two opponents' creatures (upset)
   beside one with none (impressed). Pictures go to `build/emote_test/`. About two minutes.

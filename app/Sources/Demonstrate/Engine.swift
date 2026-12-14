@@ -555,6 +555,7 @@ final class Engine: ObservableObject {
 
     func backToLobby() {
         GameStats.shared.leaving(state)
+        GameSummaryTracker.shared.leaving(state)
         send(["t": "quitMatch"])
         state = nil
         asks = []

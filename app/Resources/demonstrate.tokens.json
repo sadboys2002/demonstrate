@@ -180,6 +180,23 @@
           "$value": "1"
         }
       },
+      "summary": {
+        "axis": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        },
+        "line": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        },
+        "myLine": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "borderWidth",
+          "$value": "2.5"
+        }
+      },
       "surface": {
         "edge": {
           "$description": "Used in MainMenu.swift (1), Style.swift (1)",
@@ -1612,6 +1629,28 @@
           "$value": "{scale.font.12}"
         }
       },
+      "summary": {
+        "label": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "line": {
+          "$description": "Used in GameSummary.swift (3)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "title": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "value": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.18}"
+        }
+      },
       "tile": {
         "artName": {
           "$description": "Used in CardViews.swift (1)",
@@ -2227,6 +2266,23 @@
           "$description": "Used in GameView.swift (2)",
           "$type": "borderRadius",
           "$value": "{scale.radius.6}"
+        }
+      },
+      "summary": {
+        "bar": {
+          "$description": "Used in GameSummary.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.2}"
+        },
+        "box": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.12}"
+        },
+        "tile": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
         }
       },
       "tile": {
@@ -3337,6 +3393,33 @@
           "$description": "Used in GameView.swift (2)",
           "$type": "sizing",
           "$value": "250"
+        }
+      },
+      "summary": {
+        "barWidth": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "sizing",
+          "$value": "18"
+        },
+        "bars": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "sizing",
+          "$value": "44"
+        },
+        "chart": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "sizing",
+          "$value": "64"
+        },
+        "maxHeight": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "sizing",
+          "$value": "400"
+        },
+        "width": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "sizing",
+          "$value": "520"
         }
       },
       "surface": {
@@ -4918,6 +5001,58 @@
         },
         "rows": {
           "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "summary": {
+        "barGap": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "box": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "chartPad": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "links": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "rows": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "sections": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "tileLines": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "tilePadX": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "tilePadY": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "tiles": {
+          "$description": "Used in GameSummary.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.8}"
         }

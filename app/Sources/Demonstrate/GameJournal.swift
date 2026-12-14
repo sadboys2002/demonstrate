@@ -11,7 +11,7 @@ import SwiftUI
 //
 // A report is a folder, ~/Library/Application Support/Demonstrate/reports/<date-time>/ (see ProblemReport). Nothing
 // is written anywhere else and nothing is sent anywhere. DEMONSTRATE_REPORTS=<folder> keeps reports/ (and the game
-// summaries, GameSummary.swift) in that folder instead; a run with another test hook and without it writes reports
+// summaries' summaries/, GameSummary.swift) in that folder instead; a run with another test hook and without it writes reports
 // to a temporary folder, so a test never adds to the player's.
 
 /// Where the app keeps its reports and game summaries.
@@ -94,6 +94,7 @@ final class GameJournal {
         lastBoard = ""
         lastPools = ""
         lastPhase = nil
+        GameSummaryTracker.shared.begin(game)
     }
 
     /// A state arrived: its log lines, and the table and the board where they changed.
@@ -124,6 +125,7 @@ final class GameJournal {
         }
         lastState = s
         lastRaw = raw
+        GameSummaryTracker.shared.record(s)
     }
 
     // MARK: the TABLE and BOARD lines, as bridge/deck_games.py writes them
