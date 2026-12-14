@@ -1424,6 +1424,28 @@
           "$value": "{scale.font.11}"
         }
       },
+      "report": {
+        "label": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "note": {
+          "$description": "Used in GameJournal.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "text": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "title": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.15}"
+        }
+      },
       "seat": {
         "badge": {
           "$description": "Used in GameView.swift (4)",
@@ -2149,6 +2171,13 @@
         "$description": "Used in Style.swift (1)",
         "$type": "borderRadius",
         "$value": "{scale.radius.7}"
+      },
+      "report": {
+        "text": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
+        }
       },
       "scan": {
         "corner": {
@@ -3188,6 +3217,18 @@
           "$description": "Used in GameView.swift (2)",
           "$type": "sizing",
           "$value": "44"
+        }
+      },
+      "report": {
+        "textHeight": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "sizing",
+          "$value": "110"
+        },
+        "width": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "sizing",
+          "$value": "460"
         }
       },
       "scan": {
@@ -4437,7 +4478,7 @@
       },
       "overlay": {
         "buttons": {
-          "$description": "Used in DemonstrateApp.swift (1)",
+          "$description": "Used in DemonstrateApp.swift (2)",
           "$type": "spacing",
           "$value": "{scale.space.10}"
         },
@@ -4617,6 +4658,23 @@
           "$description": "Used in GameView.swift (1)",
           "$type": "spacing",
           "$value": "{scale.space.2}"
+        }
+      },
+      "report": {
+        "padding": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.20}"
+        },
+        "stack": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "textPad": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
         }
       },
       "scan": {

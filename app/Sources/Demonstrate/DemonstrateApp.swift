@@ -9,7 +9,8 @@ enum Prefs {
     static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
                             "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
                             "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT", "DEMONSTRATE_PLAYMAT", "DEMONSTRATE_PLAYMAT_OPPONENTS",
-                            "DEMONSTRATE_EMOTES", "DEMONSTRATE_DRAFT", "DEMONSTRATE_MENU", "DEMONSTRATE_SEATS"]
+                            "DEMONSTRATE_EMOTES", "DEMONSTRATE_DRAFT", "DEMONSTRATE_MENU", "DEMONSTRATE_SEATS", "DEMONSTRATE_SEED",
+                            "DEMONSTRATE_REPORTS"]
     /// The app runs under a test hook (or a settings domain named by hand).
     static let testRun: Bool = {
         let env = ProcessInfo.processInfo.environment
@@ -72,6 +73,9 @@ struct DemonstrateApp: App {
                 Divider()
                 Button("Concede Game…") { engine.confirmingConcede = true }
                     .disabled(!engine.canAct)
+                Button("Report a Problem…") { engine.reportProblem() }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(!engine.canReport)
                 Button(engine.backTitleCaps) { engine.backToLobby() }
                     .disabled(!(engine.status == .playing && (engine.gameOver || engine.state?.mePlayer?.lost == true)))
                 Divider()
@@ -163,6 +167,9 @@ struct RootView: View {
                 DispatchQueue.main.async { Tokens.shared.set(Dictionary(pairs, uniquingKeysWith: { _, new in new })) }
             }
         }
+        .sheet(isPresented: Binding(get: { engine.reporting }, set: { if !$0 { engine.closeReport() } })) {
+            ReportSheet().environmentObject(engine).demonstrateStyle().preferredColorScheme(.dark)
+        }
         .alert("Demonstrate", isPresented: Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })) {
             Button("OK") { engine.notice = nil }
         } message: {
@@ -223,9 +230,12 @@ struct GameOverOverlay: View {
                     }
                     .frame(maxWidth: Metric.size("overlay.gameOver.linesWidth", 440), alignment: .leading)
                 }
-                Button(engine.backTitle) { engine.backToLobby() }
-                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
-                    .controlSize(.large)
+                HStack(spacing: Metric.space("overlay.buttons", 10)) {
+                    Button("Report a problem…") { engine.reportProblem() }
+                    Button(engine.backTitle) { engine.backToLobby() }
+                        .keyboardShortcut(engine.reporting ? nil : .defaultAction).buttonStyle(.primary)
+                }
+                .controlSize(.large)
             }
             .padding(Metric.space("overlay.padding", 30))
             .background(RoundedRectangle(cornerRadius: Metric.radius("overlay.corner", 16)).fill(Theme.panel))
@@ -249,7 +259,8 @@ struct EliminatedOverlay: View {
                 Text("The other players are still playing.").font(.system(size: Metric.font("overlay.eliminated.note", 13))).foregroundStyle(Theme.dim)
                 HStack(spacing: Metric.space("overlay.buttons", 10)) {
                     Button("Keep watching") { engine.watching = true }
-                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
+                    Button("Report a problem…") { engine.reportProblem() }
+                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(engine.reporting ? nil : .defaultAction).buttonStyle(.primary)
                 }
                 .controlSize(.large)
             }
@@ -274,8 +285,9 @@ struct EngineErrorOverlay: View {
                 Text(detail).font(.system(size: Metric.font("overlay.error.detail", 11), design: .monospaced)).foregroundStyle(Theme.dim).lineLimit(4).textSelection(.enabled)
                 HStack {
                     Spacer()
+                    Button("Report a problem…") { engine.reportProblem() }
                     Button("Carry on") { engine.crash = nil }
-                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
+                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(engine.reporting ? nil : .defaultAction).buttonStyle(.primary)
                 }
                 .controlSize(.large)
             }
@@ -737,6 +749,8 @@ final class DebugPilot {
     //                                            confirm), or the first item or button whose text contains the words
     //   {"untilBlock": true}                     press OK until I am asked to declare blockers (gives up after 90 s)
     //   {"dump": "/path.json"}                   write the prompt, the combat and the questions that are up to a file
+    //   {"report": "what happened"}              save a report of the game with that note, as Report a problem… does
+    //                                            ("sheet": true only opens its sheet); the dump then names its folder
     //   {"autoplay": "/dir", "every": 4}         play the game out (cards from hand, no attacks); every 4th turn a picture of the window goes
     //                                            to /dir with the attached cards listed in /dir/attached.txt; quits at the end
     //   {"tiles": "scan"}                        draw cards as "art", "scan" or "text" for this run (see TileStyle)
@@ -874,6 +888,10 @@ final class DebugPilot {
             return
         } else if let path = step["dump"] as? String {
             Self.dump(engine, to: path)
+        } else if let note = step["report"] as? String {
+            // "sheet": true only opens the sheet (for a picture of it); otherwise the report is saved with that note
+            engine.reportProblem()
+            if step["sheet"] == nil { engine.saveReport(note: note) }
         } else if let dir = step["autoplay"] as? String {
             autoplay(engine, dir: dir, every: step["every"] as? Int ?? 4)
             return
@@ -1049,6 +1067,8 @@ final class DebugPilot {
         }
         out["gameOver"] = engine.gameOver
         out["winner"] = engine.winner ?? ""
+        out["report"] = engine.lastReport?.path ?? ""
+        out["seed"] = GameJournal.shared.game?.seed ?? 0
         out["notice"] = engine.notice ?? ""
         out["log"] = engine.log.suffix(25).map { Card.plain($0.text) }
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {

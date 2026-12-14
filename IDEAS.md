@@ -13,6 +13,11 @@ Left out of the draft plan (`docs/draft-mode-plan.md`, "Later, not in this plan"
 
 ## Done
 
+### Report a problem
+A button in every game and on the screens that end one saves the game as a folder a chat can work from: the seed,
+the decks, the settings, the logs, the last board and a picture of the window, with your note. See "Reporting a
+problem" in README.md.
+
 ### Deck import
 Paste or open a decklist (Moxfield, Archidekt, MTGO, Arena, plain text), check it, save it to My decks and play it
 in any seat without a restart; rename, re-import and delete. See "Importing a deck" in README.md.

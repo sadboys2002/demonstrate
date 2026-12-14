@@ -386,7 +386,7 @@ extension Engine {
         draftGame = true
         draftScreen = .tournament
         GameStats.shared.begin(mode: "draft", difficulty: aiLevel, tournament: true, myDeck: d.name)
-        send(["t": "start", "draft": ["name": d.name, "tournament": true], "difficulty": aiLevel])
+        startDraftGame(["name": d.name, "tournament": true], deck: d.name)
     }
 
     /// The lobby's AI difficulty, for draft games.
@@ -438,7 +438,16 @@ extension Engine {
         draftGame = true
         draftScreen = .builder
         GameStats.shared.begin(mode: "draft", difficulty: aiLevel, myDeck: d.name)
-        send(["t": "start", "draft": ["name": d.name, "opponent": seat], "difficulty": aiLevel])
+        startDraftGame(["name": d.name, "opponent": seat], deck: d.name)
+    }
+
+    /// Starts a draft game, seeded like every game, and opens its journal (GameJournal.swift).
+    private func startDraftGame(_ draft: [String: Any], deck: String) {
+        let seed = GameJournal.newSeed()
+        let start: [String: Any] = ["t": "start", "draft": draft, "difficulty": aiLevel, "seed": seed]
+        GameJournal.shared.begin(.init(seed: seed, mode: "draft", difficulty: aiLevel, command: start,
+                                       decks: [.init(sent: "draft:" + deck, name: deck)]))
+        send(start)
     }
 
     /// Asks Forge to build a deck from my pool; the answer comes as draftSuggestion.

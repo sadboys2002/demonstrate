@@ -78,6 +78,19 @@ final class Draft {
         return t;
     });
 
+    /**
+     * Waits until the draft commands sent so far have been answered. Listing the sets and cubes draws from the
+     * engine's dice while it reads them, on this class's own thread; a seeded game that starts in the middle of that
+     * (the app asks for the list as its menu opens) would be dealt differently from one run to the next.
+     */
+    static void settle() {
+        try {
+            WORKER.submit(() -> { }).get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception ex) {
+            System.err.println("[bridge] draft: still busy when a game started: " + ex);
+        }
+    }
+
     private static Session current;
 
     /** A draft in progress. */

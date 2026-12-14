@@ -969,8 +969,16 @@ struct PromptView: View {
             HStack(spacing: Metric.space("prompt.buttons", 8)) {
                 if state.mePlayer?.lost == true {
                     // out of the game and watching: nothing to answer, only a way out
-                    Button(engine.backTitle) { engine.backToLobby() }
+                    Button(engine.backTitle) { engine.backToLobby() }.fixedSize()
                     Spacer()
+                    Menu {
+                        Button("Report a problem…") { engine.reportProblem() }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel("More")
                 } else {
                     // Return and Escape belong to whatever is on top: a dialog, a popover, an overlay
                     Button { engine.ok() } label: {
@@ -1012,6 +1020,7 @@ struct PromptView: View {
                         }
                         Button("Pass until end of turn") { engine.endTurn() }
                         Button("Undo last action") { engine.undo() }
+                        Button("Report a problem…") { engine.reportProblem() }
                         Button("Concede game…", role: .destructive) { engine.confirmingConcede = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")

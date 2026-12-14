@@ -36,6 +36,47 @@ why they were out. It is a JSON file, `~/Library/Application Support/Demonstrate
 Stats…** moves it to the Trash. A run with a test hook keeps its record in memory only; `DEMONSTRATE_STATS=<file>`
 reads and writes that file instead.
 
+### Reporting a problem
+
+**Report a problem…** saves the game you are in as a folder a chat can work from. It is in the … menu beside the
+prompt's buttons, in the Game menu (⇧⌘R), and on the screens that end a game: Game over, You are out of the game,
+and The game engine hit an error. It asks what happened, then writes
+`~/Library/Application Support/Demonstrate/reports/<date and time>/` and shows it in the Finder:
+
+| File | What it is |
+|---|---|
+| `report.json` | the game's seed, the four decks, the difficulty and pile-on, the app's version (its commit), the turn, phase and prompt, the start message as it was sent, and your note |
+| `note.txt` | your note |
+| `game.log` | the whole game log, in the format of `bridge/deck_games.py`'s logs, with its `TABLE`, `BOARD` and `POOL` lines |
+| `state.json` | the last state the app got from the engine |
+| `bridge.log` | the engine's log (`engine/bridge.log`) |
+| `window.png` | the window as it was when you pressed the button |
+| `decks/` | a copy of each deck, `<seat> <name>.dck`, seat 0 yours |
+
+Nothing is written anywhere else, and nothing is sent anywhere. It works the same from the standalone app. Every
+game the app starts has a seed of its own for this, drawn when it starts (`GameJournal.swift`).
+
+#### Replaying a report
+
+```bash
+python3 -I -u bridge/report_replay.py latest            # or a report's folder
+python3 -I -u bridge/report_replay.py latest --info     # only what the report says
+python3 -I -u bridge/report_replay.py latest --board    # its last board, for the "setup" hook
+```
+
+- **A seeded replay.** The script sends the report's own start message (seed, difficulty, pile-on, Planechase) with
+  the decks read from the report's copies, plays the human seat by passing, stops after the report's turn
+  (`--turns N` for another), and leaves `replay.log` and `replay.stderr` in `build/report_replay/<report>/`. The deal
+  is the game's: the script checks the opening hand against the report's and says so. From the player's first play
+  on it is the same deal and another game, and an AI decision cut short by its thinking limit can also part the
+  two. To follow the reported game further, play the player's moves from `game.log` through the bridge as the tests
+  do (`combat_test.Bridge`), starting from the report's `start`.
+- **A fixed board.** `--board` prints the last state as a `setup` message (the hook the board tests use, see "Test
+  hooks"): life, battlefield with tapped permanents and counters, the hands the report could see, graveyards, exile
+  and commanders, the turn and whose it is, with the report's seed and pile-on. What it cannot carry over (tokens,
+  attachments, the stack, the libraries) is listed on stderr. Send it to a game that has started and is waiting
+  for the player, as `bridge/report_test.py board` does, and add what was left out by hand.
+
 **Play > Commander** picks a deck for you and for each opponent.
 Each menu has three groups: **My decks** (decks you imported), **Test decks** (the edge-case decks in `decks/`)
 and **Precons** (Forge's bundled Commander precons). Any deck can go in any seat, an AI's included.
@@ -60,7 +101,7 @@ Two settings under the seats apply to all three opponents and are remembered bet
 builds `build/Demonstrate.app` (about 550 MB, a minute and a half): the app with its own Java runtime, the bridge,
 Forge's jars and card data (without Adventure mode and the music) and the test decks. It runs from anywhere, so it can
 go in `/Applications`, and needs neither this folder nor `./run.sh`. Everything it writes (Forge's preferences and
-card cache, decks you import, the engine's log) goes to `~/Library/Application Support/Demonstrate`; the first build
+card cache, decks you import, the engine's log, your reports) goes to `~/Library/Application Support/Demonstrate`; the first build
 on a Mac copies the decks already imported with `./run.sh` there. Its settings (lobby seats, difficulty, pile-on,
 stops) are its own, apart from `./run.sh`'s. It is signed for this Mac only (ad hoc); another Mac would need it
 signed with a developer ID and notarized. It is a copy: rebuild it after changing the app, the bridge or Forge.
@@ -110,6 +151,7 @@ new version; the name is kept), show it in Finder, or delete it. Deleting moves 
 | `bridge/deck_games.py` | Plays N whole games with chosen decks, all AI or with a human who only passes, and reports how each one ended. See "Testing decks". |
 | `decks/` | The edge-case test decks, as Forge `.dck` files. The lobby lists them under "Test decks". |
 | `engine/user/decks/commander/` | Decks imported in the lobby ("My decks"); not in git. |
+| `bridge/report_replay.py` | Plays the game of a report again on its seed, or prints its last board. See "Replaying a report". |
 | `bridge/smoke.py` | Plays a whole game through the bridge with a scripted player. `SMOKE_PLAY=1` makes it cast spells. |
 | `engine/` | Forge's working folder: `res` links to Forge's card data; preferences, cache and `bridge.log` live here. |
 | `vendor/forge/` | Forge source checkout (GPL-3). |
@@ -301,6 +343,10 @@ Deleting one moves its file to the Trash; drafts made from it stay saved.
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
 start a game, play itself to a turn and save a picture of its window (see `DebugPilot`).
 `DEMONSTRATE_DECK="Atraxa Superfriends [B2]"` puts a deck from `decks/` or My decks in your seat of that game.
+`DEMONSTRATE_SEED=<n>` is the seed of every game of the run (without it each game draws its own).
+`DEMONSTRATE_REPORTS=<folder>` keeps `reports/` in that folder; a run with any other hook and without this one
+writes its reports to a temporary folder, never to yours. The script step `{"report": "what happened"}` saves a
+report with that note (`"sheet": true` only opens the sheet), and `dump` then names its folder and the game's seed.
 `DEMONSTRATE_IMPORT=<file>` opens the import sheet with that list, over Manage > Decks; `DEMONSTRATE_IMPORT_SAVE=1` saves it
 once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_DECKS_SHEET=1` opens Manage > Decks on the first deck.
 `DEMONSTRATE_MENU=<page>` opens the main menu on a page (`play`, `commander`, `draft`, `stats`, `manage`, `decks`,
@@ -527,6 +573,10 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   drives the built app (`app` alone runs only this part): the import sheet's check of a list with errors, a
   Moxfield list saved, listed under My decks and played, and the My decks sheet after a restart. Decks go to
   `build/import_test/`, never to your own folder.
+- `python3 -I -u bridge/report_test.py` checks Report a problem: `app` drives the built app into a seeded game, takes a
+  picture of the report sheet, saves a report and checks the folder has every part and that nothing went to your own
+  reports; `replay` plays that report again with `report_replay.py` and checks the opening hand is the same; `board`
+  sets the report's last board up in a game through `setup`. Everything goes to `build/report_test/`. About two minutes.
 - `python3 -I -u bridge/emote_test.py` drives the built app on fixed boards with the opponents reacting to every
   trigger: my wave answered by one opponent, a 20-life hit, and Wrath of God over two opponents' creatures (upset)
   beside one with none (impressed). Pictures go to `build/emote_test/`. About two minutes.

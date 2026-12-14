@@ -90,10 +90,14 @@ final class Engine: ObservableObject {
     /// Popovers and confirmations open above the table; while any is, the prompt's Return/Escape shortcuts are off.
     @Published var popovers = 0
     @Published var confirmingConcede = false
+    /// "Report a problem" (GameJournal.swift): its sheet is up; the window's picture taken as it opened; the last report saved.
+    @Published var reporting = false
+    var reportPicture: Data?
+    @Published var lastReport: URL?
     /// In a game and still playing it: what the Game menu's commands need.
     var canAct: Bool { status == .playing && !gameOver && crash == nil && state?.mePlayer?.lost != true }
     var promptHasKeys: Bool {
-        popovers <= 0 && !confirmingConcede && asks.isEmpty && crash == nil && !gameOver && notice == nil
+        popovers <= 0 && !confirmingConcede && !reporting && asks.isEmpty && crash == nil && !gameOver && notice == nil
             && (state?.mePlayer?.lost != true || watching)
     }
     private var toastSerial = 0
@@ -296,6 +300,7 @@ final class Engine: ObservableObject {
                 let s = try decoder.decode(GameState.self, from: line)
                 DispatchQueue.main.async {
                     self.state = s
+                    GameJournal.shared.record(s, raw: line)
                     if s.mePlayer?.lost == true, !self.asks.isEmpty { self.asks = [] }
                     if !s.log.isEmpty {
                         self.log.append(contentsOf: s.log)
@@ -434,7 +439,9 @@ final class Engine: ObservableObject {
     func startGame(human: String, ai: [String], difficulty: String? = nil, pileOn: Int? = nil, planechase: Bool = false) {
         prepareGame()
         draftGame = false
-        var start: [String: Any] = ["t": "start", "human": human, "ai": ai]
+        // every game is seeded, so a report of it can be played again on the same deal and the same dice
+        let seed = GameJournal.newSeed()
+        var start: [String: Any] = ["t": "start", "human": human, "ai": ai, "seed": seed]
         if let difficulty { start["difficulty"] = difficulty }
         if let pileOn { start["pileOn"] = pileOn }
         if planechase { start["planechase"] = true }
@@ -442,6 +449,8 @@ final class Engine: ObservableObject {
         let named: (String) -> String = { path in (self.myDecks + self.ourDecks).first { $0.path == path }?.name ?? path }
         GameStats.shared.begin(mode: "commander", difficulty: difficulty ?? "normal", planechase: planechase,
                                myDeck: named(human), aiDecks: ai.map(named))
+        GameJournal.shared.begin(.init(seed: seed, mode: "commander", difficulty: difficulty, pileOn: pileOn, planechase: planechase,
+                                       command: start, decks: ([human] + ai).map { .init(sent: $0, name: named($0)) }))
         send(start)
     }
 
@@ -455,6 +464,7 @@ final class Engine: ObservableObject {
         notice = nil
         watching = false
         crash = nil
+        reporting = false
         status = .starting
         dieRoll = nil
     }
@@ -550,6 +560,7 @@ final class Engine: ObservableObject {
         asks = []
         gameOver = false
         crash = nil
+        reporting = false
         status = draftGame ? .drafting : .lobby
     }
 }

@@ -267,6 +267,8 @@ public final class Main {
 
     private static void start(JsonObject cmd) {
         try {
+            // nothing else may be drawing from the dice when the seed is set (see Draft.settle)
+            Draft.settle();
             // a seeded game rolls the same every time; a game without a seed rolls as Forge does on its own
             if (cmd.has("seed")) {
                 DICE.seed(cmd.get("seed").getAsLong());
