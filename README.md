@@ -545,7 +545,10 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   creatures; Sanguine Bond and Vito with one opponent low; Court of Cunning; Swords to Plowshares with the best
   creature's controller at 40 and at 5 life; Clone with Biovisionary in play, in hand and nowhere; Expedition Map and
   Open the Gates in a deck with and without Maze's End; the lobby's pile-on dial at 0, 100 and 200% (a board's
-  `setup` takes `"pileOn"`, a board without it is at 100). Several boards run twice, on Forge's fixed rules and with the
+  `setup` takes `"pileOn"`, a board without it is at 100); and S4's `threat_*` boards, where the other opponent is
+  close to a win the table used not to read (Mechanized Production, Simic Ascendancy, Darksteel Reactor, Twenty-Toed
+  Toad, Angel of Destiny, Jace, Wielder of Mysteries with a five-card library, Approach of the Second Sun cast once).
+  Several boards run twice, on Forge's fixed rules and with the
   look-ahead. About fifteen minutes. `python3 bridge/table_stats.py [--theme poison|mill|gates] DIR...` counts, for
   the games `deck_games.py` left in a folder, how many attacks went at the opponent closest to losing and how many of
   the other players' attacks went at the deck in seat 1 by how far its theme had come; it reads the `TABLE` lines
@@ -553,7 +556,10 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   whenever one of them changes). `python3 bridge/gangup_stats.py BEFORE_DIR NOW_DIR` compares two such folders on
   the seeds both have, game by game: attacks at the player closest to losing, how many players attack one player
   between its turns, when players go out, wipes, counterspells, tutors and commander casts, errors and time, each
-  with the noise of the difference (the precon check in `docs/ai-skill-todo.md`).
+  with the noise of the difference (the precon check in `docs/ai-skill-todo.md`). `python3 bridge/threat_stats.py
+  DIR...` reads the lines games played with `TABLE_TRACE=1` write to `gSEED.stderr` (what an attacker read of a
+  player's win by a card, with and without S4's readings) and counts the attacks made with such a threat in sight and
+  how many went at that player.
 - `python3 -I -u bridge/resources_test.py` has a fixed board for each AI misplay of group C4 in `docs/open-bugs.md`
   and for C2.6 (`forge-ai-resources.patch`), with an AI opponent taking its turn against three opponents while I pass:
   Wrath of God with the creatures on the second and third opponent's side, and with two on each; Elminster in the
