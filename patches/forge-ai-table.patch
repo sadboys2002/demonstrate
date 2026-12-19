@@ -1,9 +1,9 @@
 diff --git a/forge-ai/src/main/java/forge/ai/TableRead.java b/forge-ai/src/main/java/forge/ai/TableRead.java
 new file mode 100644
-index 00000000..0009ccf1
+index 00000000..7cc2b7cb
 --- /dev/null
 +++ b/forge-ai/src/main/java/forge/ai/TableRead.java
-@@ -0,0 +1,636 @@
+@@ -0,0 +1,921 @@
 +package forge.ai;
 +
 +import java.util.ArrayList;
@@ -20,11 +20,13 @@ index 00000000..0009ccf1
 +import forge.game.card.Card;
 +import forge.game.card.CardCollection;
 +import forge.game.card.CardLists;
++import forge.game.card.CounterType;
 +import forge.game.combat.Combat;
 +import forge.game.combat.CombatUtil;
 +import forge.game.keyword.Keyword;
 +import forge.game.player.GameLossReason;
 +import forge.game.player.Player;
++import forge.game.replacement.ReplacementEffect;
 +import forge.game.spellability.SpellAbility;
 +import forge.game.trigger.Trigger;
 +import forge.game.zone.ZoneType;
@@ -32,7 +34,9 @@ index 00000000..0009ccf1
 +/**
 + * How the table stands, in one place: how close each player is to losing (life, poison counters, cards left in the
 + * library, commander damage) and how close to winning by a card that says so (Gates for Maze's End, creatures named
-+ * Biovisionary, Treasures for Revel in Riches, life for Felidar Sovereign). Every number runs from 0, nothing has
++ * Biovisionary, Treasures for Revel in Riches, life for Felidar Sovereign; since S4 of docs/ai-skill-todo.md also
++ * counters on the card itself, a win at the end of a trigger's chain, Angel of Destiny's life, a library that wins
++ * when empty, and Approach of the Second Sun once cast). Every number runs from 0, nothing has
 + * happened, to 100, the player is out or has won.
 + *
 + * The AI's choices that depend on it ask here instead of each keeping a rule of its own: whom to attack
@@ -117,15 +121,32 @@ index 00000000..0009ccf1
 +        public final boolean life;
 +        public final int need;
 +        private final String svar;
++        /** Counts of which the largest is what the win waits for (Twenty-Toed Toad: counters on it, or cards in hand). */
++        private String[] either;
++        /** Counters of this kind on the card itself are what is counted (Simic Ascendancy's growth counters); else null. */
++        private final CounterType counters;
++        /** Life is counted from here: the starting life for "15 life more than your starting life total", else 0. */
++        private final int lifeFrom;
++        /** "Eight or more artifacts with the same name as one another": the largest group of one name among these. */
++        private String ofOneName;
++        /** Read for how close an opponent is to winning only: the AI's own tutors and land drops do not follow it. */
++        private boolean threatOnly;
 +
 +        private WinPlan(final Card source, final String valid, final boolean differentNames, final boolean life,
 +                final String svar, final int need) {
++            this(source, valid, differentNames, life, svar, need, null, 0);
++        }
++
++        private WinPlan(final Card source, final String valid, final boolean differentNames, final boolean life,
++                final String svar, final int need, final CounterType counters, final int lifeFrom) {
 +            this.source = source;
 +            this.valid = valid;
 +            this.differentNames = differentNames;
 +            this.life = life;
 +            this.svar = svar;
 +            this.need = need;
++            this.counters = counters;
++            this.lifeFrom = lifeFrom;
 +        }
 +
 +        public CardCollection pieces(final Player p) {
@@ -137,13 +158,42 @@ index 00000000..0009ccf1
 +
 +        public int have(final Player p) {
 +            if (life) {
-+                return p.getLife();
++                return p.getLife() - lifeFrom;
++            }
++            if (counters != null) {
++                return source.getCounters(counters);
++            }
++            if (either != null) {
++                int most = 0;
++                for (final String count : either) {
++                    most = Math.max(most, plainCount(source, p, count));
++                }
++                return most;
++            }
++            if (ofOneName != null) {
++                int most = 0;
++                final java.util.Map<String, Integer> byName = new java.util.HashMap<>();
++                for (final Card c : CardLists.getValidCards(p.getGame().getCardsIn(ZoneType.Battlefield), ofOneName, p, source, null)) {
++                    most = Math.max(most, byName.merge(c.getName(), 1, Integer::sum));
++                }
++                return most;
 +            }
 +            if (valid != null) {
 +                final CardCollection pieces = pieces(p);
 +                return differentNames ? CardLists.getDifferentNamesCount(pieces) : pieces.size();
 +            }
-+            return source.isInPlay() ? AbilityUtils.calculateAmount(source, svar, null) : 0;
++            if (!source.isInPlay()) {
++                return 0;
++            }
++            try {
++                return AbilityUtils.calculateAmount(source, svar, null);
++            } catch (final RuntimeException e) {
++                // a count that needs a player the card doesn't have in a game played ahead: no progress read
++                if (System.getenv("TABLE_TRACE") != null) {
++                    System.err.println("TABLE_TRACE count failed: " + source + " " + svar + " controller " + source.getController() + " " + e);
++                }
++                return 0;
++            }
 +        }
 +
 +        public int progress(final Player p) {
@@ -188,6 +238,84 @@ index 00000000..0009ccf1
 +        return Integer.parseInt(compare.substring(2));
 +    }
 +
++    /**
++     * "Card.Self+counters_GE20_GROWTH" (with or without more restrictions, the number written out or an SVar of the
++     * card): the card wins at that many counters on itself. Read as a count of permanents it would say nothing until
++     * the last counter (S4 of docs/ai-skill-todo.md).
++     */
++    private static WinPlan fromOwnCounters(final Card c, final String valid) {
++        if (valid == null || valid.contains(",") || !valid.startsWith("Card.Self+")) {
++            return null;
++        }
++        for (final String r : valid.substring("Card.Self+".length()).split("\\+")) {
++            final String[] parts = r.split("_");
++            if (parts.length != 3 || !parts[0].equals("counters") || !parts[1].startsWith("GE")) {
++                continue;
++            }
++            final String number = parts[1].substring(2);
++            final String written = StringUtils.isNumeric(number) ? number : StringUtils.substringAfter(c.getSVar(number), "Number$");
++            final int need = StringUtils.isNumeric(written) ? Integer.parseInt(written) : 0;
++            return need <= 0 ? null : new WinPlan(c, null, false, false, null, need, CounterType.getType(parts[2]), 0);
++        }
++        return null;
++    }
++
++    /**
++     * The WinsGame down an ability's chain with a condition of its own: Maze's End's activated ability, and since S4
++     * the abilities of triggers too (Mechanized Production copies first and then asks for eight of one name;
++     * Gallifrey Stands for thirteen Doctors).
++     */
++    private static void fromChain(final Card c, final SpellAbility root, final List<WinPlan> found, final boolean threatOnly) {
++        for (SpellAbility sa = root; sa != null; sa = sa.getSubAbility()) {
++            if (sa.getApi() != ApiType.WinsGame) {
++                continue;
++            }
++            WinPlan plan = null;
++            if (sa.hasParam("ConditionCheckSVar")) {
++                plan = fromSVar(c, sa.getParam("ConditionCheckSVar"), atLeast(sa.getParamOrDefault("ConditionSVarCompare", "GE1")));
++            } else if (sa.hasParam("ConditionPresent")) {
++                final int need = atLeast(sa.getParamOrDefault("ConditionCompare", "GE1"));
++                if (need > 0) {
++                    plan = new WinPlan(c, sa.getParam("ConditionPresent"), false, false, null, need);
++                }
++            }
++            if (plan != null) {
++                plan.threatOnly = threatOnly;
++                found.add(plan);
++            }
++        }
++    }
++
++    /**
++     * Angel of Destiny: "if you have at least 15 life more than your starting life total, each player this attacked
++     * loses the game". A trigger that makes other players lose, waiting for a life total given by an SVar.
++     */
++    private static WinPlan fromLifeAboveStart(final Card c, final Trigger t, final Player p) {
++        final String compare = t.getParamOrDefault("SVarCompare", "");
++        final String script = c.getSVar(t.getParam("Execute"));
++        if (!script.contains("LosesGame") || script.contains("Defined$ You") || !compare.startsWith("GE")
++                || !"Count$YourLifeTotal".equals(c.getSVar(t.getParam("CheckSVar")))
++                || !c.getSVar(compare.substring(2)).startsWith("Count$YourStartingLife")) {
++            return null;
++        }
++        final String more = StringUtils.substringAfter(c.getSVar(compare.substring(2)), "/Plus.");
++        if (p == null || !StringUtils.isNumeric(more)) {
++            return null;
++        }
++        return new WinPlan(c, null, false, true, null, Integer.parseInt(more), null, p.getStartingLife());
++    }
++
++    /** A count read without Forge's evaluator, which needs a player some callers don't have; -1 if it isn't one of these. */
++    private static int plainCount(final Card c, final Player p, final String text) {
++        if ("Count$CardCounters.ALL".equals(text)) {
++            return c.getCounters().size();
++        }
++        if ("Count$ValidHand Card.YouOwn".equals(text)) {
++            return p == null ? 0 : p.getCardsIn(ZoneType.Hand).size();
++        }
++        return -1;
++    }
++
 +    private static WinPlan fromSVar(final Card c, final String name, final int need) {
 +        final String text = c.getSVar(name);
 +        if (need <= 0 || text == null || text.isEmpty()) {
@@ -195,6 +323,19 @@ index 00000000..0009ccf1
 +        }
 +        if (text.equals("Count$YourLifeTotal")) {
 +            return new WinPlan(c, null, false, true, null, need);
++        }
++        if (text.startsWith("Count$Compare ")) {
++            // "Count$Compare Y GE20.20.Z": twenty once Y is twenty, and Z until then: the larger of the two counts
++            final String[] parts = text.substring("Count$Compare ".length()).split("[ .]");
++            if (parts.length == 4 && parts[1].equals("GE" + need) && parts[2].equals(String.valueOf(need))) {
++                final String[] counts = { c.getSVar(parts[0]), c.getSVar(parts[3]) };
++                if (plainCount(c, null, counts[0]) >= 0 && plainCount(c, null, counts[1]) >= 0) {
++                    final WinPlan plan = new WinPlan(c, null, false, false, null, need);
++                    plan.either = counts;
++                    return plan;
++                }
++            }
++            return null;
 +        }
 +        if (text.startsWith("Count$Valid ")) {
 +            final String[] parts = text.substring("Count$Valid ".length()).split("\\$");
@@ -205,6 +346,11 @@ index 00000000..0009ccf1
 +                return new WinPlan(c, parts[0], true, false, null, need);
 +            }
 +        }
++        if (text.startsWith("Count$MostCardName ")) {
++            final WinPlan plan = new WinPlan(c, null, false, false, null, need);
++            plan.ofOneName = text.substring("Count$MostCardName ".length());
++            return plan;
++        }
 +        return new WinPlan(c, null, false, false, name, need);
 +    }
 +
@@ -212,13 +358,29 @@ index 00000000..0009ccf1
 +    public static List<WinPlan> plans(final Card c) {
 +        final List<WinPlan> found = new ArrayList<>();
 +        for (final Trigger t : c.getTriggers()) {
-+            if (!t.hasParam("Execute") || !c.getSVar(t.getParam("Execute")).contains("WinsGame")) {
++            if (!t.hasParam("Execute")) {
++                continue;
++            }
++            if (!c.getSVar(t.getParam("Execute")).contains("WinsGame")) {
++                if (t.hasParam("CheckSVar")) {
++                    final WinPlan others = fromLifeAboveStart(c, t, c.getController());
++                    if (others != null) {
++                        found.add(others);
++                    }
++                }
++                if (c.getSVar(t.getParam("Execute")).contains("SubAbility")) {
++                    final SpellAbility sa = t.ensureAbility();
++                    if (sa != null) {
++                        fromChain(c, sa, found, true);
++                    }
++                }
 +                continue;
 +            }
 +            WinPlan plan = null;
 +            if (t.hasParam("IsPresent") && "Battlefield".equals(t.getParamOrDefault("PresentZone", "Battlefield"))) {
 +                final int need = atLeast(t.getParamOrDefault("PresentCompare", "GE1"));
-+                if (need > 0) {
++                plan = fromOwnCounters(c, t.getParam("IsPresent"));
++                if (plan == null && need > 0) {
 +                    plan = new WinPlan(c, t.getParam("IsPresent"), false, false, null, need);
 +                }
 +            } else if (t.hasParam("CheckSVar")) {
@@ -231,26 +393,15 @@ index 00000000..0009ccf1
 +            }
 +            if (plan != null) {
 +                found.add(plan);
++            } else if (c.getSVar(t.getParam("Execute")).contains("Condition")) {
++                final SpellAbility sa = t.ensureAbility();      // Twenty-Toed Toad: the condition is on the WinsGame itself
++                if (sa != null) {
++                    fromChain(c, sa, found, true);
++                }
 +            }
 +        }
 +        for (final SpellAbility root : c.getSpellAbilities()) {
-+            for (SpellAbility sa = root; sa != null; sa = sa.getSubAbility()) {
-+                if (sa.getApi() != ApiType.WinsGame) {
-+                    continue;
-+                }
-+                WinPlan plan = null;
-+                if (sa.hasParam("ConditionCheckSVar")) {
-+                    plan = fromSVar(c, sa.getParam("ConditionCheckSVar"), atLeast(sa.getParamOrDefault("ConditionSVarCompare", "GE1")));
-+                } else if (sa.hasParam("ConditionPresent")) {
-+                    final int need = atLeast(sa.getParamOrDefault("ConditionCompare", "GE1"));
-+                    if (need > 0) {
-+                        plan = new WinPlan(c, sa.getParam("ConditionPresent"), false, false, null, need);
-+                    }
-+                }
-+                if (plan != null) {
-+                    found.add(plan);
-+                }
-+            }
++            fromChain(c, root, found, false);
 +        }
 +        return found;
 +    }
@@ -261,17 +412,88 @@ index 00000000..0009ccf1
 +     * hand after every use: four or more differently named Gates are a Maze's End deck.
 +     */
 +    public static int closeToWinning(final Player p) {
++        return Math.max(byCountedWin(p, false), byCountedWin(p, true));
++    }
++
++    /**
++     * The furthest along of the player's wins by a card: those read since phase 5 (permanents counted, life, Gates),
++     * or with {@code sinceS4} those S4 added (counters on the card, a win down a trigger's chain, life above the
++     * start, an empty library, Approach of the Second Sun cast once).
++     */
++    private static int byCountedWin(final Player p, final boolean sinceS4) {
 +        int most = 0;
 +        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
 +            for (final WinPlan plan : plans(c)) {
-+                most = Math.max(most, plan.progress(p));
++                if (sinceS4 == (plan.threatOnly || plan.counters != null || plan.ofOneName != null || plan.lifeFrom > 0)) {
++                    most = Math.max(most, plan.progress(p));
++                }
 +            }
++        }
++        if (sinceS4) {
++            return Math.max(most, Math.max(byEmptyLibrary(p), bySecondCast(p)));
 +        }
 +        final int gates = CardLists.getDifferentNamesCount(CardLists.getType(p.getCardsIn(ZoneType.Battlefield), "Gate"));
 +        if (gates >= 4) {
 +            most = Math.max(most, percent(gates, 10) * 4 / 5);
 +        }
 +        return most;
++    }
++
++    /**
++     * A permanent that turns a draw from the player's own empty library into a win (Jace, Wielder of Mysteries;
++     * Laboratory Maniac): the library runs down as it does for a player who is being milled, towards a win.
++     */
++    private static int byEmptyLibrary(final Player p) {
++        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
++            if (winsOnEmptyLibrary(c)) {
++                return percent(LIBRARY_SAFE - p.getCardsIn(ZoneType.Library).size(), LIBRARY_SAFE);
++            }
++        }
++        return 0;
++    }
++
++    private static boolean winsOnEmptyLibrary(final Card c) {
++        for (final ReplacementEffect re : c.getReplacementEffects()) {
++            if (re.hasParam("ReplaceWith") && c.getSVar(re.getParam("ReplaceWith")).contains("WinsGame")
++                    && "Library".equals(re.getParam("PresentZone")) && "EQ0".equals(re.getParam("PresentCompare"))) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /** The effect Approach of the Second Sun leaves in the command zone of a player who has cast it. */
++    private static final String APPROACH_CAST = "ApproachingSuns";
++    private static final String APPROACH = "Approach of the Second Sun";
++    /** Cast once, the card back in the library: like the biggest board again. Everybody saw it go in seventh from the top. */
++    private static final int SECOND_CAST = NEAR;
++
++    /**
++     * Approach of the Second Sun wins on its second cast, and the first one is public: from then on the player is
++     * close to winning, more so with every draw that brings the card up from seventh, and most with it back in hand
++     * (it has left the library and is in no graveyard or exile). With the card gone for good the first cast says nothing.
++     */
++    private static int bySecondCast(final Player p) {
++        boolean castOnce = false;
++        for (final Card c : p.getCardsIn(ZoneType.Command)) {
++            castOnce |= APPROACH_CAST.equals(c.getName());
++        }
++        if (!castOnce) {
++            return 0;
++        }
++        int at = 0;
++        for (final Card c : p.getCardsIn(ZoneType.Library)) {
++            if (c.getName().equals(APPROACH)) {
++                return SECOND_CAST + 5 * Math.max(0, 7 - Math.min(7, at + 1));
++            }
++            at++;
++        }
++        for (final Card c : p.getCardsIn(Arrays.asList(ZoneType.Graveyard, ZoneType.Exile))) {
++            if (c.getName().equals(APPROACH)) {
++                return 0;
++            }
++        }
++        return p.getCardsIn(ZoneType.Hand).isEmpty() ? 0 : 95;
 +    }
 +
 +    private static boolean hasApi(final Card c, final ApiType api, final boolean aimedAtOthers) {
@@ -389,6 +611,15 @@ index 00000000..0009ccf1
 +        }
 +        final int threat = threatTo(ai, opp);
 +        final int reach = forCombat ? reachByAttack(ai, opp) : 0;
++        if (forCombat && System.getenv("TABLE_TRACE") != null && !ai.getGame().isSimulationCopy()) {
++            // for measuring S4 in whole games: what the new readings say of this opponent as the AI picks whom to attack
++            final int added = byCountedWin(opp, true);
++            if (added > 0) {
++                System.err.println("TABLE_TRACE T" + ai.getGame().getPhaseHandler().getTurn() + " " + ai.getName() + " looks at "
++                        + opp.getName() + ": win by a card " + byCountedWin(opp, false) + ", by S4's reading " + added
++                        + ", threat " + threat + ", reach " + reach);
++            }
++        }
 +        return scale * threat * threat / (NEAR * NEAR) + scale * reach * reach / (65 * 65) * reachPercent / 100;
 +    }
 +
@@ -508,6 +739,56 @@ index 00000000..0009ccf1
 +        return !targets.isEmpty() && withoutLifeForTheDying(ai, sa, targets).size() < targets.size();
 +    }
 +
++    // ------------------------------------------------------------------------------------------ what a removal spell takes
++
++    /** A win card says nothing to a removal spell below this progress (two fifths of the way). */
++    private static final int WIN_CARD_FROM = 40;
++    /** What each point of progress adds to the card as a removal target: at 60, 480, more than any creature's stats. */
++    private static final int WIN_CARD_PER_POINT = 8;
++
++    /**
++     * How far along the win is that this permanent itself carries, for the player who controls it: the furthest of
++     * the win conditions written on it (Simic Ascendancy's counters, Mechanized Production's artifacts of one name,
++     * Felidar Sovereign's life), or the library of a player it lets win by drawing from an empty one.
++     */
++    public static int winCardProgress(final Card c) {
++        final Player p = c.getController();
++        if (p == null || !c.isInPlay()) {
++            return 0;
++        }
++        int most = 0;
++        try {
++            for (final WinPlan plan : plans(c)) {
++                most = Math.max(most, plan.progress(p));
++            }
++            if (winsOnEmptyLibrary(c)) {
++                most = Math.max(most, percent(LIBRARY_SAFE - p.getCardsIn(ZoneType.Library).size(), LIBRARY_SAFE));
++            }
++        } catch (final RuntimeException e) {
++            return 0;       // a count that cannot be read says nothing
++        }
++        return most;
++    }
++
++    /**
++     * What is added to an opponent's permanent when the AI picks what to destroy, exile or bounce, and to what the
++     * look-ahead thinks the permanent is worth to that opponent: nothing until the win it carries is two fifths of the
++     * way, then enough to pass the biggest creature or the most expensive artifact (S4 of docs/ai-skill-todo.md: the
++     * table attacked the player with Mechanized Production, and Disenchant still took Akroma's Memorial).
++     */
++    public static int removalBonus(final Player ai, final Card c) {
++        if (ai == null || c.getController() == null || !c.getController().isOpponentOf(ai)) {
++            return 0;
++        }
++        final int progress = winCardProgress(c);
++        return progress < WIN_CARD_FROM ? 0 : WIN_CARD_PER_POINT * progress;
++    }
++
++    /** A removal spell is not held back for a better moment when its target is a win card this far along. */
++    public static boolean removeNow(final Player ai, final Card c) {
++        return c.getController() != null && c.getController().isOpponentOf(ai) && winCardProgress(c) >= NEAR;
++    }
++
 +    // ------------------------------------------------------------------------------------------ the AI's own win
 +
 +    /** The win conditions of the AI's own cards in the given zones, one per card name. */
@@ -516,7 +797,11 @@ index 00000000..0009ccf1
 +        final Set<String> seen = new HashSet<>();
 +        for (final Card c : ai.getCardsIn(Arrays.asList(zones))) {
 +            if (c.getOwner() == ai && seen.add(c.getName())) {
-+                found.addAll(plans(c));
++                for (final WinPlan plan : plans(c)) {
++                    if (!plan.threatOnly) {
++                        found.add(plan);
++                    }
++                }
 +            }
 +        }
 +        return found;
@@ -761,3 +1046,21 @@ index 889b79e5..65e2a5b1 100644
          }
          return true;
      }
+diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameStateEvaluator.java b/forge-ai/src/main/java/forge/ai/simulation/GameStateEvaluator.java
+index 3b8ae34f..2c4457f9 100644
+--- a/forge-ai/src/main/java/forge/ai/simulation/GameStateEvaluator.java
++++ b/forge-ai/src/main/java/forge/ai/simulation/GameStateEvaluator.java
+@@ -302,6 +302,13 @@ public class GameStateEvaluator {
+     }
+ 
+     public int evalCard(Game game, Player aiPlayer, Card c) {
++        // An opponent's card that is about to win them the game is worth that much more to them, so that the
++        // look-ahead sees what removing it gains (forge.ai.TableRead, S4 of docs/ai-skill-todo.md). An Aura counted
++        // for nothing: Mechanized Production with six artifacts of one name was worth 0.
++        return evalCardAlone(c) + forge.ai.TableRead.removalBonus(aiPlayer, c);
++    }
++
++    private int evalCardAlone(Card c) {
+         // TODO: These should be based on other considerations - e.g. in relation to opponents state.
+         if (c.isCreature()) {
+             return eval.evaluateCreature(c);

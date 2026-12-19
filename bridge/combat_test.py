@@ -162,6 +162,11 @@ def test_attack(b):
     ], lambda s: any(c["name"] == "Colossal Dreadmaw" for c in next(p for p in s["players"] if p["id"] == s["me"])["battlefield"]), "attack board")
     me, o1, o2, o3 = b.me(), b.opp(0), b.opp(1), b.opp(2)
     maw, bears, angel = b.card(me, "Colossal Dreadmaw"), b.card(me, "Grizzly Bears"), b.card(me, "Serra Angel")
+    # keyword icons, as Forge's own card views pick them (StateWriter.abilityIcons)
+    def icons(c): return [i[0] for i in c.get("icons", [])]
+    check(icons(angel) == ["flying", "vigilance"] and icons(maw) == ["trample"] and icons(bears) == [],
+          f"keyword icons: Serra Angel {icons(angel)}, Dreadmaw {icons(maw)}, Bears {icons(bears)}")
+    check(all(len(i) == 3 and isinstance(i[1], int) for i in angel.get("icons", [])), "each icon carries its place in the sprite")
     b.send({"t": "ok"})  # leave main phase
     s = b.wait(lambda s: s["phase"] == "COMBAT_DECLARE_ATTACKERS" and "attack" in s["prompt"]["message"].lower(), "declare-attackers prompt", 20)
     p = s["prompt"]

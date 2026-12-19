@@ -7,21 +7,21 @@ struct AskOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 12) {
+            Theme.shade(.medium).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: Metric.space("dialog.stack", 12)) {
                 if let title = ask.title, !title.isEmpty {
-                    Text(Card.plain(title)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text(Card.plain(title)).font(.system(size: Metric.font("dialog.title", 15), weight: .semibold)).foregroundStyle(Theme.ink)
                 }
                 if let card = ask.card {
                     CardTile(card: card, large: true, interactive: false)
                 }
                 content
             }
-            .padding(18)
-            .frame(width: 520)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.panelEdge))
-            .shadow(radius: 30)
+            .padding(Metric.space("dialog.padding", 18))
+            .frame(width: Metric.size("dialog.width", 520))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.corner", 14)).fill(Theme.panel))
+            .overlay(RoundedRectangle(cornerRadius: Metric.radius("dialog.corner", 14)).strokeBorder(Theme.panelEdge))
+            .shadow(radius: Metric.size("dialog.shadow", 30))
         }
         .id(ask.id)
     }
@@ -34,41 +34,41 @@ struct AskOverlay: View {
         case "distribute": DistributeAsk(ask: ask)
         case "input": InputAsk(ask: ask)
         default:
-            Button("OK") { engine.answer(ask, value: nil) }.keyboardShortcut(.defaultAction)
+            Button("OK") { engine.answer(ask, value: nil) }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
         }
     }
 }
 
 /// Tall enough for the rows, up to a scrolling maximum.
 private func listHeight(_ items: [AskItem]) -> CGFloat {
-    let rows = items.reduce(CGFloat(0)) { $0 + ($1.card != nil ? 78 : $1.enabled == false && $1.why != nil ? 58 : 34) + 4 }
-    return min(380, max(40, rows))
+    let rows = items.reduce(CGFloat(0)) { $0 + ($1.card != nil ? 78 : $1.enabled == false && $1.why != nil ? 58 : 34) + Metric.space("dialog.listRows", 4) }
+    return min(Metric.size("dialog.listMax", 380), max(Metric.size("dialog.listMin", 40), rows))
 }
 
 private struct ItemRow: View {
     let item: AskItem
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Metric.space("dialog.itemInline", 8)) {
             if let card = item.card {
                 CardTile(card: card, interactive: false)
             }
             if let cost = item.loyalty {
                 // the cost apart from the words: plus and minus are told apart at a glance, also by colour
                 Text(cost)
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                    .font(.system(size: Metric.font("dialog.loyalty", 13), weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 22)
-                    .background(LoyaltyShape().fill(off ? Color.gray.opacity(0.5) : cost.hasPrefix("+") ? Theme.actionable.opacity(0.75)
-                                                    : cost.hasPrefix("−") ? Theme.danger.opacity(0.8) : Color.gray))
+                    .frame(width: Metric.size("dialog.loyaltyWidth", 34), height: Metric.size("dialog.loyaltyHeight", 22))
+                    .background(LoyaltyShape().fill(off ? Theme.dim.opacity(0.5) : cost.hasPrefix("+") ? Theme.actionable.opacity(0.75)
+                                                    : cost.hasPrefix("−") ? Theme.danger.opacity(0.8) : Theme.dim))
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Metric.space("dialog.itemLines", 2)) {
                 Text(item.loyalty == nil ? Card.plain(item.label) : Self.withoutCost(Card.plain(item.label)))
-                    .font(.system(size: 12.5))
+                    .font(.system(size: Metric.font("dialog.item", 13)))
                     .foregroundStyle(off ? Theme.dim.opacity(0.7) : Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if off, let why = item.why {
                     Label(why, systemImage: "nosign")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: Metric.font("dialog.why", 11), weight: .semibold))
                         .foregroundStyle(Theme.selectable)
                 }
             }
@@ -90,15 +90,15 @@ struct ConfirmAsk: View {
     let ask: Ask
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Metric.space("dialog.confirm", 14)) {
             Text(Card.plain(ask.message ?? ""))
-                .font(.system(size: 13)).foregroundStyle(Theme.ink)
+                .font(.system(size: Metric.font("dialog.message", 13))).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 ForEach(Array((ask.options ?? ["OK"]).enumerated()), id: \.offset) { i, label in
                     if i == (ask.default ?? 0) {
-                        Button(label) { engine.answer(ask, value: i) }.keyboardShortcut(.defaultAction)
+                        Button(label) { engine.answer(ask, value: i) }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     } else {
                         Button(label) { engine.answer(ask, value: i) }
                     }
@@ -121,19 +121,19 @@ struct ChooseAsk: View {
     private var single: Bool { maxCount == 1 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Metric.space("dialog.sections", 10)) {
             if !informational && !single {
                 Text(minCount == maxCount ? "Choose \(minCount)" : "Choose \(minCount) to \(maxCount)")
-                    .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                    .font(.system(size: Metric.font("help", 11))).foregroundStyle(Theme.dim)
             }
             ScrollView {
-                VStack(spacing: 4) {
+                VStack(spacing: Metric.space("dialog.listRows", 4)) {
                     ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                         let on = picked.contains(i)
                         ItemRow(item: item)
-                            .padding(6)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.chosen.opacity(0.28) : Color.white.opacity(0.05)))
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.chosen : .clear, lineWidth: 1.5))
+                            .padding(Metric.space("dialog.row", 6))
+                            .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(on ? Theme.chosen.opacity(0.28) : Theme.wash(.faint)))
+                            .overlay(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).strokeBorder(on ? Theme.chosen : .clear, lineWidth: Metric.border("dialog.chosen", 1.5)))
                             .contentShape(Rectangle())
                             .onTapGesture { toggle(i, item) }
                     }
@@ -143,13 +143,13 @@ struct ChooseAsk: View {
             HStack {
                 Spacer()
                 if informational {
-                    Button("OK") { engine.answer(ask, value: [Int]()) }.keyboardShortcut(.defaultAction)
+                    Button("OK") { engine.answer(ask, value: [Int]()) }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
                 } else {
                     if minCount == 0 {
                         Button(single ? "None" : "Choose none") { engine.answer(ask, value: [Int]()) }.keyboardShortcut(.cancelAction)
                     }
                     Button("Confirm") { engine.answer(ask, value: picked) }
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                         .disabled(picked.isEmpty || picked.count < minCount || picked.count > maxCount)
                 }
             }
@@ -193,50 +193,50 @@ struct OrderAsk: View {
     private var order: [Int] { rows.flatMap { $0 } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Metric.space("dialog.sections", 10)) {
             Text(remainingMax > 0
                  ? "Tick the ones to choose\(remainingMin > 0 ? " (leave out at least \(remainingMin))" : ""). First is on top."
                  : ask.canRemember == true
                  ? "The first one resolves first. Use the arrows to reorder; if the order makes no difference, just confirm."
                  : "First is on top. Use the arrows to reorder.")
-                .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                .font(.system(size: Metric.font("help", 11))).foregroundStyle(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
             if let top = ask.top, !top.isEmpty {
-                Text(top.uppercased()).font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.dim)
+                Text(top.uppercased()).font(.system(size: Metric.font("dialog.topLabel", 11), weight: .heavy)).foregroundStyle(Theme.dim)
             }
             ScrollView {
-                VStack(spacing: 4) {
+                VStack(spacing: Metric.space("dialog.listRows", 4)) {
                     ForEach(Array(rows.enumerated()), id: \.element) { pos, row in
                         let i = row[0]
-                        HStack(spacing: 6) {
+                        HStack(spacing: Metric.space("dialog.orderInline", 6)) {
                             ItemRow(item: items[i]).opacity(excluded.contains(i) ? 0.4 : 1)
                             if row.count > 1 {
                                 Text("×\(row.count)")
-                                    .font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.ink)
+                                    .font(.system(size: Metric.font("dialog.count", 11), weight: .heavy)).foregroundStyle(Theme.ink)
                                     .help("\(row.count) of the same, one after another")
                             }
                             if remainingMax > 0 {
                                 Toggle("Include", isOn: Binding(
                                     get: { !excluded.contains(i) },
                                     set: { if $0 { excluded.remove(i) } else { excluded.insert(i) } }))
-                                    .toggleStyle(.checkbox).labelsHidden().help("Include")
+                                    .toggleStyle(DemoToggleStyle(bare: true)).help("Include")
                             }
                             Button { move(pos, -1) } label: { Image(systemName: "chevron.up") }
                                 .disabled(pos == 0 || items[i].movable == false)
                             Button { move(pos, 1) } label: { Image(systemName: "chevron.down") }
                                 .disabled(pos == rows.count - 1 || items[i].movable == false)
                         }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
+                        .padding(Metric.space("dialog.row", 6))
+                        .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(Theme.wash(.faint)))
                     }
                 }
             }
             // an ability's text takes two lines of the row
-            .frame(height: min(380, max(listHeight(rows.map { items[$0[0]] }), CGFloat(rows.count) * 50)))
+            .frame(height: min(Metric.size("dialog.listMax", 380), max(listHeight(rows.map { items[$0[0]] }), CGFloat(rows.count) * Metric.size("dialog.orderRow", 50))))
             HStack {
                 if ask.canRemember == true {
                     Toggle("Don't ask again for these abilities", isOn: $remember)
-                        .toggleStyle(.checkbox).font(.system(size: 11.5))
+                        .font(.system(size: Metric.font("dialog.remember", 12)))
                         .help("For the rest of this game, when exactly these abilities trigger together again, they go in this order without a question.")
                 }
                 Spacer()
@@ -244,7 +244,7 @@ struct OrderAsk: View {
                     let chosen = order.filter { !excluded.contains($0) }
                     engine.answer(ask, value: remember ? ["order": chosen, "remember": true] as [String: Any] : chosen)
                 }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .disabled(!valid)
             }
             .controlSize(.large)
@@ -311,30 +311,25 @@ struct DistributeAsk: View {
     private var valid: Bool { assigned == total && problem == nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Metric.space("dialog.sections", 10)) {
             Text(problem ?? "\(total - assigned) left to assign")
-                .font(.system(size: 11)).foregroundStyle(problem != nil ? Theme.danger : assigned == total ? Theme.actionable : Theme.selectable)
+                .font(.system(size: Metric.font("dialog.status", 11))).foregroundStyle(problem != nil ? Theme.danger : assigned == total ? Theme.actionable : Theme.selectable)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
-                VStack(spacing: 4) {
+                VStack(spacing: Metric.space("dialog.listRows", 4)) {
                     ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                         HStack {
                             ItemRow(item: item)
                             if let lethal = item.lethal {
-                                Text("lethal \(lethal)").font(.system(size: 10)).foregroundStyle(Theme.dim)
+                                Text("lethal \(lethal)").font(.system(size: Metric.font("dialog.lethal", 11))).foregroundStyle(Theme.dim)
                             }
                             if i < amounts.count {
-                                Stepper(value: Binding(get: { amounts[i] }, set: { amounts[i] = $0 }),
-                                        in: 0...min(item.maxAmount ?? total, amounts[i] + (total - assigned))) {
-                                    Text("\(amounts[i])")
-                                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                                        .foregroundStyle(Theme.ink)
-                                        .frame(width: 28)
-                                }
+                                StepControl(value: Binding(get: { amounts[i] }, set: { amounts[i] = $0 }),
+                                            range: 0...min(item.maxAmount ?? total, amounts[i] + (total - assigned)), label: item.label)
                             }
                         }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
+                        .padding(Metric.space("dialog.row", 6))
+                        .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(Theme.wash(.faint)))
                     }
                 }
             }
@@ -345,7 +340,7 @@ struct DistributeAsk: View {
                     Button("Skip") { engine.answer(ask, value: nil) }.keyboardShortcut(.cancelAction)
                 }
                 Button("Confirm") { engine.answer(ask, value: amounts) }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.primary)
                     .disabled(!valid)
             }
             .controlSize(.large)
@@ -371,24 +366,25 @@ struct InputAsk: View {
     @State private var text = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metric.space("dialog.input", 12)) {
             if let m = ask.message, !m.isEmpty {
-                Text(Card.plain(m)).font(.system(size: 13)).foregroundStyle(Theme.ink)
+                Text(Card.plain(m)).font(.system(size: Metric.font("dialog.message", 13))).foregroundStyle(Theme.ink)
             }
             if let options = ask.options, !options.isEmpty {
-                Picker("Value", selection: $text) {
-                    ForEach(options, id: \.self) { Text($0).tag($0) }
+                PopUp(label: text) {
+                    Picker("Value", selection: $text) {
+                        ForEach(options, id: \.self) { Text($0).tag($0) }
+                    }
                 }
-                .labelsHidden()
             } else {
                 TextField(ask.numeric == true ? "Number" : "Value", text: $text)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(DemoFieldStyle())
                     .onSubmit { engine.answer(ask, value: text) }
             }
             HStack {
                 Spacer()
                 Button("Cancel") { engine.answer(ask, value: nil) }.keyboardShortcut(.cancelAction)
-                Button("OK") { engine.answer(ask, value: text) }.keyboardShortcut(.defaultAction)
+                Button("OK") { engine.answer(ask, value: text) }.keyboardShortcut(.defaultAction).buttonStyle(.primary)
             }
             .controlSize(.large)
         }

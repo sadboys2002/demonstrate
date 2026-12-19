@@ -5,47 +5,55 @@ settles, we review each one for feasibility and decide the order.
 
 ## Game modes
 
-### Draft mode
-A Magic draft instead of Commander.
-- Cards come from sealed booster packs of a set.
-- Every player opens a pack, picks one card and passes the rest on. Repeat
-  until the packs are empty.
-- After the draft, players play 1v1 matches as a bracket or round robin.
-- Decks are 40–60 cards, players start at 20 life, and there are no
-  commanders.
+### Later, from draft mode
+Left out of the draft plan (`docs/draft-mode-plan.md`, "Later, not in this plan"):
+- Best-of-three matches with sideboarding between games.
+- Commander draft (Commander Legends or Baldur's Gate packs) into a 4-player Commander game.
+- Sealed: open six packs and build, with the same deck builder.
 
-### Planechase Commander
-An option to play a Commander game with Planechase.
+## Decks
 
-## Social
-
-### Emotes
-Human and AI players can briefly show an emoji to all other players,
-usually in reaction to something that happened in the game.
-
-## Personalization
-
-### Playmats
-As in real life, players choose the playmat (the image under their side of
-the battlefield).
-
-## Presentation
-
-### Animations for game actions
-Short animations when certain things happen. Examples:
-- a Saga moves on to its next chapter
-- a player gets a poison counter
-- two cards meld
-- a player gains life
-
-### Keyword icons on cards
-Cards are drawn as small boxes with a name and an image, so their keyword
-abilities aren't visible. Give each card small icons for its keywords
-(trample, deathtouch and so on). MTG Arena does something similar. Start by
-looking at the icon options.
+- **Deck reports across games.** Each game's summary is saved as a JSON file (`summaries/`, see "The game's summary"
+  in README.md); a report per deck would add them up: win rate by opponent, the usual turn it loses on, mana left
+  unspent, the cards that stay in hand most often.
 
 ## Done
+
+### Report a problem
+A button in every game and on the screens that end one saves the game as a folder a chat can work from: the seed,
+the decks, the settings, the logs, the last board and a picture of the window, with your note. See "Reporting a
+problem" in README.md.
+
+### A summary of each game for your deck
+When a game ends: life over the game, mana spent by turn and by kind of spell, the commander's casts and damage,
+cards never played, where the damage came from and the biggest swings; saved per game as JSON and a page. See "The
+game's summary" in README.md.
 
 ### Deck import
 Paste or open a decklist (Moxfield, Archidekt, MTGO, Arena, plain text), check it, save it to My decks and play it
 in any seat without a restart; rename, re-import and delete. See "Importing a deck" in README.md.
+
+### Keyword icons on cards
+Permanents show Forge's own keyword icons (flying, trample, protection...) on the table, and the side pane names
+them. Settings can turn them off. See "Card styles" in README.md.
+
+### Playmats
+Your commander's art, one of Forge's backgrounds, any card's art or a picture of your own under your side of the
+table; the opponents get their commander's art or a Forge mat. See "Playmats" in README.md.
+
+### Emotes
+A palette of emoji for me; the opponents react to big hits, board wipes, knockouts and my emotes. See "Emotes" in
+README.md.
+
+### Animations for game actions
+Life gained and lost, poison counters, a Saga's next chapter, a card turning over, two cards melding. See
+"Animations" in README.md.
+
+### Planechase Commander
+A lobby switch for Commander with Planechase: random ten-card planar decks, the plane and the planar die in the side
+pane. See "Planechase" in README.md.
+
+### Draft mode
+Booster draft of any set Forge has boosters for (192) or one of its cubes (96) against seven AI drafters, a deck
+builder that starts from Forge's suggestion, practice games against any drafter, and a three-round Swiss tournament
+with standings; every draft is kept under Your Drafts. See "Booster draft" in README.md.

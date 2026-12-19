@@ -37,19 +37,29 @@ import forge.util.MyRandom;
  *   app -> engine: {"t":"start","human":"<deck>","ai":["<deck>","<deck>","<deck>"]}
  *                  ("humanAi":true gives the first seat to an AI as well: nobody is asked anything, the game is only watched;
  *                   "difficulty":"easy"|"normal"|"hard" sets the opponents' look-ahead, left out: Forge's own setting;
- *                   "pileOn":0..200, how strongly the AIs attack the player closest to losing, percent, left out: 100)
+ *                   "pileOn":0..200, how strongly the AIs attack the player closest to losing, percent, left out: 100;
+ *                   "planechase":true adds Planechase, see Planechase; the state then has "planechase", see StateWriter;
+ *                   "draft":{"name","opponent"} plays my deck of a saved draft against an AI drafter's, 1v1, see Draft;
+ *                   "draft":{"name","tournament":true} plays my match of its tournament's round, see Tournament)
  *                  {"t":"classify","decks":["<deck>",...]}   answered by {"t":"tags","decks":[...]}, see Classifier
  *                  {"t":"importCheck"|"importSave"|"myDecks"|"deckView"|"deckRename", ...}   deck import, see DeckImport
+ *                  {"t":"draftSets"|"draftStart"|"draftPick"|"draftSuggest"|"draftSave"|"draftList"|"draftOpen", ...}
+ *                                      booster draft, see Draft; {"t":"draftTournament", ...} its tournament, see Tournament
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"endTurn"|"resolveStack"|"alwaysYes"|"askAgain"}   (see BridgeGui.act)
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
- *   engine -> app: {"t":"ready","decks":[...],"ours":[{"path","name","commanders","cards","tags","combos"},...],"mine":[...]}
+ *   engine -> app: {"t":"ready","decks":[...],"commanders":{"<precon>":["<card>",...]},"ours":[{"path","name","commanders","cards","tags","combos"},...],"mine":[...]}
  *                  ("ours": the test decks in decks/; "mine": decks the user imported, see DeckImport)
  *                   {"t":"state",...}  {"t":"ask","id":N,...}
  *                  {"t":"notice",...}  {"t":"gameOver","winner":"..."}  {"t":"error","message":"..."}
  */
 public final class Main {
     private static Wire wire;
+
+    /** The line to the app, for messages sent by themselves (Tournament's standings after a game). */
+    static Wire wire() {
+        return wire;
+    }
     private static volatile BridgeGui gui;
     private static volatile HostedMatch match;
     /** The project folder: the test decks are in decks/, the combo list in bridge/data/. */
@@ -83,6 +93,15 @@ public final class Main {
     }
 
     private static final GameDice DICE = new GameDice();
+
+    /** A seed for what comes next (a game, a draft), or none: Forge's own unseeded dice. */
+    static void seedDice(Long seed) {
+        if (seed != null) {
+            DICE.seed(seed);
+        } else {
+            DICE.unseed();
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         String assets = null;
@@ -148,6 +167,7 @@ public final class Main {
             decks.add(name);
         }
         ready.add("decks", decks);
+        ready.add("commanders", preconCommanders());
         Classifier.loadCombos(new File(root, "bridge/data/combos.txt"));
         ready.add("ours", ourDecks());
         ready.add("mine", DeckImport.myDecks());
@@ -202,6 +222,7 @@ public final class Main {
                 wire.send(o);
             }
             case "importCheck", "deckView", "importSave", "deckRename", "myDecks" -> deckCommand(type, cmd);
+            case "draftSets", "cubeImport", "draftStart", "draftPick", "draftSuggest", "draftSave", "draftList", "draftOpen", "draftTournament" -> Draft.command(type, cmd, wire);
             // test hook: an uncaught exception on a game thread, to see that it reaches the app
             case "crashTest" -> forge.util.ThreadUtil.invokeInGameThread(() -> {
                 throw new IllegalStateException("crash test");
@@ -246,6 +267,8 @@ public final class Main {
 
     private static void start(JsonObject cmd) {
         try {
+            // nothing else may be drawing from the dice when the seed is set (see Draft.settle)
+            Draft.settle();
             // a seeded game rolls the same every time; a game without a seed rolls as Forge does on its own
             if (cmd.has("seed")) {
                 DICE.seed(cmd.get("seed").getAsLong());
@@ -257,11 +280,21 @@ public final class Main {
             List<RegisteredPlayer> players = new ArrayList<>();
 
             boolean humanAi = cmd.has("humanAi") && cmd.get("humanAi").getAsBoolean();
-            Deck humanDeck = loadDeck(cmd.get("human").getAsString());
-            RegisteredPlayer human = RegisteredPlayer.forCommander(humanDeck);
+            // "draft": {"name":"<saved draft>","opponent":seat} plays my deck of that draft against that AI drafter's,
+            // one on one at 20 life by Forge's draft rules (GameType.Draft); "human" and "ai" are not needed then
+            JsonObject draft = cmd.has("draft") ? cmd.getAsJsonObject("draft") : null;
+            List<Deck> draftDecks = draft == null ? null : Draft.matchDecks(draft);
+            if (draft == null) {
+                Tournament.notATournamentGame();
+            }
+            Deck humanDeck = draftDecks != null ? draftDecks.get(0) : loadDeck(cmd.get("human").getAsString());
+            RegisteredPlayer human = draftDecks != null ? new RegisteredPlayer(humanDeck) : RegisteredPlayer.forCommander(humanDeck);
             java.util.Set<String> names = new java.util.HashSet<>();
             human.setPlayer(humanAi ? GamePlayerUtil.createAiPlayer(aiName(humanDeck, names), 0) : GamePlayerUtil.getGuiPlayer());
             players.add(human);
+            // "planechase": true plays Commander with Planechase (CR 901): each player brings a planar deck of ten
+            // drawn at random (Planechase.planarDeck), the dice of a seeded game drawing the same ones
+            boolean planechase = cmd.has("planechase") && cmd.get("planechase").getAsBoolean();
 
             // How hard the opponents play. Forge's profiles (Default, Hard, Hardest) made no measurable difference in
             // AI-only games (the lab's difficulty ladder), the look-ahead did, so the difficulty sets that instead:
@@ -290,12 +323,21 @@ public final class Main {
             }
 
             int i = 1;
-            for (JsonElement e : cmd.getAsJsonArray("ai")) {
-                Deck d = loadDeck(e.getAsString());
-                RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
-                rp.setPlayer(GamePlayerUtil.createAiPlayer(aiName(d, names), i));
+            if (draftDecks != null) {
+                Deck d = draftDecks.get(1);
+                RegisteredPlayer rp = new RegisteredPlayer(d);
+                String opponent = aiName(d, names);
+                rp.setPlayer(GamePlayerUtil.createAiPlayer(opponent, 1));
+                Tournament.opponentIs(opponent);
                 players.add(rp);
-                i++;
+            } else {
+                for (JsonElement e : cmd.getAsJsonArray("ai")) {
+                    Deck d = loadDeck(e.getAsString());
+                    RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
+                    rp.setPlayer(GamePlayerUtil.createAiPlayer(aiName(d, names), i));
+                    players.add(rp);
+                    i++;
+                }
             }
 
             BridgeGui previous = gui;
@@ -307,15 +349,26 @@ public final class Main {
             if (g != null) {
                 g.setAiSearch(search);
             }
-            GameRules rules = HostedMatch.getDefaultRules(GameType.Commander);
+            EnumSet<GameType> variants = draftDecks != null ? (planechase ? EnumSet.of(GameType.Planechase) : null)
+                    : planechase ? EnumSet.of(GameType.Commander, GameType.Planechase) : EnumSet.of(GameType.Commander);
+            if (planechase) {
+                for (RegisteredPlayer rp : players) {
+                    rp.setPlanes(Planechase.planarDeck());
+                }
+            }
+            GameRules rules = HostedMatch.getDefaultRules(draftDecks != null ? GameType.Draft : GameType.Commander);
             rules.setGamesPerMatch(1);
             rules.setWarnAboutAICards(false); // three pop-ups listing cards the AI plays badly, before every game
             HostedMatch hm = new HostedMatch();
             match = hm;
-            hm.startMatch(rules, EnumSet.of(GameType.Commander), players, human, g);
+            hm.startMatch(rules, variants, players, human, g);
             if (humanAi) {
                 dropPlaybackPauses(hm);
             }
+        } catch (IllegalArgumentException ex) {
+            // a draft game refused (Draft.matchDecks): the reason is meant for the player
+            System.err.println("[bridge] start refused: " + ex.getMessage());
+            error(ex.getMessage());
         } catch (Throwable ex) {
             ex.printStackTrace();
             error("could not start game: " + ex);
@@ -526,6 +579,38 @@ public final class Main {
 
     private static File preconDir() {
         return new File(ForgeConstants.RES_DIR + "quest/commanderprecons");
+    }
+
+    /** Precon name -> its commanders' names, read from the [Commander] section of each file (no deck is loaded for it). */
+    private static JsonObject preconCommanders() {
+        JsonObject out = new JsonObject();
+        File[] files = preconDir().listFiles((dir, name) -> name.endsWith(".dck"));
+        if (files == null) {
+            return out;
+        }
+        for (File f : files) {
+            JsonArray names = new JsonArray();
+            try {
+                boolean in = false;
+                for (String line : java.nio.file.Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                    line = line.trim();
+                    if (line.startsWith("[")) {
+                        in = line.equalsIgnoreCase("[Commander]");
+                    } else if (in && !line.isEmpty()) {
+                        // "1 Felothar the Steadfast|TDC|1"
+                        String card = line.replaceFirst("^\\d+\\s+", "");
+                        int bar = card.indexOf('|');
+                        names.add(bar < 0 ? card : card.substring(0, bar));
+                    }
+                }
+            } catch (java.io.IOException e) {
+                continue;
+            }
+            if (names.size() > 0) {
+                out.add(f.getName().substring(0, f.getName().length() - 4), names);
+            }
+        }
+        return out;
     }
 
     static List<String> preconNames() {

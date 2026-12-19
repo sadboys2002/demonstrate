@@ -1,6 +1,7 @@
 # Demonstrate
 
-Commander, one human against three AI opponents, as a native macOS app.
+Commander, one human against three AI opponents, as a native macOS app; and booster draft, with a three-round
+tournament against seven AI drafters (see "Booster draft").
 The rules, the full card pool and the AI come from [Forge](https://github.com/Card-Forge/forge),
 which runs as a hidden child process; everything you see is SwiftUI.
 
@@ -10,7 +11,99 @@ which runs as a hidden child process; everything you see is SwiftUI.
 ./run.sh
 ```
 
-The engine takes 10–15 seconds to load the card pool. Then the lobby picks a deck for you and for each opponent.
+The app opens on its **main menu**: the game's name on the left, and on the right a pane with **Play**, **Stats**,
+**Manage** and **Settings**. A row opens its page in the same pane; **Back**, at the pane's top left (or Escape), goes
+up again. The engine takes 10–15 seconds to load the card pool, and the rows that need it wait for that.
+
+- **Play:** **Commander Quickplay** starts a game at once with a random precon in every seat, at the difficulty and
+  pile-on last set. **Draft Quickplay** starts a booster draft of a random set, among those Forge has pick rankings
+  for. **Commander** and **Draft** open a page to set the game up first.
+- **Stats:** games played and won, by mode, by the AI's difficulty, by your Commander decks and by the AI's
+  commanders, how your losses came, and the latest games (see "Stats").
+- **Manage:** **Decks** (import, rename, re-import and delete your Commander decks), **Cubes** (import and delete
+  draft sets of your own) and **Playmats** (add, use and delete pictures of your own).
+- **Settings:** card style, card pictures, the playmat and its strength, animations, emotes and keyword icons. The
+  same settings are under Demonstrate > Settings (⌘,).
+
+After a game the menu is on the page the game was started from.
+
+### Stats
+
+Every game is written down once, when it ends, or when you leave a game you are already out of. A game that never
+got that far (the app quit, the engine restarted) isn't counted. The record says the mode, the difficulty, the turn
+it ended on, how it went for you and, for each player, the commander, the deck where the app knows its name, and
+why they were out. It is a JSON file, `~/Library/Application Support/Demonstrate/stats.json` (`Stats.swift`). **Clear
+Stats…** moves it to the Trash. A run with a test hook keeps its record in memory only; `DEMONSTRATE_STATS=<file>`
+reads and writes that file instead.
+
+### The game's summary
+
+When a game is over, or when you are out of it, the screen that says so also sums the game up for your deck
+(`GameSummary.swift`):
+
+- **Tiles:** your turns, your final life, mana spent, spells cast, cards never played.
+- **Life over the game:** every player's life at the end of each turn; the heavy line is yours.
+- **Mana spent on your turns, against your lands:** one bar a turn, then the spells by kind (creatures, instants,
+  sorceries, artifacts, enchantments, planeswalkers) with the mana that went into each kind.
+- **Commander:** how often you cast it and the commander damage it dealt to each opponent; the commander damage you took.
+- **In hand and never played:** cards that were in your hand and never reached the stack or the battlefield.
+- **Damage you took:** by opponent, and the cards that dealt most of it.
+- **Biggest swings:** the largest changes of any player's life within one turn.
+
+Every game's summary is saved once, as `~/Library/Application Support/Demonstrate/summaries/<date and time> <deck>.json`
+with a page of the same name beside it (`.html`: the table, a life chart, the mana and spells turn by turn, the
+cards never played with the turn they came to hand, the damage in both directions). **Open the full summary** and
+**Show in Finder** under the summary go there. The JSON is what a later report across games would read; nothing
+adds games up yet.
+
+How it counts. A spell is an item of yours on the stack that is not an ability; its mana is the card's cost, plus
+commander tax, plus X where the game log says what X was. Mana paid into abilities is not counted, and a cost
+reduced or paid another way still counts in full. Lands are those in play at the end of each of your turns. Damage
+is read from the game log's damage lines, so life lost to anything that is not damage shows in the life chart and
+not under Damage.
+
+### Reporting a problem
+
+**Report a problem…** saves the game you are in as a folder a chat can work from. It is in the … menu beside the
+prompt's buttons, in the Game menu (⇧⌘R), and on the screens that end a game: Game over, You are out of the game,
+and The game engine hit an error. It asks what happened, then writes
+`~/Library/Application Support/Demonstrate/reports/<date and time>/` and shows it in the Finder:
+
+| File | What it is |
+|---|---|
+| `report.json` | the game's seed, the four decks, the difficulty and pile-on, the app's version (its commit), the turn, phase and prompt, the start message as it was sent, and your note |
+| `note.txt` | your note |
+| `game.log` | the whole game log, in the format of `bridge/deck_games.py`'s logs, with its `TABLE`, `BOARD` and `POOL` lines |
+| `state.json` | the last state the app got from the engine |
+| `bridge.log` | the engine's log (`engine/bridge.log`) |
+| `window.png` | the window as it was when you pressed the button |
+| `decks/` | a copy of each deck, `<seat> <name>.dck`, seat 0 yours |
+
+Nothing is written anywhere else, and nothing is sent anywhere. It works the same from the standalone app. Every
+game the app starts has a seed of its own for this, drawn when it starts (`GameJournal.swift`).
+
+#### Replaying a report
+
+```bash
+python3 -I -u bridge/report_replay.py latest            # or a report's folder
+python3 -I -u bridge/report_replay.py latest --info     # only what the report says
+python3 -I -u bridge/report_replay.py latest --board    # its last board, for the "setup" hook
+```
+
+- **A seeded replay.** The script sends the report's own start message (seed, difficulty, pile-on, Planechase) with
+  the decks read from the report's copies, plays the human seat by passing, stops after the report's turn
+  (`--turns N` for another), and leaves `replay.log` and `replay.stderr` in `build/report_replay/<report>/`. The deal
+  is the game's: the script checks the opening hand against the report's and says so. From the player's first play
+  on it is the same deal and another game, and an AI decision cut short by its thinking limit can also part the
+  two. To follow the reported game further, play the player's moves from `game.log` through the bridge as the tests
+  do (`combat_test.Bridge`), starting from the report's `start`.
+- **A fixed board.** `--board` prints the last state as a `setup` message (the hook the board tests use, see "Test
+  hooks"): life, battlefield with tapped permanents and counters, the hands the report could see, graveyards, exile
+  and commanders, the turn and whose it is, with the report's seed and pile-on. What it cannot carry over (tokens,
+  attachments, the stack, the libraries) is listed on stderr. Send it to a game that has started and is waiting
+  for the player, as `bridge/report_test.py board` does, and add what was left out by hand.
+
+**Play > Commander** picks a deck for you and for each opponent.
 Each menu has three groups: **My decks** (decks you imported), **Test decks** (the edge-case decks in `decks/`)
 and **Precons** (Forge's bundled Commander precons). Any deck can go in any seat, an AI's included.
 
@@ -25,9 +118,23 @@ Two settings under the seats apply to all three opponents and are remembered bet
   (100% is standard). It weighs `TableRead`'s reach term (`docs/ai-skill-todo.md`, S3a). In ordinary precon games
   the standard sends about two attacks in three at the player closest to losing, against about half with it off.
 
+### A standalone app
+
+```bash
+./make_app.sh
+```
+
+builds `build/Demonstrate.app` (about 550 MB, a minute and a half): the app with its own Java runtime, the bridge,
+Forge's jars and card data (without Adventure mode and the music) and the test decks. It runs from anywhere, so it can
+go in `/Applications`, and needs neither this folder nor `./run.sh`. Everything it writes (Forge's preferences and
+card cache, decks you import, the engine's log, your reports and game summaries) goes to `~/Library/Application Support/Demonstrate`; the first build
+on a Mac copies the decks already imported with `./run.sh` there. Its settings (lobby seats, difficulty, pile-on,
+stops) are its own, apart from `./run.sh`'s. It is signed for this Mac only (ad hoc); another Mac would need it
+signed with a developer ID and notarized. It is a copy: rebuild it after changing the app, the bridge or Forge.
+
 ### Importing a deck
 
-**Import Deck…** in the lobby takes a decklist pasted in, opened from a file or dropped on the text box. It reads plain
+**Import Deck…** under Manage > Decks takes a decklist pasted in, opened from a file or dropped on the text box. It reads plain
 text (`1 Sol Ring`, `1x Sol Ring`), Moxfield and Archidekt exports, MTGO and Arena lists and Forge `.dck` files. Set
 codes, collector numbers, foil and etched markers (`*F*`, `*E*`, `(F)`) and Archidekt's categories and tags are
 allowed. Split cards and double-faced cards can be written with `//` or a single `/`, or by either face's name. Each card line goes
@@ -54,7 +161,7 @@ The checks update as you type:
   well (`AI:RemoveDeck`, which only matters when an AI plays the deck), the companion, and anything left out or skipped.
 
 Saved decks are `.dck` files in `engine/user/decks/commander/`, Forge's own folder for Commander decks. It is
-git-ignored and no rebuild touches it, so the decks outlive both. They are listed in the lobby at once; no restart
+git-ignored and no rebuild touches it, so the decks outlive both. They are listed under Play > Commander at once; no restart
 is needed. Saving under a name that is taken replaces that deck, and the sheet first shows the cards added and removed.
 
 **My Decks…** shows each imported deck's list and checks. From there you can rename a deck, re-import it (paste the
@@ -70,6 +177,7 @@ new version; the name is kept), show it in Finder, or delete it. Deleting moves 
 | `bridge/deck_games.py` | Plays N whole games with chosen decks, all AI or with a human who only passes, and reports how each one ended. See "Testing decks". |
 | `decks/` | The edge-case test decks, as Forge `.dck` files. The lobby lists them under "Test decks". |
 | `engine/user/decks/commander/` | Decks imported in the lobby ("My decks"); not in git. |
+| `bridge/report_replay.py` | Plays the game of a report again on its seed, or prints its last board. See "Replaying a report". |
 | `bridge/smoke.py` | Plays a whole game through the bridge with a scripted player. `SMOKE_PLAY=1` makes it cast spells. |
 | `engine/` | Forge's working folder: `res` links to Forge's card data; preferences, cache and `bridge.log` live here. |
 | `vendor/forge/` | Forge source checkout (GPL-3). |
@@ -87,6 +195,16 @@ Forge separates its engine from its front ends behind two interfaces. The bridge
 
 The app answers with `ok`, `cancel`, `card`, `player`, `stack`, `mana` and `answer` messages.
 The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.java`.
+
+Booster draft (`Draft.java`, see `docs/draft-mode-plan.md`) has its own messages, documented at the top
+of that file: `draftSets` lists the 192 sets Forge has boosters for and its 96 cubes, `draftStart` opens the packs
+(seeded or not), `draftPick` takes a card, and the bridge answers with the next `draftPack` or, after the last pick,
+`draftDone` with your pool and the seven AI drafters' 40-card decks; `draftSuggest` and `draftSave` build and save your
+deck, and `start` with `"draft": {"name", "opponent"}` plays it against an AI drafter, one on one. `draftList` and
+`draftOpen` list the saved drafts and open one again. The tournament (`Tournament.java`) answers `draftTournament`
+with `draftStandings`, which it also sends by itself when a tournament game (`"draft": {"name", "tournament": true}`)
+ends. Forge does the drafting, the AI's picks and its decks; the finished draft is saved as Forge saves one, in
+`engine/user/decks/draft/`, with the tournament beside it in that draft's `demonstrate.json`.
 
 ## Setting up a fresh clone
 
@@ -116,7 +234,7 @@ The protocol is documented at the top of `bridge/src/demonstrate/bridge/Main.jav
 | `forge-ai-lifegain.patch` | Two AI misplays with a lifegain deck, seen in the test games of `decks/lifegain-notes.md`. "At the beginning of your upkeep, if you have 40 or more life, you win the game" was cast like any other card: Felidar Sovereign at 39, 35, 34 and 39 life, and removed each time before an upkeep at 40. Such a card now stays in hand until the life is there; a creature only while the life is within 10 of it (further down it is cast for its body). Karlov of the Ghost Council spent its +1/+1 counters the moment it had six (a 22/22 Karlov exiled three creatures and did not attack): +1/+1 counters are no longer paid from a creature while more of its own counter triggers are on the stack, or when it can kill an opponent with one hit (their life, or 21 commander damage) and could not afterwards; that holds until it has attacked this turn, and gives way when the AI's own life is in danger from an attack. The two lines that keep the look-ahead from adding these plays back are in `AiController.java`, so they are in `forge-ai-lookahead.patch`. Angel of Destiny ("if you have at least 15 life more than your starting life total, each player this attacked loses the game") was cast at 13 and 33 life, where it only gives life to whoever the AI's creatures hit: it now waits until the life is within 15 of that number (40 in Commander). |
 | `forge-ai-wins.patch` | AI misplays that lose a won game or throw the AI out, group C1 of `docs/open-bugs.md`; `bridge/wins_test.py` has a fixed board for each. The rules are in `SpecialCardAi.java` (`SureWin`, `WinGuard`, `MazesEnd`); where a rule had to be asked in a file another patch owns, that patch has the line. **Lich's Mastery**: the AI chose the Mastery itself for its "exile a permanent or a card" trigger and lost on the spot. **Transcendence** was cast beside a card that says "you can't lose the game", which ends in a trigger that never stops and a draw for the table: it now stays in hand then. **Maze's End**: Forge's rule only approved the end step before the AI's turn and never counted Gates, and the AI tapped Maze's End for mana; with nine differently named Gates out and a tenth name in the library the activation is now made the moment the AI has priority and can pay, before any other play, and Maze's End is no mana source meanwhile. **Abyssal Persecutor** ("your opponents can't lose the game") was never sacrificed: with an opponent at 0 or less life, or at ten poison, the cheapest ability or spell that can sacrifice it is played at once. **A library its own triggers would empty**: with twelve cards or fewer left, a spell is not cast when the draws it forces (its own, and those of triggers like Beast Whisperer and Guardian Project) are at least the cards left; a card that wins from an empty library (Laboratory Maniac) switches this off. Genesis Wave's X stops four cards short of the library. **Door to Nothingness** was aimed at the opponent with the most life and at nobody else: it now takes, of the opponents it can target and who can lose, the one with the most on the table. **Revel in Riches** in hand with ten Treasures out is cast before the lands go to anything else. Not changed: Angel's Grace (cast on a fixed board in both modes; see `docs/open-bugs.md`). For `forge-ai-defence.patch`, also in `SpecialCardAi.java` (`Survival`): at a fifth of the starting life or less (8 in Commander), in its own main phase, an ability of a permanent in play that costs only mana and gives the AI three or more life is activated before anything else is cast (Kenrith, the Returned King: 0 of 127 activations in the test games); with such a permanent still in hand it is cast when the mana covers both, and the lands for the ability are kept apart while it is paid for. Phase 8: Maze's End counts as winning with ten Gate names out whether or not a Gate is left in the library (after Reshape the Earth there was none, and the rule let go); with a spell in hand that brings the missing names from the library (Reshape the Earth) and other lands for that spell and the three mana of the activation, Maze's End is kept out of the mana, the end-step activation that would return it to hand is skipped, and the spell is cast first. "You can't lose" beside a loss at a life total is refused in both orders (Platinum Angel or Gideon's emblem with Transcendence already out), and a card is not cast outside the life total its script's `AICastPreference` names. A draw spell aimed at the AI itself counts as a forced draw once its target is chosen. |
 | `forge-ai-defence.patch` | The AI doesn't defend itself, group C2 of `docs/open-bugs.md`; `bridge/defence_test.py` has a fixed board for each. In `AiBlockController.java` and `ComputerUtilCombat.java`, files no other patch owns. **Blocks.** Forge's blocker asks "is my life in danger" and only then trades or chump blocks; the answer came from a threshold of 4 life written for 20-life games, and from the one combat in front of it. The threshold now scales with the starting life (8 in Commander), and so does the price of a trade (the AI traded creatures only below about half of 20 life; at 40 it never did). With more opponents still to attack before the AI untaps, the blocker adds the worst single attack of those players, past the blockers it would have left, to the damage of this combat: it chump blocks now when this attack and that one together would kill it, and it takes a creature back out of a block it dies in when keeping it as a blocker for the next player is worth more. This last part only runs in the real combat of an AI player, not in the blocks other code predicts. **The card that keeps it in the game.** A permanent that says "you can't lose the game" (Platinum Angel) made the life check say "no danger", so the blocker treated it like any 4/4 and traded it away: it now only blocks where it survives, and never as a trade, a chump or one of a gang. The same for a planeswalker whose emblem is what keeps the AI in (Gideon of the Trials at 0 life or less): attackers aimed at that planeswalker are blocked first, chump blocks included, and (in `forge-engine.patch`) the blockers stay home on the AI's own turn. `AiCardMemory.java` has the new memory set for the lands kept for a lifegain ability (`forge-ai-wins.patch`). The parts in files other patches own are described there: the attack that leaves the AI dead on the way back, Kenrith's lifegain, Heroic Intervention cast with nothing to answer. Not changed: the two game positions that did not reproduce on a fixed board (see `docs/open-bugs.md`). |
-| `forge-ai-table.patch` | The AI reads the table wrong, group C3 of `docs/open-bugs.md`; `bridge/table_test.py` has a fixed board for each. The new `TableRead.java` is the one place that says how the table stands, every number from 0 to 100: how close a player is to losing (life lost of the starting life, poison counters of ten, library cards missing below thirty, commander damage of 21; the furthest along counts), and how close to winning by a card, read from the card's own script (a trigger or ability that ends in "you win the game" and the number it waits for: differently named Gates for Maze's End, creatures named Biovisionary, Treasures for Revel in Riches, life for Felidar Sovereign). A deck that poisons or mills is as close to winning as its victims are to losing. The choices that depend on it ask there. **Whom to attack** (`AiAttackController.java`, in `forge-engine.patch`): the AI picked the opponent with the biggest board, with a bonus below 20 life; now two things are added on the scale of the biggest board at the table: how close the opponent is to winning (a player at 7 poison attacks the infect deck, one with eight cards left the mill deck, anybody the player with eight Gates), and how close this attack can bring them to losing (life, the AI's own commander's damage, poison if the AI has creatures that give it; halved when they have a blocker for every attacker, because since the defence patch a player low on life is predicted to chump block). A creature that gives poison is not sent at a planeswalker. **Whom to drain** (`LifeLoseAi.java`): "target opponent loses life" went at the first opponent in seat order; it goes at the one it puts out, otherwise the one closest to going. **Whom to mill** (`MillAi.java`): "any number of target players" took one player, now every opponent; a mill of one player takes the smallest library. **Removal that gives life** (`ChangeZoneAi.java`, in `forge-ai-altwin.patch`): Swords to Plowshares is not aimed at a creature of an opponent at 16 life or less, unless that creature is attacking the AI while its life is in danger. **What a clone copies** (`CloneAi.java`, `CopyPermanentAi.java`): the card whose copies win the game, before whatever is biggest; and a clone stays in hand while that card is in hand and not in play yet (asked in `PermanentAi.java`, in `forge-ai-lifegain.patch`). **What a tutor fetches** (`ChangeZoneAi.java`): a search of its own library takes the card that wins by counting permanents when it is neither in play nor in hand (Maze's End, by any tutor that finds a land), otherwise a permanent it counts that the AI does not have yet (a Gate with a new name, also when Maze's End is back in hand). Phase 8: `TableRead.feedsTheDying` is the same Swords to Plowshares rule asked with the targets chosen, for `LastWord` (the look-ahead had aimed it at a creature of a player at 10 life). |
+| `forge-ai-table.patch` | The AI reads the table wrong, group C3 of `docs/open-bugs.md`; `bridge/table_test.py` has a fixed board for each. The new `TableRead.java` is the one place that says how the table stands, every number from 0 to 100: how close a player is to losing (life lost of the starting life, poison counters of ten, library cards missing below thirty, commander damage of 21; the furthest along counts), and how close to winning by a card, read from the card's own script (a trigger or ability that ends in "you win the game" and the number it waits for: differently named Gates for Maze's End, creatures named Biovisionary, Treasures for Revel in Riches, life for Felidar Sovereign). A deck that poisons or mills is as close to winning as its victims are to losing. The choices that depend on it ask there. **Whom to attack** (`AiAttackController.java`, in `forge-engine.patch`): the AI picked the opponent with the biggest board, with a bonus below 20 life; now two things are added on the scale of the biggest board at the table: how close the opponent is to winning (a player at 7 poison attacks the infect deck, one with eight cards left the mill deck, anybody the player with eight Gates), and how close this attack can bring them to losing (life, the AI's own commander's damage, poison if the AI has creatures that give it; halved when they have a blocker for every attacker, because since the defence patch a player low on life is predicted to chump block). A creature that gives poison is not sent at a planeswalker. **Whom to drain** (`LifeLoseAi.java`): "target opponent loses life" went at the first opponent in seat order; it goes at the one it puts out, otherwise the one closest to going. **Whom to mill** (`MillAi.java`): "any number of target players" took one player, now every opponent; a mill of one player takes the smallest library. **Removal that gives life** (`ChangeZoneAi.java`, in `forge-ai-altwin.patch`): Swords to Plowshares is not aimed at a creature of an opponent at 16 life or less, unless that creature is attacking the AI while its life is in danger. **What a clone copies** (`CloneAi.java`, `CopyPermanentAi.java`): the card whose copies win the game, before whatever is biggest; and a clone stays in hand while that card is in hand and not in play yet (asked in `PermanentAi.java`, in `forge-ai-lifegain.patch`). **What a tutor fetches** (`ChangeZoneAi.java`): a search of its own library takes the card that wins by counting permanents when it is neither in play nor in hand (Maze's End, by any tutor that finds a land), otherwise a permanent it counts that the AI does not have yet (a Gate with a new name, also when Maze's End is back in hand). Phase 8: `TableRead.feedsTheDying` is the same Swords to Plowshares rule asked with the targets chosen, for `LastWord` (the look-ahead had aimed it at a creature of a player at 10 life). Since S4 a removal spell goes at an opponent's card that is close to its own win before the biggest thing in play, and the look-ahead values such a card the same way (`TableRead.removalBonus`, asked from `ComputerUtilCard.java` in `forge-engine.patch` and from `GameStateEvaluator.java`). |
 | `forge-ai-resources.patch` | The AI spends what it has badly, group C4 of `docs/open-bugs.md` and C2.6; `bridge/resources_test.py` has a fixed board for each. The rules are in the new `Resources.java`; where one had to be asked in a file another patch owns, that patch has the line. **Board wipes** (`DestroyAllAi.java`): a wipe of the whole table was judged against the first opponent in seat order alone, so with no creature there it stayed in hand whatever the other two had; every opponent's board counts now, and a wipe is due when the creatures against the AI could take half its life in one round and are worth more than twice its own. A wipe that is due is cast before anything else in the main phase (the look-ahead used to prefer card draw and mana rocks). **Commander tax**: a planeswalker commander is not cast again while one opponent's creatures, less one for each blocker the AI has, can take all the loyalty it would have after its first ability (Elminster was recast four times in one game and killed each time). **Kicker**: a spell is not cast without its kicker when the mana of a whole turn pays for the kicker and only this turn's other spells took it; with the mana there, the kicked spell is cast first (Maddening Cacophony for eight cards instead of half of each library). **X**: an X spell whose X is its size or count (not removal or a counterspell) waits when X is under three or under half of what a whole turn's mana gives, unless the AI's life is in danger or its hand is over the limit (Secure the Wastes for one and two Warriors). **Tutors**: an instant or sorcery that searches the AI's library for a nonland card waits until the lands are within two of what the card it will take costs, within one when the card goes on top of the library (Mystical Tutor on turn 2 for a seven-mana sorcery); Forge's AI takes the most expensive card, or the deck's win card, so the cost is known beforehand. **Energy**: "you may pay one or more {E}" for a token of that size (Aether Refinery) pays all but what the triggers of the AI's other permanents will ask for, and an optional trigger of its own turn that costs only energy is paid when the energy is there (one of two Voltstorm Angels was paid, with the look-ahead). **Before combat** (`TokenAi.java`, and `ComputerUtil.java` in `forge-engine.patch`): an anthem, a permanent whose trigger grows the AI's creatures, and any creature, planeswalker or token maker while such a trigger is on the table, come before the attack when the AI has a creature to attack with (Elspeth's Soldiers beside Soul Warden and Archangel of Thune). **Order** (`ComputerUtilAbility.java`): a creature with a trigger for other creatures entering is cast before them when the mana covers both (Soul Warden). **Phenax** (`AiAttackController.java`, in `forge-engine.patch`): in a deck that mills, a creature whose own "{T}: mill" takes more cards than its attack takes life stays home. **Counterspells**: at a table of more than two, a counterspell from hand is not spent on a spell of mana value two or less that is not aimed at the AI or its permanents. **Whom an effect goes at**, left over from group C3: damage at a player, "target player discards" and Door to Nothingness asked Forge for the opponent with the least or the most life; they ask `TableRead` now (the player the damage puts out or the one closest to going, the fullest hand, and before all of them a player about to win by a card). Phase 8: the small-X rule also covers an X spell aimed at players only whose X is cards (Stroke of Genius); damage and life loss still take the X their target asks for. |
 | `forge-ai-cards.patch` | Phase 8 of `docs/open-bugs.md`, in files no other patch owns; `bridge/remaining_test.py` has a fixed board for each. The new `LastWord.java` is asked once more just before a play of the AI's goes on the stack in the real game, with its targets chosen (the call is in `PlayerControllerAi.java`, in `forge-engine.patch`): a play can get there by more ways than the two that weigh it (a shortcut that takes a play first, a candidate the look-ahead aims itself, a plan made earlier in the turn), and each misplay that came back in the full replay had come one of those ways. It refuses a loss-at-a-life-total card beside "you can't lose the game" in either order (Transcendence and Platinum Angel, Gideon's emblem), a card outside the life total its own script names (Transcendence at 16), removal that gives life to a player close to going out, a draw that takes the last card of its own library, an X spell for a small X, a clone cast while the card it should copy for the win is still in hand, and three equipment moves: onto the creature that already wears it, off a creature the move sacrifices (Grafted Exoskeleton), and onto a creature card of its own that it kills (Skullclamp on Plague Stinger). A refused play is not tried again that turn. **Heroic Intervention** (`PumpAllAi.java`): Forge's "save a blocker" rule cast it in a combat that killed the AI whatever happened to the blocker. **Engine errors**: a spell with no API on the stack (a face-down creature spell) threw a NullPointerException when the AI weighed copying it (`CopySpellAbilityAi.java`, A14); a creature mutated onto a token has no printed card, which the card view asked for (`CardView.java`); the copy of the game shared its damage records with the game but not the cards they name, and "damaged by this turn" threw in a rollout (`Game.java`, `GameEntity.java`); a look-ahead play aimed at an ability on the stack, which the copy does not carry, is skipped instead of failing the whole look-ahead (`GameSimulator.java`). |
 | `forge-ai-skill.patch` | How well the AI plays, the items of `docs/ai-skill-todo.md` (not bugs), in files no other patch owns; `bridge/skill_test.py` has a fixed board for each. The new `AttackDice.java` (S2a): whom the AI attacks when several opponents are about equally dangerous, whether a predicted blocker trades and which seeds the look-ahead's rollouts get were all drawn from the game's one random stream, where the number of draws before depends on timing, so the same board on the same game seed attacked differently from run to run and no board could show a wrong attack. While the AI declares its attack in the real game the thread's stream is now replaced by one seeded from the game's seed, the turn, the combat and the player: one board on one seed always rolls the same, and other seeds, turns and players roll differently. The call is in `AiController.declareAttackers` (`forge-ai-lookahead.patch`); the bridge passes the seed of its `start` command and of a board `setup`. The new `RoundDanger.java` (S2a): the attacks of every opponent with a turn before the AI untaps, added up against the blockers the AI would keep home. `AiAttackController` (`forge-engine.patch`) asks it where creatures are released from blocking duty, in the all-out assault and for the extra-combat attacker, and `AiController` (`forge-ai-lookahead.patch`) takes a creature kept home out of the look-ahead's attack. |
@@ -159,25 +277,157 @@ shows how strong each AI configuration is, so a change to the AI can be judged b
 - Results are in `lab/run/lab.db` (SQLite), game logs in `lab/run/logs/`, worker logs in `lab/run/workers/`.
   `lab/run/` is not in the repository.
 
+## The look
+
+Clean and modern on dark: one accent color, calm surfaces lit from above, the system typeface at a wide range of
+sizes, and the card art left to carry the color. `Style.swift` holds what every screen shares:
+
+- **Colors by meaning.** The accent (`Theme.accent`, `Theme.accentInk`) is the app's own: the one main button of a
+  screen, a chosen segment, a switch that is on, whose turn it is. Green, gold, blue and red keep their meanings in a
+  game (playable, selectable, chosen, danger) and are not used for decoration.
+- **One palette.** Every color is a step of one neutral family or of six hues (red, orange, gold, green, blue,
+  violet): states, effects, rarities, frames and mana of one hue share it. Orange (`Theme.warning`) is a note that
+  doesn't block. Lighter and darker fills are `Theme.wash(.faint | .soft | .medium | .strong | .bright)` and
+  `Theme.shade(.soft | .medium | .strong | .heavy)`, never a white or black at an opacity of its own, and no system
+  color (`.orange`, `.secondary`) is used. Three colors are aliases: the Saga chapter of selectable, meld of the accent
+  ink, the card back's trim of rare.
+- **Buttons.** Every button gets `DemoButtonStyle` from the window (`demonstrateStyle()`); the main action of a screen
+  or dialog adds `.buttonStyle(.primary)`. A sheet or popover needs `demonstrateStyle()` of its own.
+- **Controls** in place of the stock macOS ones: `PopUp` (wraps a `Picker`), `Segmented`, `SwitchToggleStyle` and
+  `DemoToggleStyle` (a tick box), `StepControl`, `DemoFieldStyle`.
+- **Surfaces.** `TableBackground`, and `.surface(.row | .panel | .floating, radius:)` for the three levels of depth;
+  `GroupCard`, `SettingRow` and `SideCard` build the settings pages and the game's side column from them.
+- **Text** a player has to read is never under 11 points outside the card tiles.
+- **The turn strip** shows the turn's five parts (Beginning, Main 1, Combat, Main 2, End); the part the turn is in
+  opens up to show its steps.
+- **Seats** on the Commander page show the chosen deck's commander art (`SeatArt`). The engine's `ready` message
+  carries each precon's commanders for it, read from the `[Commander]` section of the deck files.
+
+`docs/brand-guide.html` shows all of it (wordmark, colors and their meanings, type sizes, radii, controls, voice).
+It is built from the token file: `python3 design/brand-guide.py` after the tokens change.
+
 ## Card styles
 
-Settings (⌘,), the lobby and the Game menu choose how cards are drawn: **Illustrated** (the default: name, art crop,
+Settings (in the main menu, or ⌘,) and the Game menu choose how cards are drawn: **Illustrated** (the default: name, art crop,
 mana cost, power/toughness), **Card scans** (the printed card at 63:88) or **Text only**. Pictures come from Scryfall,
 looked up a board at a time and cached in `engine/cache/demonstrate-images`; tokens and face-down cards are always
 drawn. A new style is a case in `TileStyle` and a face in `CardTile` (`app/Sources/Demonstrate/CardViews.swift`).
 `DEMONSTRATE_TILES=art|scan|text` picks a style for one run.
+
+Permanents carry **keyword icons** (flying, trample, deathtouch, hexproof, protection from a color...) in every
+style, and the side pane lists them in words. They are Forge's own: the bridge sends each battlefield card's icons
+as Forge's card views pick them (`StateWriter.abilityIcons`, from `FSkinProp.iconsFromCardState`: double strike
+hides first strike, protection from two colors is one icon), with each icon's place in
+`res/skins/default/sprite_ability.png`, and the app cuts them out of that picture (`KeywordIcons.swift`). Hover an
+icon for its name; past six on a tile (four on a scan) the rest is a "+n". Settings can turn them off.
+
+## Playmats
+
+Each player's side of the table lies on a **playmat**, chosen in Settings: your commander's art (the
+default), one of fifteen pictures Forge ships in `res/skins/default` (villages, landscapes, a throne room, slate...),
+the art of any card by name, or a picture of your own, which is copied into
+`~/Library/Application Support/Demonstrate/playmats` so it stays when the original moves. The opponents get their
+commander's art, one of Forge's mats each (the same commander keeps the same mat, never the one you picked), or none.
+Card art comes from Scryfall like the card pictures, so it needs "Show card pictures" on. Settings also sets how much
+of the mat shows through (Subtle, Normal, Vivid); the top of each panel stays dark so life totals read. The code is
+`Playmats.swift`; the panels draw the mat in `PanelBox`.
+
+## Emotes
+
+The **Emote** button at the bottom of your panel opens a palette of twelve emoji; the one you pick shows in a
+bubble by your name for about three seconds. The opponents emote too, reacting to what happens: a big hit (a fifth
+of their life and at least 6), a big life gain, poison piling up, a board wipe (the ones who lost creatures are
+upset, the others impressed), their commander dying, being knocked out, knocking someone out, winning. One of them
+may answer yours (a wave with a wave). Each opponent waits a while between its own, and only one emotes at a time.
+Settings sets how often (Normal, Fewer, Off). It all happens in the app, from the change between two game states
+(`Emotes.reactions` in `Emotes.swift`); the engine knows nothing of emotes.
+
+## Animations
+
+Short animations mark what happens at the table: life gained (a green "+5" by the total, a ring and sparkles) or
+lost (a red "−3"), poison counters (the header washes green and drops fall), a Saga's next chapter (its numeral in
+gold over the card), a permanent turning to another face (transformed, turned face up, become a copy: the tile turns
+over), and two cards melding (rings of light and both names on the new card). Like emotes they come from the change
+between two game states (`Animations.events` in `Animations.swift`): a meld is a permanent with a new name while one
+of its controller's permanents vanished from every zone, or a new card where two did. Settings can turn them off.
+
+## Planechase
+
+The **Variant** row of Play > Commander turns on Planechase for the next game (CR 901): each player brings a planar deck of ten
+different planar cards drawn at random, at most two of them phenomena (`Planechase.planarDeck` in the bridge, drawn
+with the game's dice so a seeded game gets the same decks). Forge runs the rest: the plane face up sits with
+whoever's turn it is, its chaos ability, planeswalking, phenomena, and the AI rolling its own die. The side pane shows
+the plane (Scryfall's scan, turned to read; click it to read it in the inspector), the cards left in your planar deck,
+the planar die with the latest roll (Forge's chaos and planeswalker symbols) and **Roll the planar die**, which costs
+{X} for the X-th roll this turn and is lit in your main phase with an empty stack. The plane and Forge's "Planar Dice"
+effect are left out of the command zones. The state carries `planechase` (`StateWriter.planechase`): the planes face
+up, my die, the rolls this turn and each planar deck's size; the rolls themselves arrive as notices.
+
+## Booster draft
+
+**Play > Draft** lists what can be drafted: the sets Forge has boosters for, newest first, and
+its cubes and yours, with a search box (name, set code or year). **Start draft** opens three packs for you and seven AI
+drafters. The pick screen lays the pack out as large as the window allows with every card in view (Scryfall's scan
+of the printing being drafted, or its text). Click a card to choose it, click it again or press Return to take it.
+The side pane shows the card under the pointer, your picks by color, a color count and the mana curve of your
+spells. After the last pick the draft is saved and the deck builder opens on a deck Forge suggests from your pool
+(its sealed deck builder: the two best colors by its rankings, 40 cards). The deck is laid out in columns by mana
+value with the rest of the pool below as the sideboard; a click moves a card between them, and basic lands are added
+by count. **Save Deck** (⌘S) checks it by Forge's limited rules (40 cards at least) and saves it into the draft.
+Once the deck is saved, **Start** in the side pane begins the tournament: three Swiss rounds against the AI
+drafters, one game each, at 20 life by Forge's draft rules and at the lobby's difficulty. The first round pairs you
+across the table; later rounds pair players with the same record who haven't met. The tournament screen shows the
+standings (three points a win, ties broken by the opponents' results), every result so far and your next opponent
+with their colors; **Play Round N** starts your game, on the usual game screen with one opponent. The AI's own
+matches are decided at once, by a coin flip weighted by Forge's ratings of the two decks. After the game, **Back to
+the tournament** shows the new standings; a game left before its end doesn't count and is played again. **Edit
+Deck** goes back to the deck builder between rounds. At the end the screen shows your place and record.
+**Play** beside the tournament starts a practice game against any drafter, which doesn't count.
+Every draft is kept: **Your Drafts** on that page lists them with how far their tournaments got, and **Open**
+brings one back, into its tournament if one is going on or over, else into the deck builder with the deck as saved.
+A tournament left halfway carries on from there, after a restart too.
+
+**Cubes of your own** come in under Manage > Cubes: **Import Cube…** reads a list with a card a line, with or without
+a count (CubeCobra's plain text export, or a Forge `.dck`). A cube needs at least 360 cards, enough for eight drafters
+to open three packs of fifteen. Names Forge doesn't know are left out and listed. The cube is kept as a text file in
+`engine/user/demonstrate-cubes/` and drafts as a singleton cube, the AI picking by Forge's CubeCobra rankings.
+Deleting one moves its file to the Trash; drafts made from it stay saved.
 
 ## Test hooks
 
 `DEMONSTRATE_AUTOSTART=1`, `DEMONSTRATE_AUTOPILOT=<turn>` and `DEMONSTRATE_SNAPSHOT=<png>` make the app
 start a game, play itself to a turn and save a picture of its window (see `DebugPilot`).
 `DEMONSTRATE_DECK="Atraxa Superfriends [B2]"` puts a deck from `decks/` or My decks in your seat of that game.
-`DEMONSTRATE_IMPORT=<file>` opens the import sheet with that list in the lobby; `DEMONSTRATE_IMPORT_SAVE=1` saves it
-once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_DECKS_SHEET=1` opens My decks.
+`DEMONSTRATE_SEED=<n>` is the seed of every game of the run (without it each game draws its own).
+`DEMONSTRATE_REPORTS=<folder>` keeps `reports/` and `summaries/` in that folder; a run with any other hook and
+without this one writes its reports to a temporary folder and keeps its summaries in memory, never in yours.
+`DEMONSTRATE_DIFFICULTY=easy|normal|hard` sets the opponents of the AUTOSTART game. The script step `autoplay` takes
+`"then": [steps]`, run once the game is over and before the app quits; `dump` names the summary's file. The script step `{"report": "what happened"}` saves a
+report with that note (`"sheet": true` only opens the sheet), and `dump` then names its folder and the game's seed.
+`DEMONSTRATE_IMPORT=<file>` opens the import sheet with that list, over Manage > Decks; `DEMONSTRATE_IMPORT_SAVE=1` saves it
+once it checks without errors, `=2` then starts a game with it. `DEMONSTRATE_MY_DECKS_SHEET=1` opens Manage > Decks on the first deck.
+`DEMONSTRATE_MENU=<page>` opens the main menu on a page (`play`, `commander`, `draft`, `stats`, `manage`, `decks`,
+`cubes`, `playmats`, `settings`); `quick-commander` and `quick-draft` press that Quickplay row.
+`DEMONSTRATE_SEATS=<a|b|c|d>` chooses the decks on the Commander page (precon names or paths, you first).
+`DEMONSTRATE_MY_CUBES=<folder>` keeps imported cubes in another folder.
 `DEMONSTRATE_LOBBY_DUMP=<json>` writes the lobby's deck groups, the import check, the save and the game's first state
 there. `DEMONSTRATE_MY_DECKS=<folder>` keeps imported decks in another folder (the bridge reads it; the tests use
 their own). `DEMONSTRATE_CLASSPATH=<file>` runs a bridge built elsewhere. With a sheet open, `DEMONSTRATE_SNAPSHOT`
-also writes the sheet next to the window picture (`x.sheet.png`).
+also writes the sheet next to the window picture (`x.sheet.png`). `DEMONSTRATE_PLAYMAT=<mat>` sets your playmat for a
+run (`commander`, `forge:adv_bg_forest.jpg`, `card:Llanowar Elves`, `file:/path.png`, or empty for none) and
+`DEMONSTRATE_PLAYMAT_OPPONENTS=commander|forge|none` the opponents'. `DEMONSTRATE_EMOTES=always|normal|fewer|off` sets
+how often the opponents emote; `always` reacts to every trigger at once, for tests. Script steps `{"emote": "👋"}` and
+`{"emotes": "/path.json"}` show one of mine and write the game's emotes so far; `{"animations": "/path.json"}` writes
+the animations played so far. `DEMONSTRATE_PLANECHASE=1` makes the AUTOSTART game one of Planechase; the script's
+`dump` then also writes the plane, the rolls and the latest roll. `DEMONSTRATE_DRAFT=chooser` opens the menu on
+Play > Draft; `DEMONSTRATE_DRAFT=set:DOM` (or `cube:<file>`) starts that draft, seeded by `DEMONSTRATE_DRAFT_SEED`,
+with `DEMONSTRATE_DRAFT_PICKS=<n>|all` taking the first card of each pack, `DEMONSTRATE_DRAFT_SAVE=1` saving the
+suggested deck, `DEMONSTRATE_DRAFT_PLAY=<seat>` then playing it against that drafter,
+`DEMONSTRATE_DRAFT_TOURNAMENT=start|play|all` starting the tournament after the save (`play` also plays round 1,
+`all` plays every round, conceding each game), `DEMONSTRATE_DRAFT=open:<name>|open:latest` opening a saved draft,
+`DEMONSTRATE_DRAFT_TAB=saved` showing Your Drafts, and `DEMONSTRATE_DRAFT_DUMP=<json>` writing the screen, the pack,
+the picks, the finished draft, the suggestion, the save, the tournament and the saved drafts. The script step
+`{"back": true}` leaves a game as its Back button does.
 A run with any of these hooks keeps its settings (lobby seats, difficulty, pile-on, stops, card style) in a domain
 of its own, `local.demonstrate.test`, emptied at launch: a test never changes the player's settings and never starts
 from them. `DEMONSTRATE_SETTINGS=<name>` picks a settings domain by hand and keeps what is in it (to show the lobby
@@ -234,7 +484,14 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   each one set off by the one before (two Enduring Scalelords), the question is asked again with "This has repeated
   10 times." under it and stays a question until the stack is empty; after that "Always yes" answers again.
 - **Stops:** the Stops button on the turn strip chooses the steps where the game waits for you.
-  "Pass until end of turn" is in the … menu next to the prompt buttons.
+  "Pass until end of turn" is in the … menu next to the prompt buttons. **Skip when I have nothing to play** (on by
+  default, off in a run with a test hook) passes priority for you, at a stop or with something on the stack, when
+  nothing you could play or activate is lit: Forge's own "auto-pass if no actions", the scan behind the highlights.
+  Mana abilities do not count. Declaring attackers and blockers is asked only when you have a creature that can.
+- **Reading cards:** a click shows a card in the side pane (hovering does not, so the pane holds still while the
+  pointer crosses the table); a lit card is played, tapped or chosen by the same click. "Show in side pane" on a
+  card's right-click menu shows it without using it. In your hand, the card under the pointer is shown whole above
+  the hand, so it can be read without clicking it.
 
 ## Tests
 
@@ -317,7 +574,12 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   creatures; Sanguine Bond and Vito with one opponent low; Court of Cunning; Swords to Plowshares with the best
   creature's controller at 40 and at 5 life; Clone with Biovisionary in play, in hand and nowhere; Expedition Map and
   Open the Gates in a deck with and without Maze's End; the lobby's pile-on dial at 0, 100 and 200% (a board's
-  `setup` takes `"pileOn"`, a board without it is at 100). Several boards run twice, on Forge's fixed rules and with the
+  `setup` takes `"pileOn"`, a board without it is at 100); and S4's `threat_*` boards, where the other opponent is
+  close to a win the table used not to read (Mechanized Production, Simic Ascendancy, Darksteel Reactor, Twenty-Toed
+  Toad, Angel of Destiny, Jace, Wielder of Mysteries with a five-card library, Approach of the Second Sun cast once),
+  and its `removal_*` boards, where a Disenchant, Utter End or Murder has the choice between the most expensive thing
+  at the table and such a card close to its win.
+  Several boards run twice, on Forge's fixed rules and with the
   look-ahead. About fifteen minutes. `python3 bridge/table_stats.py [--theme poison|mill|gates] DIR...` counts, for
   the games `deck_games.py` left in a folder, how many attacks went at the opponent closest to losing and how many of
   the other players' attacks went at the deck in seat 1 by how far its theme had come; it reads the `TABLE` lines
@@ -325,7 +587,11 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   whenever one of them changes). `python3 bridge/gangup_stats.py BEFORE_DIR NOW_DIR` compares two such folders on
   the seeds both have, game by game: attacks at the player closest to losing, how many players attack one player
   between its turns, when players go out, wipes, counterspells, tutors and commander casts, errors and time, each
-  with the noise of the difference (the precon check in `docs/ai-skill-todo.md`).
+  with the noise of the difference (the precon check in `docs/ai-skill-todo.md`). `python3 bridge/threat_stats.py
+  DIR...` reads the lines games played with `TABLE_TRACE=1` write to `gSEED.stderr` (what an attacker read of a
+  player's win by a card, with and without S4's readings) and counts the attacks made with such a threat in sight and
+  how many went at that player; it also counts the plays of another player than the first seat that targeted a card
+  with a win written on it.
 - `python3 -I -u bridge/resources_test.py` has a fixed board for each AI misplay of group C4 in `docs/open-bugs.md`
   and for C2.6 (`forge-ai-resources.patch`), with an AI opponent taking its turn against three opponents while I pass:
   Wrath of God with the creatures on the second and third opponent's side, and with two on each; Elminster in the
@@ -373,6 +639,38 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   drives the built app (`app` alone runs only this part): the import sheet's check of a list with errors, a
   Moxfield list saved, listed under My decks and played, and the My decks sheet after a restart. Decks go to
   `build/import_test/`, never to your own folder.
+- `python3 -I -u bridge/report_test.py` checks Report a problem: `app` drives the built app into a seeded game, takes a
+  picture of the report sheet, saves a report and checks the folder has every part and that nothing went to your own
+  reports; `replay` plays that report again with `report_replay.py` and checks the opening hand is the same; `board`
+  sets the report's last board up in a game through `setup`. Everything goes to `build/report_test/`. About two minutes.
+- `python3 -I -u bridge/summary_test.py` checks the game's summary: `lost` has the app play a whole seeded game (the
+  script's autoplay in your seat, which never attacks and so loses), takes a picture of Game over with the summary,
+  and counts the summary's turn, result, spells, commander casts, lands, final life and damage again from the game
+  log of a report of the same game; `won` ends a game with one spell on a fixed board and checks the summary says so.
+  Both check the saved JSON and page, that the sums add up, and that nothing went to your own folders. Everything goes
+  to `build/summary_test/`. About ten minutes, a minute for `won` alone.
+- `python3 -I -u bridge/emote_test.py` drives the built app on fixed boards with the opponents reacting to every
+  trigger: my wave answered by one opponent, a 20-life hit, and Wrath of God over two opponents' creatures (upset)
+  beside one with none (impressed). Pictures go to `build/emote_test/`. About two minutes.
+- `python3 -I -u bridge/animation_test.py` drives the built app on fixed boards and checks the animations played:
+  life gained and lost, poison, a Saga set at chapter II and History of Benalia cast (chapter I), Hanweir Battlements
+  melding with Hanweir Garrison, and Concealing Curtains transforming. Pictures, taken while the animations play,
+  go to `build/animation_test/`. About four minutes.
+- `python3 -I -u bridge/planechase_test.py` starts seeded games with Planechase through the bridge: one plane face up
+  with whoever's turn it is, ten-card planar decks, my die offered for free in my main phase, a roll reported and the
+  next one costing {1}, the same seed drawing the same plane, a plain game without any of it. `app` then runs the
+  app with `DEMONSTRATE_PLANECHASE=1` and rolls from the plane panel. About four minutes.
+- `python3 -I -u bridge/draft_test.py` drafts through the bridge: the list of sets and cubes, a seeded Dominaria
+  draft to the end (three packs of 15, the pack a card smaller each pick, the pool, seven AI decks of 40 in at most
+  three colors, the draft saved and removed again), the same seed drafting the same, Forge's suggested deck saved
+  and read back from the draft's file (and a 39-card deck, an undrafted card, a card too many times refused), a
+  cube, and the refusals. `app` then runs the app three times: the lobby's draft list, the pick screen four picks
+  in, and a draft to the end into the deck builder, saving the suggestion; then Play, concede and back to the deck;
+  a whole tournament to its end screen; Your Drafts in the lobby; and the draft opened again.
+  `game` plays a draft game through the bridge (and refuses one whose deck was never saved). `tournament` plays
+  the three rounds through the bridge (one game conceded, one played out by an AI in your seat, one won by an
+  attack, the engine restarted in between) and checks the pairings, the results, the standings, the saved drafts list and reopening.
+  Pictures go to `build/draft_test/`. About five minutes, a minute without `app`.
 - After moving the project folder, replace the old path in `bridge/build/forge.classpath`, then run `bridge/build.sh`.
 - `DEMONSTRATE_SCRIPT=<file>` makes the app run a list of steps (board setup, clicks, sample dialogs, screenshots);
   the step format is documented in `app/Sources/Demonstrate/DemonstrateApp.swift`.

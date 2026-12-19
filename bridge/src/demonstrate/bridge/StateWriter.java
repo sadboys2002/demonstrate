@@ -151,6 +151,10 @@ final class StateWriter {
         o.addProperty("activePlayer", gv.getPlayerTurn() == null ? null : gv.getPlayerTurn().getId());
         o.addProperty("me", me == null ? null : me.getId());
         o.addProperty("gameOver", gv.isGameOver());
+        JsonObject planechase = planechase(gv.getGame(), me);
+        if (planechase != null) {
+            o.add("planechase", planechase);
+        }
 
         JsonArray players = new JsonArray();
         if (gv.getPlayers() != null) {
@@ -584,6 +588,12 @@ final class StateWriter {
             o.addProperty("colors", s.getColors() == null ? "" : s.getColors().toString());
             o.addProperty("land", s.isLand());
             o.addProperty("creature", s.isCreature());
+            if (c.getZone() == forge.game.zone.ZoneType.Battlefield) {
+                JsonArray icons = abilityIcons(s);
+                if (!icons.isEmpty()) {
+                    o.add("icons", icons);
+                }
+            }
         } else {
             o.addProperty("name", "Face-down card");
             o.addProperty("type", "");
@@ -608,6 +618,62 @@ final class StateWriter {
             o.addProperty("attachedToPlayer", ap.getId());
         }
         return o;
+    }
+
+    /**
+     * A game of Planechase: the planes and phenomena face up (in the command zone of whoever's turn it is, CR 901.6),
+     * the local player's planar die (the "Planar Dice" effect whose special action rolls it), how often the die was
+     * rolled this turn (the next roll costs that much, CR 901.9), and the cards left in each planar deck.
+     * Null in other games.
+     */
+    static JsonObject planechase(forge.game.Game game, PlayerView me) {
+        if (game == null || !game.getRules().hasAppliedVariant(forge.game.GameType.Planechase)) {
+            return null;
+        }
+        JsonObject o = new JsonObject();
+        JsonArray planes = new JsonArray();
+        JsonObject decks = new JsonObject();
+        for (forge.game.player.Player p : game.getPlayers()) {
+            for (forge.game.card.Card c : p.getCardsIn(ZoneType.Command)) {
+                if (c.getType().isPlane() || c.getType().isPhenomenon()) {
+                    planes.add(c.getId());
+                }
+                if (me != null && p.getId() == me.getId() && "Planar Dice".equals(c.getName())) {
+                    o.addProperty("die", c.getId());
+                }
+            }
+            decks.addProperty(String.valueOf(p.getId()), p.getCardsIn(ZoneType.PlanarDeck).size());
+        }
+        o.add("planes", planes);
+        o.addProperty("rolls", game.getPhaseHandler().getPlanarDiceSpecialActionThisTurn());
+        o.add("planarDecks", decks);
+        return o;
+    }
+
+    /**
+     * The keyword icons Forge's own card views draw for a permanent (flying, trample, deathtouch, hexproof or
+     * protection from a color...), as [name, x, y] of the 80x80 picture in res/skins/default/sprite_ability.png.
+     * Forge picks them (FSkinProp.iconsFromCardState: double strike hides first strike, protection from several
+     * colors is one icon). The commander mark is left out: the app writes "Cmdr" on the tile.
+     */
+    static JsonArray abilityIcons(CardStateView s) {
+        JsonArray out = new JsonArray();
+        try {
+            for (forge.localinstance.skin.FSkinProp prop : forge.localinstance.skin.FSkinProp.iconsFromCardState(s)) {
+                if (prop.getType() != forge.localinstance.skin.FSkinProp.PropType.ABILITY
+                        || prop == forge.localinstance.skin.FSkinProp.IMG_ABILITY_COMMANDER) {
+                    continue; // the ring-bearer's icon lives on another sprite
+                }
+                JsonArray icon = new JsonArray();
+                icon.add(prop.name().substring("IMG_ABILITY_".length()).toLowerCase(java.util.Locale.ROOT));
+                icon.add(prop.getCoords()[0]);
+                icon.add(prop.getCoords()[1]);
+                out.add(icon);
+            }
+        } catch (RuntimeException ex) {
+            System.err.println("[bridge] keyword icons of " + s.getName() + ": " + ex);
+        }
+        return out;
     }
 
     /**

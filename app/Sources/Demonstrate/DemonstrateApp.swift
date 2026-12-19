@@ -8,7 +8,14 @@ import SwiftUI
 enum Prefs {
     static let testHooks = ["DEMONSTRATE_AUTOSTART", "DEMONSTRATE_DECK", "DEMONSTRATE_IMPORT", "DEMONSTRATE_IMPORT_SAVE",
                             "DEMONSTRATE_MY_DECKS_SHEET", "DEMONSTRATE_LOBBY_DUMP", "DEMONSTRATE_AUTOPILOT",
-                            "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT"]
+                            "DEMONSTRATE_SNAPSHOT", "DEMONSTRATE_SCRIPT", "DEMONSTRATE_PLAYMAT", "DEMONSTRATE_PLAYMAT_OPPONENTS",
+                            "DEMONSTRATE_EMOTES", "DEMONSTRATE_DRAFT", "DEMONSTRATE_MENU", "DEMONSTRATE_SEATS", "DEMONSTRATE_SEED",
+                            "DEMONSTRATE_REPORTS"]
+    /// The app runs under a test hook (or a settings domain named by hand).
+    static let testRun: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return env["DEMONSTRATE_SETTINGS"] != nil || testHooks.contains { env[$0] != nil }
+    }()
     static let store: UserDefaults = {
         let env = ProcessInfo.processInfo.environment
         if let name = env["DEMONSTRATE_SETTINGS"], let d = UserDefaults(suiteName: name) { return d }
@@ -35,11 +42,25 @@ struct DemonstrateApp: App {
                 .defaultAppStorage(Prefs.store)
                 .environmentObject(engine)
                 .frame(minWidth: 1280, minHeight: 800)
+                .demonstrateStyle()
                 .preferredColorScheme(.dark)
                 .onAppear {
+                    // a test run's window is always the smallest size, whatever the display or the last run left:
+                    // reference pictures stay comparable
+                    if Prefs.testRun {
+                        DispatchQueue.main.async {
+                            NSApp.windows.first { $0.title == "Demonstrate" }?.setContentSize(NSSize(width: 1280, height: 800))
+                        }
+                    }
                     CardImages.shared.cacheDir = engine.root?.appendingPathComponent("engine/cache/demonstrate-images")
+                    KeywordIconImages.shared.engineDir = engine.root?.appendingPathComponent("engine")
+                    PlaymatImages.shared.engineDir = engine.root?.appendingPathComponent("engine")
                     engine.launch()
                     DebugPilot.shared.attach(engine)
+                    Emotes.shared.attach(engine)
+                    Animations.shared.attach(engine)
+                    GameStats.shared.attach(engine)
+                    GameSummaryTracker.shared.attach(engine)
                 }
         }
         .windowResizability(.contentMinSize)
@@ -53,7 +74,10 @@ struct DemonstrateApp: App {
                 Divider()
                 Button("Concede Game…") { engine.confirmingConcede = true }
                     .disabled(!engine.canAct)
-                Button("Back to the Lobby") { engine.backToLobby() }
+                Button("Report a Problem…") { engine.reportProblem() }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(!engine.canReport)
+                Button(engine.backTitleCaps) { engine.backToLobby() }
                     .disabled(!(engine.status == .playing && (engine.gameOver || engine.state?.mePlayer?.lost == true)))
                 Divider()
                 Picker("Card Style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
@@ -61,30 +85,44 @@ struct DemonstrateApp: App {
                 }
             }
         }
+        // the tuning panel (TuningPanel.swift): Design > Tuning Panel, or DEMONSTRATE_TUNE=1
+        Window("Design Tuning", id: "tuning") {
+            TuningPanel().preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 680, height: 760)
+        .commands {
+            CommandMenu("Design") { TuningMenuButton() }
+        }
         Settings {
-            SettingsView().preferredColorScheme(.dark)
+            ScrollView { SettingsView().padding(Metric.space("settings", 20)) }
+                .frame(width: Metric.size("settings.width", 520), height: Metric.size("settings.height", 640))
+                .background(Theme.panel)
+                .demonstrateStyle()
+                .preferredColorScheme(.dark)
         }
     }
 }
 
 struct RootView: View {
     @EnvironmentObject var engine: Engine
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ZStack {
-            Theme.table.ignoresSafeArea()
+            TableBackground()
             switch engine.status {
-            case .booting:
-                StatusView(title: "Loading the card pool…", detail: "Forge is reading about 30,000 card scripts. This takes 10–15 seconds.", spinning: true)
+            case .booting, .lobby:
+                // the menu is there at once; Play waits for the card pool
+                MainMenuView()
             case .failed(let message):
-                VStack(spacing: 16) {
+                VStack(spacing: Metric.space("status.retry", 16)) {
                     StatusView(title: "The game engine is not running", detail: message, spinning: false)
                     Button("Restart the engine") { engine.restart() }.controlSize(.large)
                 }
-            case .lobby:
-                LobbyView()
             case .starting:
                 StatusView(title: "Shuffling up…", detail: "", spinning: true)
+            case .drafting:
+                DraftView()
             case .playing:
                 if let state = engine.state {
                     GameView(state: state)
@@ -95,12 +133,12 @@ struct RootView: View {
                     Text(toast)
                         .font(.callout)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.secondary.opacity(0.3)))
+                        .padding(.horizontal, Metric.space("toast.padX", 14))
+                        .padding(.vertical, Metric.space("toast.padY", 8))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Metric.radius("toast.corner", 8)))
+                        .overlay(RoundedRectangle(cornerRadius: Metric.radius("toast.corner", 8)).stroke(Theme.wash(.strong)))
                         .shadow(radius: 6)
-                        .padding(.top, 10)
+                        .padding(.top, Metric.space("toast.top", 10))
                         .onTapGesture { engine.toast = nil }
                     Spacer()
                 }
@@ -116,6 +154,22 @@ struct RootView: View {
             } else if engine.status == .playing, engine.state?.mePlayer?.lost == true, !engine.watching {
                 EliminatedOverlay()
             }
+            TokenNotice()
+        }
+        .onAppear {
+            let env = ProcessInfo.processInfo.environment
+            if env["DEMONSTRATE_TUNE"] != nil { openWindow(id: "tuning") }
+            // a test's way to make the panel's changes: "color.base.panel=#5A1010;font.lobby.title=34"
+            if let sets = env["DEMONSTRATE_TUNE_SET"] {
+                let pairs = sets.split(separator: ";").compactMap { pair -> (String, String)? in
+                    let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                    return kv.count == 2 ? (kv[0], kv[1]) : nil
+                }
+                DispatchQueue.main.async { Tokens.shared.set(Dictionary(pairs, uniquingKeysWith: { _, new in new })) }
+            }
+        }
+        .sheet(isPresented: Binding(get: { engine.reporting }, set: { if !$0 { engine.closeReport() } })) {
+            ReportSheet().environmentObject(engine).demonstrateStyle().preferredColorScheme(.dark)
         }
         .alert("Demonstrate", isPresented: Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })) {
             Button("OK") { engine.notice = nil }
@@ -131,16 +185,17 @@ struct StatusView: View {
     let spinning: Bool
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Metric.space("status.stack", 12)) {
             if spinning { ProgressView().controlSize(.large) }
-            Text(title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.ink)
-            Text(detail).font(.system(size: 13)).foregroundStyle(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: 460)
+            Text(title).font(.system(size: Metric.font("status.title", 18), weight: .semibold)).foregroundStyle(Theme.ink)
+            Text(detail).font(.system(size: Metric.font("status.detail", 13))).foregroundStyle(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: Metric.size("status.detailWidth", 460))
         }
     }
 }
 
 struct GameOverOverlay: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var tracker = GameSummaryTracker.shared
 
     /// Forge ended the game for everyone at once with nobody winning.
     private var isDraw: Bool {
@@ -150,65 +205,88 @@ struct GameOverOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Text("Game over").font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.ink)
+            Theme.shade(.strong).ignoresSafeArea()
+            VStack(spacing: Metric.space("overlay.stack", 14)) {
+                Text("Game over").font(.system(size: Metric.font("overlay.gameOver.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
                 Text(engine.state?.players.first { $0.won == true }?.id == engine.state?.me && engine.state?.me != nil
-                     ? "You win" : engine.winner.map { "\($0) wins" } ?? (isDraw ? "A draw" : "No winner")).font(.system(size: 15)).foregroundStyle(Theme.dim)
+                     ? "You win" : engine.winner.map { "\($0) wins" } ?? (isDraw ? "A draw" : "No winner")).font(.system(size: Metric.font("overlay.gameOver.winner", 15))).foregroundStyle(Theme.dim)
                 if isDraw, let state = engine.state, let me = state.mePlayer {
                     // one sentence, not the same one under "OUT" four times: nobody is out
-                    Text(state.lossSentence(me) ?? "").font(.system(size: 12.5)).foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.center).frame(maxWidth: 440)
+                    Text(state.lossSentence(me) ?? "").font(.system(size: Metric.font("overlay.gameOver.line", 13))).foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center).frame(maxWidth: Metric.size("overlay.gameOver.linesWidth", 440))
                 } else if let state = engine.state {
                     // how it ended for each player, in seat order
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: Metric.space("overlay.gameOver.lines", 5)) {
                         ForEach(state.players) { p in
                             if let line = p.won == true ? state.winSentence : state.lossSentence(p) {
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline, spacing: Metric.space("overlay.gameOver.lineGap", 6)) {
                                     Text(p.won == true ? "WON" : "OUT")
-                                        .font(.system(size: 9, weight: .heavy))
+                                        .font(.system(size: Metric.font("overlay.gameOver.tag", 9), weight: .heavy))
                                         .foregroundStyle(p.won == true ? Theme.actionable : Theme.danger)
-                                        .frame(width: 30, alignment: .leading)
-                                    Text(line).font(.system(size: 12.5)).foregroundStyle(Theme.ink)
+                                        .frame(width: Metric.size("overlay.gameOver.tagWidth", 30), alignment: .leading)
+                                    Text(line).font(.system(size: Metric.font("overlay.gameOver.line", 13))).foregroundStyle(Theme.ink)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
                     }
-                    .frame(maxWidth: 440, alignment: .leading)
+                    .frame(maxWidth: Metric.size("overlay.gameOver.linesWidth", 440), alignment: .leading)
                 }
-                Button("Back to the lobby") { engine.backToLobby() }
-                    .keyboardShortcut(.defaultAction)
-                    .controlSize(.large)
+                if let summary = tracker.summary { SummaryBox(summary: summary) }
+                HStack(spacing: Metric.space("overlay.buttons", 10)) {
+                    Button("Report a problem…") { engine.reportProblem() }
+                    Button(engine.backTitle) { engine.backToLobby() }
+                        .keyboardShortcut(engine.reporting ? nil : .defaultAction).buttonStyle(.primary)
+                }
+                .controlSize(.large)
             }
-            .padding(30)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+            .padding(Metric.space("overlay.padding", 30))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("overlay.corner", 16)).fill(Theme.panel))
         }
+    }
+}
+
+/// The game's summary for your deck (GameSummary.swift), as the screens that end a game show it: it scrolls when
+/// the window is too short for all of it.
+struct SummaryBox: View {
+    let summary: GameSummary
+
+    var body: some View {
+        ScrollView {
+            GameSummaryView(summary: summary).padding(Metric.space("summary.box", 12))
+        }
+        .frame(width: Metric.size("summary.width", 520))
+        .frame(maxHeight: Metric.size("summary.maxHeight", 400))
+        .fixedSize(horizontal: false, vertical: true)
+        .background(RoundedRectangle(cornerRadius: Metric.radius("summary.box", 12)).fill(Theme.wash(.faint)))
     }
 }
 
 /// Shown when you are out of a game the other three are still playing.
 struct EliminatedOverlay: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var tracker = GameSummaryTracker.shared
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Text("You are out of the game").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.ink)
+            Theme.shade(.strong).ignoresSafeArea()
+            VStack(spacing: Metric.space("overlay.stack", 14)) {
+                Text("You are out of the game").font(.system(size: Metric.font("overlay.eliminated.title", 22), weight: .bold)).foregroundStyle(Theme.ink)
                 if let me = engine.state?.mePlayer, me.lossReason != nil, let why = engine.state?.lossSentence(me) {
-                    Text(why).font(.system(size: 14)).foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.center).frame(maxWidth: 420)
+                    Text(why).font(.system(size: Metric.font("overlay.eliminated.why", 13))).foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center).frame(maxWidth: Metric.size("overlay.eliminated.whyWidth", 420))
                 }
-                Text("The other players are still playing.").font(.system(size: 13)).foregroundStyle(Theme.dim)
-                HStack(spacing: 10) {
+                Text("The other players are still playing.").font(.system(size: Metric.font("overlay.eliminated.note", 13))).foregroundStyle(Theme.dim)
+                if let summary = tracker.summary { SummaryBox(summary: summary) }
+                HStack(spacing: Metric.space("overlay.buttons", 10)) {
                     Button("Keep watching") { engine.watching = true }
-                    Button("Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                    Button("Report a problem…") { engine.reportProblem() }
+                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(engine.reporting ? nil : .defaultAction).buttonStyle(.primary)
                 }
                 .controlSize(.large)
             }
-            .padding(30)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+            .padding(Metric.space("overlay.padding", 30))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("overlay.corner", 16)).fill(Theme.panel))
         }
     }
 }
@@ -220,27 +298,29 @@ struct EngineErrorOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 12) {
-                Text("The game engine hit an error").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.ink)
-                Text("This game may be stuck. You can try to carry on, or go back to the lobby and start another. Details are in engine/bridge.log.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.dim).lineLimit(4).textSelection(.enabled)
+            Theme.shade(.strong).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: Metric.space("overlay.error.stack", 12)) {
+                Text("The game engine hit an error").font(.system(size: Metric.font("overlay.error.title", 18), weight: .bold)).foregroundStyle(Theme.ink)
+                Text("This game may be stuck. You can try to carry on, or go back to the menu and start another. Details are in engine/bridge.log.")
+                    .font(.system(size: Metric.font("overlay.error.text", 13))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.system(size: Metric.font("overlay.error.detail", 11), design: .monospaced)).foregroundStyle(Theme.dim).lineLimit(4).textSelection(.enabled)
                 HStack {
                     Spacer()
+                    Button("Report a problem…") { engine.reportProblem() }
                     Button("Carry on") { engine.crash = nil }
-                    Button("Back to the lobby") { engine.backToLobby() }.keyboardShortcut(.defaultAction)
+                    Button(engine.backTitle) { engine.backToLobby() }.keyboardShortcut(engine.reporting ? nil : .defaultAction).buttonStyle(.primary)
                 }
                 .controlSize(.large)
             }
-            .padding(24)
-            .frame(width: 520)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
+            .padding(Metric.space("overlay.error.padding", 24))
+            .frame(width: Metric.size("overlay.error.width", 520))
+            .background(RoundedRectangle(cornerRadius: Metric.radius("overlay.corner", 16)).fill(Theme.panel))
         }
     }
 }
 
-struct LobbyView: View {
+/// Play > Commander: the seats, the opponents' play and the variant of a Commander game (a page of the main menu).
+struct CommanderSetup: View {
     @EnvironmentObject var engine: Engine
     @AppStorage("lobby.human") private var human = ""
     @AppStorage("lobby.ai1") private var ai1 = ""
@@ -248,11 +328,7 @@ struct LobbyView: View {
     @AppStorage("lobby.ai3") private var ai3 = ""
     @AppStorage("lobby.aiLevel") private var difficulty = "normal"
     @AppStorage("lobby.pileOn") private var pileOn = 100.0
-    @AppStorage("showCardImages") private var showImages = true
-    @ObservedObject private var tiles = TileSettings.shared
-    @State private var sheet: LobbySheet?
-    /// What the last import did, shown under the seats until the next one.
-    @State private var lastSaved: String?
+    @AppStorage("lobby.planechase") private var planechase = false
 
     private static let random = "Random precon"
     /// How much the opponents play out before each move, weakest first (see Main.start in the bridge).
@@ -273,159 +349,104 @@ struct LobbyView: View {
         }
     }
 
-    enum LobbySheet: Identifiable {
-        case importDeck(replacing: String?, text: String)
-        case myDecks
-        var id: String {
-            switch self {
-            case .importDeck(let r, _): return "import:" + (r ?? "")
-            case .myDecks: return "myDecks"
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metric.space("lobby.stack", 12)) {
+            Text("You against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
+                 + (engine.myDecks.isEmpty ? "." : ", and \(engine.myDecks.count) of yours."))
+                .font(.system(size: Metric.font("lobby.subtitle", 13))).foregroundStyle(Theme.dim)
+            commanderLobby
+        }
+        .onAppear {
+            // a test's choice of decks: DEMONSTRATE_SEATS=a|b|c|d
+            guard let seats = ProcessInfo.processInfo.environment["DEMONSTRATE_SEATS"]?.components(separatedBy: "|") else { return }
+            for (i, deck) in seats.prefix(4).enumerated() {
+                switch i { case 0: human = deck; case 1: ai1 = deck; case 2: ai2 = deck; default: ai3 = deck }
             }
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Demonstrate").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.ink)
-                Text("Commander, you against three AI opponents. \(engine.decks.count) preconstructed decks are bundled"
-                     + (engine.myDecks.isEmpty ? "; import your own with Import Deck." : ", and \(engine.myDecks.count) of yours."))
-                    .font(.system(size: 13)).foregroundStyle(Theme.dim)
+    /// The seats, the opponents' play and the variant.
+    @ViewBuilder private var commanderLobby: some View {
+            GroupCard(title: "Seats") {
+                deckRow("You", $human, seat: 0)
+                RowDivider()
+                deckRow("Opponent 1", $ai1, seat: 1)
+                deckRow("Opponent 2", $ai2, seat: 2)
+                deckRow("Opponent 3", $ai3, seat: 3)
             }
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
-                deckRow("You", $human)
-                Divider().overlay(Theme.panelEdge)
-                deckRow("Opponent 1", $ai1)
-                deckRow("Opponent 2", $ai2)
-                deckRow("Opponent 3", $ai3)
-                Divider().overlay(Theme.panelEdge)
-                GridRow(alignment: .top) {
-                    Text("Difficulty").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Picker("Difficulty", selection: $difficulty) {
-                            ForEach(Self.difficulties, id: \.level) { Text($0.label).tag($0.level) }
+            GroupCard(title: "Opponents' play") {
+                SettingRow(title: "Difficulty", help: Self.difficulties.first { $0.level == difficulty }?.note ?? "", stacked: true) {
+                    Segmented(selection: $difficulty, options: Self.difficulties.map { ($0.level, $0.label) }, fill: true)
+                }
+                RowDivider()
+                SettingRow(title: "Pile-on", help: pileOnNote, stacked: true) {
+                    HStack(spacing: Metric.space("lobby.pileOn.row", 10)) {
+                        Slider(value: $pileOn, in: 0...200, step: 25) {
+                            Text("Pile-on")
+                        } minimumValueLabel: {
+                            Text("Off").font(.system(size: Metric.font("lobby.sliderLabel", 11))).foregroundStyle(Theme.dim)
+                        } maximumValueLabel: {
+                            Text("Double").font(.system(size: Metric.font("lobby.sliderLabel", 11))).foregroundStyle(Theme.dim)
                         }
-                        .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(width: 300)
-                        Text(Self.difficulties.first { $0.level == difficulty }?.note ?? "")
-                            .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                        Text("\(Int(pileOn.rounded()))%").font(.system(size: Metric.font("lobby.pileOn.value", 13), weight: .semibold).monospacedDigit()).foregroundStyle(Theme.ink)
+                            .frame(width: Metric.size("lobby.pileOn.valueWidth", 44), alignment: .trailing)
+                        Button("Standard") { pileOn = 100 }.controlSize(.small)
+                            .opacity(Int(pileOn.rounded()) != 100 ? 1 : 0).disabled(Int(pileOn.rounded()) == 100)
                     }
                 }
-                GridRow(alignment: .top) {
-                    Text("Pile-on").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 10) {
-                            Slider(value: $pileOn, in: 0...200, step: 25) {
-                                Text("Pile-on")
-                            } minimumValueLabel: {
-                                Text("Off").font(.system(size: 11))
-                            } maximumValueLabel: {
-                                Text("Double").font(.system(size: 11))
-                            }
-                            .labelsHidden()
-                            .frame(width: 300)
-                            Text("\(Int(pileOn.rounded()))%").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.ink)
-                                .frame(width: 44, alignment: .leading)
-                            if Int(pileOn.rounded()) != 100 {
-                                Button("Standard") { pileOn = 100 }.controlSize(.small)
-                            }
-                        }
-                        Text(pileOnNote).font(.system(size: 11)).foregroundStyle(Theme.dim)
-                            .fixedSize(horizontal: false, vertical: true).frame(width: 440, alignment: .leading)
-                    }
+            }
+            GroupCard(title: "Variant") {
+                SettingRow(title: "Planechase",
+                           help: planechase ? "Each player brings ten planar cards drawn at random. Roll the planar die in your main phase: chaos sets off the plane, the planeswalker symbol moves on to the next."
+                                            : "Off: plain Commander.") {
+                    Toggle("Planechase", isOn: $planechase).toggleStyle(SwitchToggleStyle())
                 }
             }
             if let deck = (engine.myDecks + engine.ourDecks).first(where: { $0.path == human }), !deck.tags.isEmpty {
                 // what is unusual about the deck you picked: the same tags the test runner prints
                 Text(deck.tags.keys.sorted().map { "\($0): \(deck.tags[$0]!.joined(separator: ", "))" }.joined(separator: "\n"))
-                    .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Metric.font("lobby.deckTags", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
-            if let lastSaved {
-                Text(lastSaved).font(.system(size: 12)).foregroundStyle(Theme.actionable).fixedSize(horizontal: false, vertical: true)
+            Button {
+                engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
+                                 difficulty: Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal",
+                                 pileOn: Int(pileOn.rounded()), planechase: planechase)
+            } label: {
+                Label("Start game", systemImage: "play.fill").frame(maxWidth: .infinity)
             }
-            HStack(spacing: 14) {
-                Picker("Card style", selection: Binding(get: { tiles.style }, set: { tiles.choose($0) })) {
-                    ForEach(TileStyle.allCases) { Text($0.label).tag($0) }
-                }
-                .fixedSize()
-                Toggle("Show card pictures from Scryfall", isOn: $showImages)
-            }
-                .font(.system(size: 12)).foregroundStyle(Theme.dim)
-            HStack {
-                Button("Import Deck…") { sheet = .importDeck(replacing: nil, text: "") }
-                Button("My Decks…") { sheet = .myDecks }.disabled(engine.myDecks.isEmpty)
-                Spacer()
-                Button("Start game") {
-                    engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
-                                     difficulty: Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal",
-                                     pileOn: Int(pileOn.rounded()))
-                }
-                .keyboardShortcut(.defaultAction)
-                .controlSize(.large)
-                .disabled(engine.decks.isEmpty)
-            }
-        }
-        .padding(32)
-        .frame(width: 640)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.panelEdge))
-        .sheet(item: $sheet) { which in
-            switch which {
-            case .importDeck(let replacing, let text):
-                ImportSheet(replacing: replacing, initialText: text) { saved in
-                    human = saved.path ?? human
-                    lastSaved = savedSentence(saved)
-                    engine.pilotSaved(saved)
-                }
-                .environmentObject(engine)
-            case .myDecks:
-                MyDecksSheet { name in
-                    sheet = nil
-                    // the import sheet opens once this one has gone
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .importDeck(replacing: name, text: "") }
-                }
-                .environmentObject(engine)
-            }
-        }
-        .onAppear {
-            if let text = engine.pilotImportText {
-                engine.pilotImportText = nil
-                sheet = .importDeck(replacing: nil, text: text)
-            } else if engine.pilotOpenMyDecks {
-                engine.pilotOpenMyDecks = false
-                sheet = .myDecks
-            }
-        }
+            .keyboardShortcut(.defaultAction).buttonStyle(.primary)
+            .controlSize(.extraLarge)
+            .disabled(engine.decks.isEmpty)
     }
 
-    private func savedSentence(_ s: DeckSaved) -> String {
-        let name = s.name ?? "the deck"
-        guard s.replaced == true, let ch = s.changes else { return "Saved “\(name)” to My decks; it is in your seat." }
-        var parts: [String] = []
-        if let c = ch.commander { parts.append("commander \(c)") }
-        if !ch.added.isEmpty { parts.append("added " + ch.added.joined(separator: ", ")) }
-        if !ch.removed.isEmpty { parts.append("removed " + ch.removed.joined(separator: ", ")) }
-        return "Replaced “\(name)”: " + (parts.isEmpty ? "no cards changed." : parts.joined(separator: "; ") + ".")
-    }
-
-    private func deckRow(_ label: String, _ selection: Binding<String>) -> some View {
-        GridRow {
-            Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).gridColumnAlignment(.trailing)
+    private func deckRow(_ label: String, _ selection: Binding<String>, seat: Int) -> some View {
+        HStack(spacing: Metric.space("lobby.seat.gap", 12)) {
+            SeatArt(seat: seat, commander: commander(of: selection.wrappedValue))
+            Text(label).font(.system(size: Metric.font("lobby.label", 13), weight: .medium)).foregroundStyle(Theme.ink)
+                .frame(width: Metric.size("lobby.seat.label", 84), alignment: .leading)
             // a saved deck that is no longer offered (deleted, renamed, or a test's own) shows as a random precon,
             // which is what Start game makes of it anyway; the saved choice is only replaced when another is picked
-            Picker(label, selection: Binding(get: { known(selection.wrappedValue) ? selection.wrappedValue : "" },
-                                             set: { selection.wrappedValue = $0 })) {
-                Text(Self.random).tag("")
-                ForEach(DeckGroups.all(engine), id: \.title) { group in
-                    Section(group.title) {
-                        ForEach(group.decks, id: \.tag) { Text($0.label).tag($0.tag) }
+            let groups = DeckGroups.all(engine)
+            let chosen = groups.lazy.flatMap(\.decks).first { $0.tag == selection.wrappedValue }?.label
+            PopUp(label: chosen ?? Self.random, dimmed: chosen == nil) {
+                Picker(label, selection: Binding(get: { known(selection.wrappedValue) ? selection.wrappedValue : "" },
+                                                 set: { selection.wrappedValue = $0 })) {
+                    Text(Self.random).tag("")
+                    ForEach(groups, id: \.title) { group in
+                        Section(group.title) {
+                            ForEach(group.decks, id: \.tag) { Text($0.label).tag($0.tag) }
+                        }
                     }
                 }
             }
-            .labelsHidden()
-            .frame(width: 440)
+            .accessibilityLabel(label)
         }
+    }
+
+    /// The first commander of a seat's deck, when the deck is chosen and known.
+    private func commander(of choice: String) -> String? {
+        engine.preconCommanders[choice]?.first ?? (engine.ourDecks + engine.myDecks).first { $0.path == choice }?.commanders.first
     }
 
     private func known(_ choice: String) -> Bool {
@@ -439,14 +460,27 @@ struct LobbyView: View {
 
 /// Test scaffolding, driven by environment variables so it never runs in normal use:
 ///   DEMONSTRATE_AUTOSTART=1         start a game with the first four precons as soon as the engine is ready (2: the next four...)
+///   DEMONSTRATE_PLANECHASE=1       with AUTOSTART: a game of Planechase
 ///   DEMONSTRATE_DECK=<name>         with AUTOSTART: my deck is that one from decks/ or My decks ("Atraxa Superfriends [B2]")
-///   DEMONSTRATE_IMPORT=<file>       open the import sheet with that file's text in the lobby
+///   DEMONSTRATE_MENU=<page>         open the main menu on that page: play, commander, draft, stats, manage, decks, cubes, playmats, settings;
+///                                   quick-commander or quick-draft presses that Quickplay row
+///   DEMONSTRATE_SEATS=<a|b|c|d>     the decks chosen on the Commander page (precon names or paths; you first, then the opponents)
+///   DEMONSTRATE_STATS=<json file>   keep the record of games there (a test run otherwise keeps it in memory only)
+///   DEMONSTRATE_IMPORT=<file>       open the import sheet with that file's text (over Manage > Decks)
 ///   DEMONSTRATE_IMPORT_SAVE=1       with IMPORT: save it once the check has no errors (2: and start a game with it in my seat)
-///   DEMONSTRATE_MY_DECKS_SHEET=1    open the My decks sheet in the lobby
+///   DEMONSTRATE_MY_DECKS_SHEET=1    open Manage > Decks on the first imported deck
 ///   DEMONSTRATE_LOBBY_DUMP=<json>   write the lobby's deck groups, the latest import check and save there whenever they change
 ///   DEMONSTRATE_AUTOPILOT=<turn>    press OK / answer defaults until that turn number is reached
-///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25) and quit
+///   DEMONSTRATE_SNAPSHOT=<png path> write a picture of the window there (DEMONSTRATE_SNAPSHOT_AFTER seconds, default 25; later if the card pool is still loading) and quit
+///   DEMONSTRATE_TUNE=1|<search>     open the tuning panel at launch, searching for that text (not a test hook: it works in normal use too)
+///   DEMONSTRATE_TUNE_SET=<a=b;c=d>  change tokens as the tuning panel would, at launch
 ///   DEMONSTRATE_SCRIPT=<file>       run a list of steps once my first main phase arrives (see "scripted demo" below)
+///   DEMONSTRATE_PLAYMAT=<mat>       my playmat for this run ("forge:bg_day.jpg", "card:Name", see Playmat);
+///   DEMONSTRATE_PLAYMAT_OPPONENTS=  commander, forge or none
+///   DEMONSTRATE_EMOTES=always       how often the opponents emote (always, normal, fewer, off); always: every trigger, at once
+///   DEMONSTRATE_DRAFT=<what>        booster draft: "chooser" opens the lobby on it, "set:DOM" or "cube:<file>" starts one
+///                                   or open:<saved draft>|open:latest (DEMONSTRATE_DRAFT_SEED, _CHOICE, _TAB=new|saved,
+///                                   _PICKS=<n>|all, _SAVE, _PLAY=<seat>, _TOURNAMENT=start|play|all, _DUMP=<json>; see attachDraft)
 final class DebugPilot {
     static let shared = DebugPilot()
     private var bag: Set<AnyCancellable> = []
@@ -463,9 +497,14 @@ final class DebugPilot {
                 // DEMONSTRATE_DECK=<name of a deck in decks/> puts that deck in my seat
                 DispatchQueue.main.async {
                     let mine = env["DEMONSTRATE_DECK"].flatMap { name in (engine.ourDecks + engine.myDecks).first { $0.name == name }?.path }
-                    engine.startGame(human: mine ?? decks[from], ai: Array(decks[(from + 1)...(from + 3)]))
+                    // DEMONSTRATE_DIFFICULTY=easy|normal|hard sets the opponents' look-ahead (without it: Forge's own)
+                    engine.startGame(human: mine ?? decks[from], ai: Array(decks[(from + 1)...(from + 3)]),
+                                     difficulty: env["DEMONSTRATE_DIFFICULTY"], planechase: env["DEMONSTRATE_PLANECHASE"] == "1")
                 }
             }.store(in: &bag)
+        }
+        if let what = env["DEMONSTRATE_DRAFT"] {
+            attachDraft(engine, what: what, env: env)
         }
         if let until = env["DEMONSTRATE_AUTOPILOT"].flatMap(Int.init) {
             engine.$state.compactMap { $0 }.receive(on: DispatchQueue.main).sink { [weak self] s in
@@ -513,18 +552,158 @@ final class DebugPilot {
         }
         if let path = env["DEMONSTRATE_SNAPSHOT"] {
             let after = env["DEMONSTRATE_SNAPSHOT_AFTER"].flatMap(Double.init) ?? 25
-            DispatchQueue.main.asyncAfter(deadline: .now() + after) {
+            let started = Date()
+            var waited = false
+            func shoot() {
+                // the card pool can take longer to load than the wait: a picture of "Loading…" is no use, so wait for
+                // the engine (a minute more at most), then a few seconds for the lobby and its sheet to settle
+                if engine.status == .booting, Date().timeIntervalSince(started) < after + 60 {
+                    waited = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { shoot() }
+                    return
+                }
+                if waited {
+                    waited = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) { shoot() }
+                    return
+                }
                 Self.snapshot(to: path)
                 // an open sheet (the deck import) would hold up quitting
                 for w in NSApp.windows { if let sheet = w.attachedSheet { w.endSheet(sheet) } }
                 NSApp.terminate(nil)
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { shoot() }
         }
         if let path = env["DEMONSTRATE_SCRIPT"], let text = try? String(contentsOfFile: path, encoding: .utf8) {
             let steps = text.split(separator: "\n").compactMap { line -> [String: Any]? in
                 (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
             }
             runScript(steps, engine)
+        }
+    }
+
+    /// DEMONSTRATE_DRAFT: the lobby in Booster Draft mode ("chooser", with DEMONSTRATE_DRAFT_CHOICE preselected), or
+    /// a draft started at once ("set:DOM", "cube:<file>", seeded by DEMONSTRATE_DRAFT_SEED). DEMONSTRATE_DRAFT_PICKS=<n>
+    /// takes the first card of each pack n times ("all": to the end); DEMONSTRATE_DRAFT_SAVE=1 then saves the deck Forge
+    /// suggests in the deck builder, and DEMONSTRATE_DRAFT_PLAY=<seat> then plays it against that AI drafter;
+    /// DEMONSTRATE_DRAFT_TOURNAMENT=start starts the tournament after saving, =play also plays my first match,
+    /// =all plays every round to the end (each game conceded at once);
+    /// DEMONSTRATE_DRAFT=open:<name>|open:latest opens a saved draft; DEMONSTRATE_DRAFT_TAB=saved shows Your drafts;
+    /// DEMONSTRATE_DRAFT_DUMP=<json> writes the screen, the pack, the picks, the finished
+    /// draft, the suggestion and the save whenever they change.
+    private func attachDraft(_ engine: Engine, what: String, env: [String: String]) {
+        Prefs.store.set("draft", forKey: "lobby.mode")
+        if let choice = env["DEMONSTRATE_DRAFT_CHOICE"] { Prefs.store.set(choice, forKey: "draft.choice") }
+        if let tab = env["DEMONSTRATE_DRAFT_TAB"] { Prefs.store.set(tab, forKey: "draft.tab") }
+        let tournament = env["DEMONSTRATE_DRAFT_TOURNAMENT"]
+        engine.pilotSaveDeck = env["DEMONSTRATE_DRAFT_SAVE"] != nil || env["DEMONSTRATE_DRAFT_PLAY"] != nil || tournament != nil
+        if let tournament {
+            // start the tournament once the deck is saved; "play" then plays my first match
+            engine.$draftSaved.compactMap { $0 }.filter(\.ok).first().receive(on: DispatchQueue.main).sink { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    engine.requestTournament(start: true, seed: env["DEMONSTRATE_DRAFT_SEED"].flatMap(Int.init))
+                }
+            }.store(in: &bag)
+            if tournament == "play" {
+                engine.$draftTournament.compactMap { $0 }.filter { $0.next != nil && $0.round == 1 }.first()
+                    .receive(on: DispatchQueue.main).sink { _ in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { engine.playTournamentMatch() }
+                    }.store(in: &bag)
+            }
+            if tournament == "all" {
+                // every round: play my match, concede it at once, back to the tournament
+                var played = 0
+                engine.$draftTournament.combineLatest(engine.$status).receive(on: DispatchQueue.main).sink { t, status in
+                    guard let t, status == .drafting, t.next != nil, t.round > played else { return }
+                    played = t.round
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { engine.playTournamentMatch() }
+                }.store(in: &bag)
+                var conceded = 0
+                engine.$state.compactMap { $0 }.receive(on: DispatchQueue.main).sink { s in
+                    guard engine.draftGame, conceded < played, !engine.gameOver else { return }
+                    conceded = played
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { engine.send(["t": "concede"]) }
+                }.store(in: &bag)
+                engine.$gameOver.removeDuplicates().filter { $0 }.receive(on: DispatchQueue.main).sink { _ in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if engine.draftGame && engine.status != .drafting { engine.backToLobby() } }
+                }.store(in: &bag)
+            }
+        }
+        if let seat = env["DEMONSTRATE_DRAFT_PLAY"].flatMap(Int.init) {
+            engine.$draftSaved.compactMap { $0 }.filter(\.ok).first().receive(on: DispatchQueue.main).sink { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { engine.playDraft(opponent: seat) }
+            }.store(in: &bag)
+        }
+        if what.hasPrefix("open:") {
+            // a saved draft again: "open:latest" is the newest
+            let name = String(what.dropFirst(5))
+            engine.$draftList.compactMap { $0 }.first().receive(on: DispatchQueue.main).sink { list in
+                if let d = name == "latest" ? list.first : list.first(where: { $0.name == name }) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { engine.openDraft(name: d.name) }
+                }
+            }.store(in: &bag)
+            engine.$status.filter { $0 == .lobby }.first().sink { _ in
+                DispatchQueue.main.async { engine.requestDraftList() }
+            }.store(in: &bag)
+        } else if what != "chooser" {
+            engine.$status.filter { $0 == .lobby }.first().sink { _ in
+                DispatchQueue.main.async { engine.startDraft(id: what, seed: env["DEMONSTRATE_DRAFT_SEED"].flatMap(Int.init)) }
+            }.store(in: &bag)
+        }
+        var left = env["DEMONSTRATE_DRAFT_PICKS"].map { $0 == "all" ? Int.max : (Int($0) ?? 0) } ?? 0
+        engine.$draftPack.compactMap { $0 }.receive(on: DispatchQueue.main).sink { _ in
+            guard left > 0 else { return }
+            left -= 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { engine.draftPick(0) }
+        }.store(in: &bag)
+        if let path = env["DEMONSTRATE_DRAFT_DUMP"] {
+            engine.$draftPack.map { _ in () }.merge(with: engine.$draftDone.map { _ in () }, engine.$draftSets.map { _ in () },
+                                                    engine.$status.map { _ in () }, engine.$draftError.map { _ in () },
+                                                    engine.$draftSuggestion.map { _ in () }, engine.$draftSaved.map { _ in () },
+                                                    engine.$state.map { _ in () })
+                .merge(with: engine.$draftTournament.map { _ in () }, engine.$draftScreen.map { _ in () }, engine.$draftList.map { _ in () })
+                .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+                .sink { Self.dumpDraft(engine, to: path) }.store(in: &bag)
+        }
+    }
+
+    private static func dumpDraft(_ engine: Engine, to path: String) {
+        var out: [String: Any] = ["status": "\(engine.status)", "error": engine.draftError ?? ""]
+        if let l = engine.draftSets { out["sets"] = l.sets.count; out["cubes"] = l.cubes.count; out["firstSet"] = l.sets.first?.id ?? "" }
+        out["choice"] = Prefs.store.string(forKey: "draft.choice") ?? ""
+        if let p = engine.draftPack {
+            out["pack"] = ["name": p.name, "pack": p.pack, "pick": p.pick, "cards": p.cards.map(\.name), "picks": p.picks.map(\.name)] as [String: Any]
+        }
+        if let d = engine.draftDone {
+            out["done"] = ["name": d.name, "file": d.file ?? "", "pool": d.pool.map(\.name),
+                           "drafters": d.drafters.map { ["name": $0.name, "colors": $0.colors, "cards": $0.deck.count] as [String: Any] }] as [String: Any]
+        }
+        if let s = engine.draftSuggestion {
+            out["suggestion"] = ["main": s.main.map(\.name), "basics": s.basics, "colors": s.colors] as [String: Any]
+        }
+        if let g = engine.state {
+            out["game"] = ["draftGame": engine.draftGame, "turn": g.turn,
+                           "players": g.players.map { ["name": $0.name, "life": $0.life, "library": $0.libraryCount, "commanders": $0.commanders.count] as [String: Any] }] as [String: Any]
+        }
+        out["screen"] = engine.draftScreen == .tournament ? "tournament" : "builder"
+        if let t = engine.draftTournament {
+            out["tournament"] = ["round": t.round, "rounds": t.rounds, "finished": t.finished, "next": t.next?.name ?? "",
+                                 "me": ["wins": t.me.wins, "losses": t.me.losses, "place": t.me.place],
+                                 "standings": t.standings.map { "\($0.place). \($0.name) \($0.record)" }] as [String: Any]
+        }
+        if let l = engine.draftList {
+            out["drafts"] = l.map { ["name": $0.name, "status": $0.status] }
+        }
+        if let b = engine.draftDone?.deck {
+            out["openedDeck"] = b.main.count + b.basics.values.reduce(0, +)
+        }
+        out["build"] = ["cards": engine.draftBuild.deck.count + engine.draftBuild.basics.values.reduce(0, +),
+                        "saved": engine.draftBuild.savedAs == engine.draftBuild.signature] as [String: Any]
+        if let r = engine.draftSaved {
+            out["saved"] = ["ok": r.ok, "cards": r.cards ?? 0, "message": r.message ?? ""] as [String: Any]
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: URL(fileURLWithPath: path))
         }
     }
 
@@ -553,7 +732,7 @@ final class DebugPilot {
     }
 
     static func snapshot(to path: String) {
-        let window = NSApp.windows.first(where: { $0.contentView != nil && $0.sheetParent == nil })
+        let window = NSApp.windows.first(where: { $0.contentView != nil && $0.sheetParent == nil && $0.title != "Design Tuning" })
         func write(_ view: NSView?, _ path: String) {
             guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
@@ -563,6 +742,10 @@ final class DebugPilot {
         // a sheet (the deck import) is a window of its own: "x.png" -> "x.sheet.png"
         if let sheet = window?.attachedSheet {
             write(sheet.contentView, (path as NSString).deletingPathExtension + ".sheet.png")
+        }
+        // the tuning panel, when it is open: "x.png" -> "x.tuning.png"
+        if let panel = NSApp.windows.first(where: { $0.title == "Design Tuning" && $0.isVisible }) {
+            write(panel.contentView, (path as NSString).deletingPathExtension + ".tuning.png")
         }
     }
 
@@ -574,23 +757,33 @@ final class DebugPilot {
     //                                            ("ai": "rules" keeps the opponents on Forge's fixed rules)
     //   {"send": {"t": "crashTest"}}             any raw message to the engine
     //   {"ok": true} / {"cancel": true}          press a prompt button
+    //   {"back": true}                           leave the game as its Back to the lobby button does (to the deck after a draft game)
     //   {"card": "Name", "of": 0, "n": 0}        click the n-th card of that name (battlefield, then hand, then command zone);
     //                                            "of" 0 is me, 1-3 the opponents
     //   {"remove": "Name"}                       take my creature out of combat
     //   {"player": 2}                            click opponent 2 (0 is me)
     //   {"until": "MAIN2"}                       press OK until I hold priority in that phase with an empty stack (gives up after 90 s)
     //   {"watch": true}                          "Keep watching" once I am out of the game
-    //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input)
+    //   {"ask": "distribute"}                    show a sample dialog of that kind (also choose, order, confirm, input, pick)
     //   {"dismiss": true}                        close the sample dialog
     //   {"manual": true}                         stop answering real questions; leave their dialogs up
     //   {"answer": [0, 2]}  {"answer": "Draw"}   answer the real question that is up: item indices (a button's index for a
     //                                            confirm), or the first item or button whose text contains the words
     //   {"untilBlock": true}                     press OK until I am asked to declare blockers (gives up after 90 s)
     //   {"dump": "/path.json"}                   write the prompt, the combat and the questions that are up to a file
+    //   {"report": "what happened"}              save a report of the game with that note, as Report a problem… does
+    //                                            ("sheet": true only opens its sheet); the dump then names its folder
     //   {"autoplay": "/dir", "every": 4}         play the game out (cards from hand, no attacks); every 4th turn a picture of the window goes
     //                                            to /dir with the attached cards listed in /dir/attached.txt; quits at the end
+    //                                            ("then": [steps] runs those once the game is over, then quits)
     //   {"tiles": "scan"}                        draw cards as "art", "scan" or "text" for this run (see TileStyle)
-    //   {"inspect": "Name", "of": 0}             show that card in the inspector, as hovering it would
+    //   {"inspect": "Name", "of": 0}             show that card in the inspector, as clicking it would
+    //   {"emote": "👋"}                          show an emote of mine (the opponents may answer)
+    //   {"emotes": "/path.json"}                 write this game's emotes so far, [[player id, emoji], ...]
+    //   {"animations": "/path.json"}             write this game's animations so far, [{"player"|"card", "life"|"poison"|...}]
+    //   {"frames": "/dir/name", "count": 16, "every": 0.12}   a run of pictures name-01.png on, while the steps carry on;
+    //                                            "on": "animation" starts it when an animation plays ("wait": seconds, default 30)
+    //   {"roll": "Chaos"}                        show a sample planar die roll (Chaos, Planeswalk or Blank)
     //   {"sleep": 2}  {"snapshot": "/path.png"}  {"quit": true}
 
     /// Set by a {"manual": true} step: from then on real questions stay up for whoever is driving the window.
@@ -624,6 +817,22 @@ final class DebugPilot {
         }.store(in: &bag)
     }
 
+    /// A run of pictures, "<prefix>-01.png" on, one every `every` seconds: at once, or from the moment an animation plays.
+    private func frames(_ prefix: String, count: Int, every: Double, onAnimation: Bool, deadline: Date, taken: Int = 0) {
+        if onAnimation, taken == 0, Animations.shared.playing.isEmpty {
+            guard Date() < deadline else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                self.frames(prefix, count: count, every: every, onAnimation: true, deadline: deadline)
+            }
+            return
+        }
+        Self.snapshot(to: String(format: "%@-%02d.png", prefix, taken + 1))
+        guard taken + 1 < count else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + every) {
+            self.frames(prefix, count: count, every: every, onAnimation: false, deadline: deadline, taken: taken + 1)
+        }
+    }
+
     private func step(_ steps: ArraySlice<[String: Any]>, _ engine: Engine) {
         guard let step = steps.first else { return }
         var delay = 0.6
@@ -639,10 +848,35 @@ final class DebugPilot {
             engine.send(raw)
         } else if step["ok"] != nil {
             engine.ok()
+        } else if step["back"] != nil {
+            // what "Back to the lobby" does after a game (back to the deck builder after a draft game)
+            engine.backToLobby()
         } else if step["cancel"] != nil {
             engine.cancel()
         } else if let style = (step["tiles"] as? String).flatMap(TileStyle.init(rawValue:)) {
             TileSettings.shared.style = style
+        } else if let path = step["animations"] as? String {
+            let list = Animations.shared.history.map { e -> [String: Any] in
+                var o: [String: Any] = [:]
+                switch e.target {
+                case .player(let id): o["player"] = id
+                case .card(let id): o["card"] = id; o["name"] = s?.card(id)?.name ?? ""
+                }
+                switch e.kind {
+                case .life(let n): o["life"] = n
+                case .poison(let n): o["poison"] = n
+                case .chapter(let n): o["chapter"] = n
+                case .flip: o["flip"] = true
+                case .meld(let names): o["meld"] = names
+                }
+                return o
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: list) { try? data.write(to: URL(fileURLWithPath: path)) }
+        } else if let emoji = step["emote"] as? String {
+            if let me = s?.me { Emotes.shared.send(emoji, from: me, state: s) }
+        } else if let path = step["emotes"] as? String {
+            let list = Emotes.shared.history.map { [$0.player, $0.emoji] as [Any] }
+            if let data = try? JSONSerialization.data(withJSONObject: list) { try? data.write(to: URL(fileURLWithPath: path)) }
         } else if let name = step["inspect"] as? String {
             engine.inspected = owner(step["of"] as? Int ?? 0)?.battlefield.first { $0.name == name }
         } else if let name = (step["card"] ?? step["remove"]) as? String {
@@ -677,8 +911,12 @@ final class DebugPilot {
             return
         } else if let path = step["dump"] as? String {
             Self.dump(engine, to: path)
+        } else if let note = step["report"] as? String {
+            // "sheet": true only opens the sheet (for a picture of it); otherwise the report is saved with that note
+            engine.reportProblem()
+            if step["sheet"] == nil { engine.saveReport(note: note) }
         } else if let dir = step["autoplay"] as? String {
-            autoplay(engine, dir: dir, every: step["every"] as? Int ?? 4)
+            autoplay(engine, dir: dir, every: step["every"] as? Int ?? 4, then: step["then"] as? [[String: Any]])
             return
         } else if step["dismiss"] != nil {
             engine.asks.removeAll { $0.id < 0 }
@@ -686,6 +924,13 @@ final class DebugPilot {
             delay = secs
         } else if let path = step["snapshot"] as? String {
             Self.snapshot(to: path)
+        } else if let prefix = step["frames"] as? String {
+            // the steps carry on meanwhile: this only starts the run of pictures
+            frames(prefix, count: step["count"] as? Int ?? 16, every: step["every"] as? Double ?? 0.12,
+                   onAnimation: step["on"] as? String == "animation", deadline: Date().addingTimeInterval(step["wait"] as? Double ?? 30))
+            delay = 0.05
+        } else if let result = step["roll"] as? String {
+            engine.rolled(result)
         } else if step["quit"] != nil {
             NSApp.terminate(nil)
         }
@@ -694,7 +939,7 @@ final class DebugPilot {
 
     /// Plays the rest of the game for me in the simplest way (play what the hand allows, never attack), and records
     /// what the table looked like.
-    private func autoplay(_ engine: Engine, dir: String, every: Int) {
+    private func autoplay(_ engine: Engine, dir: String, every: Int, then: [[String: Any]]? = nil) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         var lastKey = "", lastAct = Date.distantPast, lastShot = -1
         var tried: Set<Int> = [], triedTurn = -1
@@ -752,7 +997,12 @@ final class DebugPilot {
             if engine.gameOver || engine.crash != nil {
                 timer.invalidate()
                 shoot(s, engine.crash != nil ? "crash" : "end")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+                if let then {
+                    // "then": steps to run once the game is over (its summary has been written by then), before quitting
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.step((then + [["quit": true]])[...], engine) }
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+                }
                 return
             }
             if s.mePlayer?.lost == true, !engine.watching { engine.watching = true }
@@ -831,7 +1081,12 @@ final class DebugPilot {
                  "counters": pl.counters, "lossReason": pl.lossReason ?? "", "lossSource": pl.lossSource ?? "", "winSource": pl.winSource ?? "",
                  "battlefield": pl.battlefield.map { c in
                      c.name + (c.loyalty.map { " L\($0)" } ?? "") + (c.counters.isEmpty ? "" : " \(c.counters)") + (c.tapped ? " T" : "")
-                 }] as [String: Any]
+                 }, "command": s.commandShown(pl).map(\.name)] as [String: Any]
+            }
+            if let pc = s.planechase {
+                out["planechase"] = ["planes": s.planes.map(\.name), "rolls": pc.rolls, "die": pc.die != nil,
+                                     "canRoll": pc.die.map { p.actionableCards.contains($0) } ?? false,
+                                     "lastRoll": engine.dieRoll?.result ?? ""] as [String: Any]
             }
         }
         out["asks"] = engine.asks.map { a in
@@ -840,6 +1095,9 @@ final class DebugPilot {
         }
         out["gameOver"] = engine.gameOver
         out["winner"] = engine.winner ?? ""
+        out["report"] = engine.lastReport?.path ?? ""
+        out["summary"] = GameSummaryTracker.shared.saved?.path ?? ""
+        out["seed"] = GameJournal.shared.game?.seed ?? 0
         out["notice"] = engine.notice ?? ""
         out["log"] = engine.log.suffix(25).map { Card.plain($0.text) }
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
@@ -889,6 +1147,9 @@ final class DebugPilot {
                        items: its, card: mine.first, total: total, atLeastOne: false, maySkip: false, rule: "defenderLast")
         case "input":
             return Ask(id: -5, kind: "input", title: "Choose a number", message: "How much life do you want to pay?", initial: "2", numeric: true)
+        case "pick":
+            return Ask(id: -6, kind: "input", title: "Choose a creature type", message: "Choose a creature type for Metallic Mimic.",
+                       options: ["Elf", "Goblin", "Human", "Soldier", "Wizard", "Zombie"])
         default:
             return nil
         }

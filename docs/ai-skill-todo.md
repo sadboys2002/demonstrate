@@ -768,9 +768,119 @@ at that player at 200%. Not measured in games at other values.
 
 ### S4. Threats the table doesn't see
 
-`TableRead` reads a win only when the card counts something toward it ("you win the game" at N of a thing). Alternate
-wins of other shapes are not read, so the deck is judged by its board only. Examples: Approach of the Second Sun's
-second cast, Mechanized Production, and Simic Ascendancy if its script counts differently. (From "Still open in C3".)
+**Kept (2026-12-16, Ethan's call): the table now reads these wins. Boards prove it; 60-game sets cannot show it
+deciding games.**
+
+`TableRead` read a win only when the card counts permanents or life toward it ("you win the game" at N of a thing).
+Alternate wins of other shapes were read as nothing, so the deck was judged by its board only.
+
+**Step 1, the cards.** 29 cards in the 184 bundled precons and the eleven decks have a WinsGame or LosesGame script.
+
+| Card | Where | How the script wins | Before | Now |
+|---|---|---|---|---|
+| Biovisionary, Felidar Sovereign, Test of Endurance, Hellkite Tyrant, Maze's End, Revel in Riches | | permanents or life counted by the trigger | read | read |
+| Simic Ascendancy, Darksteel Reactor, Chance Encounter, Helix Pinnacle | Explorers of the Deep, Peace Offering, Counter Intelligence, Heads I Win Tails You Lose; Ezuri, Kruphix | `Card.Self+counters_GE<n>_<TYPE>` on the card itself (the n may be an SVar) | 0 until it won | counters of n |
+| Mechanized Production | Deep Clue Sea, Science!; Ramirez | WinsGame down the trigger's chain, `Count$MostCardName` | not read | largest group of one name, of 8 |
+| Gallifrey Stands | Blast from the Past | WinsGame down the chain, `ConditionPresent` | not read | Doctors of 13 |
+| Twenty-Toed Toad | Peace Offering | condition on the WinsGame, `Count$Compare` of two counts | not read | counters on it or cards in hand, of 20 |
+| Angel of Destiny | Angels precon; Karlov | LosesGame for the players it attacked, life against `YourStartingLife/Plus.15` | not read | life above the start, of 15 |
+| Jace, Wielder of Mysteries | Atraxa | replacement effect: a draw from an empty library wins | not read | library below 30, as for a milled player |
+| Approach of the Second Sun | Odds and Ends; Elminster | second cast from hand, tracked by a command-zone effect | not read | see the constants table |
+
+Not read, left: Halo Fountain (fifteen tapped creatures untapped as a cost), Triskaidekaphile (exactly thirteen cards
+in hand), Luck Bobblehead (dice), Vraska, Golgari Queen's emblem, and Door to Nothingness as a threat (the AI reads it
+only for its own use). Cards that make their own controller lose (Lich's Mastery, Nine Lives, Transcendence, Out of
+the Tombs) and cards that trigger on a loss (Blood Tyrant, Elbrus, Curse of Vengeance, Share the Spoils) are not wins.
+
+**Step 2, the boards** (`bridge/table_test.py`, `threat_*`). One opponent has the big board, another the card close
+to its win; the AI's three Angels must go at the second. Mechanized Production (rules and look-ahead), Simic
+Ascendancy at 16, Darksteel Reactor at 17, Twenty-Toed Toad with 17 counters, Angel of Destiny at 52 life, Approach
+cast once (rules and look-ahead), and Sanguine Bond's drain aimed at Jace with a five-card library. Each failed on
+main because the win read as 0 and the big board drew the attack. A control board with no such card still attacks
+the big board.
+
+**Step 3, the change and the games.** The new readings feed the same 0–100 threat as before. The reach term and the
+pile-on dial are untouched. The new plans are for reading opponents only: the AI's own tutor, land and clone choices
+(`ownPlans`) skip them. Games: six of the eleven decks and nine precons that carry these cards, four seeds each, 60
+games a set (`build/deck_games/s4/run.sh`), three baseline sets and two with the change. The baseline is the same
+code with the new readings switched off, so both sides log what S4 would have read (`TABLE_TRACE=1`,
+`bridge/threat_stats.py`).
+
+| A set of 60 games | Baseline (3 sets) | With S4 (2 sets) |
+|---|---|---|
+| Games with such a threat at 60 or more | 4, 4, 4 | 3, 3 |
+| Attacks with it in sight and a choice: at that player | 4 of 7, 4 of 5, 6 of 11 | 5 of 6, 5 of 7 |
+| Wins by the cards S4 reads | 2, 4, 2 | 0, 5 |
+| Game length in turns | 46.7, 47.7, 46.6 | 46.9, 47.4 |
+| Deaths to life a game | 2.71, 2.55, 2.70 | 2.63, 2.59 |
+
+The first set with the change (the 0 wins) ran with a bug: the Toad's count threw in every reading and cut short
+the AI's choice in the games with Peace Offering. It is fixed (the Toad is read without Forge's evaluator, and a count
+that throws reads as no progress); the second set has no such error. Gang-up, attacks, resources and health are within
+the noise between baseline runs in both.
+
+**Verdict.** The own measure does not move beyond the noise: a threat of this kind comes up in 3 or 4 of 60 games even
+with decks picked for it, and attacks alone rarely take a 40-life player out before Approach is cast again or the last
+counter lands. Nothing got worse. Kept on the boards.
+
+**What's left.**
+- The wins listed above as not read.
+- Removal aimed at the win card itself: done on 2026-12-18, see "Removal at the win card" below.
+- Counterspells kept for Approach's second cast.
+- More games would be needed to see an effect: at 3 or 4 games in 60 with a reading, several hundred.
+
+#### Removal at the win card (2026-12-18)
+
+**Kept (2026-12-18, Ethan's call), on the boards. Two 60-game sets cannot show it: in the one game a
+permanent of this kind won, nobody held removal that could touch it.**
+
+`TableRead` told the AI whom to attack, drain and make discard, but not what to destroy. A removal spell took the
+biggest creature or the most expensive artifact, and the look-ahead valued an Aura at nothing, so Mechanized
+Production with six artifacts of one name was worth 0 to remove.
+
+**The rule.** `TableRead.winCardProgress` is how far along (0–100) the win is that one permanent carries for its
+controller: the win conditions written on it, old and S4's, or its controller's library for a card that wins on a
+draw from an empty one. From 40, an opponent's card gets 8 points for each point of progress
+(`TableRead.removalBonus`: 480 at 60, 800 at 100; Akroma's Memorial scores 260 plus a quarter of its controller's
+board) in three places:
+- `ComputerUtilCard.evaluateRemovalTargetPriority`, the one score behind destroy, exile, bounce and damage aimed at
+  a permanent (`forge-engine.patch` owns that file);
+- `GameStateEvaluator.evalCard`, what the look-ahead thinks an opponent's permanent is worth to them;
+- a creature of this kind is not dropped from the targets as harmless.
+At 60 or more (`TableRead.removeNow`) the spell is also not held back for a better moment (`useRemovalNow`).
+Approach of the Second Sun is not a permanent and is not touched by this.
+
+**The boards** (`bridge/table_test.py`, `removal_*`). One opponent has Akroma's Memorial (or a Colossal Dreadmaw),
+another the card close to its win: Disenchant against Mechanized Production with six artifacts of one name and
+against Simic Ascendancy at 16 counters (rules and look-ahead each), Utter End against Darksteel Reactor at 17
+(indestructible, so only exile works), Murder against Angel of Destiny at 52 life (rules and look-ahead). All seven
+failed on main: the spell took the Memorial or the Dreadmaw. A control with Simic Ascendancy at 3 counters still
+takes the Memorial. All 23 suites pass (four needed a second run without the other suites beside them).
+
+**The games.** The same 60 games as S4's sets (`build/deck_games/s4/run.sh`, jars `s4r`), two sets, against the
+five earlier ones; `s4b` is main before this change. `threat_stats.py` now also counts the plays of another player
+than the first seat that targeted a card with a win written on it.
+
+| A set of 60 games | Before S4 (3 sets) | S4 (`s4b`) | With this change (2 sets) |
+|---|---|---|---|
+| Games with such a threat at 60 or more | 4, 4, 4 | 3 | 5, 6 |
+| Attacks with it in sight and a choice: at that player | 4 of 7, 4 of 5, 6 of 11 | 5 of 7 | 12 of 16, 10 of 13 |
+| Plays of another player that targeted a win card | 1, 3, 1 | 1 | 5, 0 |
+| Wins by the cards S4 reads | 2, 4, 2 | 5 | 2, 4 |
+| Game length in turns | 45.2, 45.9, 46.6 | 47.4 | 48.3, 46.9 |
+
+The count of plays is loose: it takes a counterspell at the card, a reanimation of it from a graveyard and a
+steal with it. Of the 5 in the first set one is removal of a win card in play (Temporal Cleansing at Simic
+Ascendancy, T33); the second set has none. Most of the threats at 60 or more are Approach of the Second Sun
+(Elminster, 3 of the 5 and 3 of the 6 games), which no removal reaches. Simic Ascendancy won ezuri g101 in both sets,
+cast on T35 and won on T43: from T35 on, the three other players never held a card that destroys or exiles an
+enchantment (their hands in the `BOARD` lines: Unbreakable Formation, Pact of the Serpent, Taunt from the Rampart,
+Call for Aid, creatures and lands). No engine errors, no count that threw.
+
+**Verdict.** The rule fires on the boards and had nothing to fire with in the games: a permanent of this kind near
+its win, in front of a player holding removal for its type, did not come up in 120 games. Nothing else moved beyond
+the spread between earlier sets. Showing it in games would need a set built for it (decks with artifact and
+enchantment removal against these cards) or several hundred games.
 
 ### S5. Whether to go into a risky win at all
 
@@ -791,9 +901,52 @@ nothing toward 100, but the mana could have paid for spells. (From C4.5 and C1.1
 To address in training (from S1, decided 2026-12-09):
 
 - **S6a. Mana held for instants that save it.** In two baseline runs Aetherize was in hand with the mana to cast it at
-  three deaths, and never cast because the mana has to be open on the attacker's turn. `death_stats.py` counts
-  deaths with a payable answer (0.75 a game) and a payable wipe held; split out the instants among them first to
-  see how large this is.
+  three deaths, and never cast because the mana has to be open on the attacker's turn.
+
+  **Tried and not kept (2026-12-16, Ethan's call): the rule as built never fired in 96 precon games.**
+
+  *Step 1, how large.* `death_stats.py` now splits out the instants (removal, wipes and fogs, no counterspells; an
+  Instant or a card with flash) among the deaths with a payable answer, and estimates whether the instant would have
+  saved the player (a fog or wipe takes the whole killing attack away, removal its biggest attacker). Per 96 precon
+  games, every seat:
+
+  | Run | Deaths to life | Held a payable instant answer | with mana left open (would have lived) | only with mana spent on its own turn (would have lived) |
+  |---|---|---|---|---|
+  | s2b main2 | 272 | 32 | 7 (4) | 25 (18) |
+  | s2b base | 274 | 32 | 9 (7) | 23 (14) |
+  | precon check | 270 | 26 | 3 (2) | 23 (13) |
+
+  So at best 13 to 18 deaths per 96 games (0.14 to 0.19 a game) are S6a's: the mana was spent on the player's own
+  turn. It is an upper bound: X instants (Magmaquake, Starstorm) count X as 0. Aetherize is the most frequent single
+  card (5 or 6 a run); most of the rest is single-target removal (Beast Within, Return to Dust, Generous Gift).
+
+  *The rule tried.* On its own turn the AI did not make a play that would leave less mana open than a held instant
+  needs, when that instant stops a whole attack (a fog, or "all attacking creatures": Aetherize, Settle the Wreckage)
+  and one opponent's creatures alone would kill it before it untaps (`RoundDanger`, S2a). It sat in `LastWord`,
+  because the look-ahead ignores Forge's mana reservations. Three boards in `bridge/skill_test.py` (Aetherize and a
+  Hill Giant in hand at 10 life against four Craw Wurms, rules and look-ahead; a control with one Hill Giant across)
+  failed before and passed after.
+
+  *The games.* 96 precon games, seeds 600–695, two baseline runs and one with the rule:
+
+  | A game, every seat | Baseline 1 | Baseline 2 | With the rule | Noise between runs |
+  |---|---|---|---|---|
+  | Deaths where an instant would have saved it | 0.22 | 0.21 | 0.17 | 0.03 |
+  | Deaths: held a payable instant answer | 0.31 | 0.25 | 0.32 | 0.04 |
+  | Deaths to life | 2.79 | 2.88 | 2.78 | 0.05 |
+  | Unused mana a turn | 1.22 | 1.26 | 1.23 | 0.02 |
+  | Game length in turns | 46.7 | 46.3 | 46.8 | 0.3 |
+
+  The rule held a play back 0 times in the 96 games, so the third run is another baseline and nothing above is an
+  effect. The rule and its boards were taken out; the `death_stats.py` measures stay.
+
+  *What's left.* A wider rule, to be measured the same way:
+  - single-target instant removal as the held answer (most of the deaths above), which then needs a say on whether
+    removing one attacker is enough;
+  - an earlier danger line than "one opponent kills through every blocker": by then the mana is usually gone or the
+    death comes from two attackers. S1's "in danger" (a fifth of the starting life) is the candidate;
+  - X instants, and the 3 to 9 deaths a run where the mana was open and the instant still wasn't cast.
+  The trade to watch is tempo: every held play is a creature not cast.
 
 ### S7. What something is worth
 
@@ -829,6 +982,9 @@ table in `open-bugs.md`.
 | How close an attack brings a player | halved when they have a blocker for every attacker | 5, `forge-ai-table` |
 | Weight of that in whom to attack | squared; a player at 65 of 100 counts like the biggest board again | 5, `forge-ai-table`; set on phase 5's boards. Measured in the precon check: +14 points of attacks at the weakest player (S3a) |
 | Removal that gives life (Swords) not aimed at | an opponent at 16 life or less (of 40) | 5, `forge-ai-table` |
+| Approach of the Second Sun cast once, as a threat (0–100) | 60 while the card is deeper than seventh in its owner's library, 5 more for each card closer to the top (90 on top), 95 once it is back in hand; 0 in the graveyard or exile | S4, `forge-ai-table` |
+| A draw-from-an-empty-library win (Jace, Wielder of Mysteries) as a threat | the library below 30, in full, as for a milled player | S4, `forge-ai-table` |
+| An opponent's win card as a removal target, and as what the look-ahead thinks it is worth | nothing below 40 of 100 progress, then 8 a point (480 at 60, 800 at 100); at 60 the removal is not held back | S4, `forge-ai-table` (`TableRead`), `forge-engine` (`ComputerUtilCard`) |
 | Board wipe due | opposing power of 6 or more that would take half its life in a round, its own creatures worth less than half of theirs | 6, `forge-ai-resources` |
 | Kicker kept in hand for | a kicker costing 3 or more, at most 2 land drops away | 6, `forge-ai-resources` |
 | X spell with no target not cast | for X under 3, or under half the turn's mana (unless in danger or about to discard) | 6, `forge-ai-resources` |

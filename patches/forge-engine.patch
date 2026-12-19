@@ -647,10 +647,31 @@ index 716b7ec6..385a623f 100644
  
          if (targets.isEmpty()) {
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java b/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
-index 43a128be..27553115 100644
+index 43a128be..140a4854 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtilCard.java
-@@ -2019,6 +2019,40 @@ public class ComputerUtilCard {
+@@ -711,6 +711,8 @@ public class ComputerUtilCard {
+         if (c.getController().isOpponentOf(ai)) {
+             value += ComputerUtil.evaluateBoardPosition(ai, c.getController()) / 4;
+         }
++        // the card that is about to win the game for its controller, before the biggest thing in play (TableRead, S4)
++        value += TableRead.removalBonus(ai, c);
+         return value;
+     }
+ 
+@@ -1350,6 +1352,11 @@ public class ComputerUtilCard {
+             return true;
+         }
+ 
++        // a card about to win the game for its controller is not left in play for a better moment (TableRead, S4)
++        if (TableRead.removeNow(ai, c)) {
++            return true;
++        }
++
+         //Check for cards that profit from spells - for example Prowess or Threshold
+         if (phaseType == PhaseType.MAIN1 && ComputerUtil.castSpellInMain1(ai, sa)) {
+             return true;
+@@ -2019,6 +2026,40 @@ public class ComputerUtilCard {
       * @param keywords  additional keywords from sa (only for Pump)
       * @return
       */
@@ -691,7 +712,7 @@ index 43a128be..27553115 100644
      public static Card getPumpedCreature(final Player ai, final SpellAbility sa,
                                           final Card c, int toughness, int power, final List<String> keywords) {
          Card pumped = new CardCopyService(c).copyCard(false);
-@@ -2026,7 +2060,7 @@ public class ComputerUtilCard {
+@@ -2026,7 +2067,7 @@ public class ComputerUtilCard {
          final long timestamp = c.getGame().getNextTimestamp();
          final List<String> kws = Lists.newArrayList();
          final List<String> hiddenKws = Lists.newArrayList();
@@ -700,6 +721,15 @@ index 43a128be..27553115 100644
              if (kw.startsWith("HIDDEN")) {
                  hiddenKws.add(kw.substring(7));
              } else {
+@@ -2252,7 +2293,7 @@ public class ComputerUtilCard {
+ 
+     /** The cards without the opposing creatures that are harmless (see isHarmlessCreature). */
+     public static CardCollection withoutHarmlessCreatures(final Player ai, final CardCollection cards) {
+-        return CardLists.filter(cards, c -> !isHarmlessCreature(ai, c));
++        return CardLists.filter(cards, c -> !isHarmlessCreature(ai, c) || TableRead.removalBonus(ai, c) > 0);
+     }
+ 
+     public static boolean hasActiveUndyingOrPersist(final Card c) {
 diff --git a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
 index e290ccc8..70fcf407 100644
 --- a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java

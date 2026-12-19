@@ -29,7 +29,7 @@ import argparse, collections, csv, glob, json, os, pickle, re, statistics, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CARDS = f"{ROOT}/vendor/forge/forge-gui/res/cardsfolder"
-CACHE = f"{ROOT}/build/carddb3.pickle"
+CACHE = f"{ROOT}/build/carddb4.pickle"
 START_LIFE = 40
 DANGER = START_LIFE // 5
 
@@ -83,7 +83,9 @@ def carddb():
         kw = set(k.split(":")[0].strip() for k in re.findall(r"^K:(.*)$", face, re.M))
         db[m[1].strip()] = {"types": types, "cmc": cmc, "p": pt[1] if pt else None, "t": pt[2] if pt else None,
                             "fly": "Flying" in kw, "reach": "Reach" in kw, "flash": "Flash" in kw, "vig": "Vigilance" in kw, "trample": "Trample" in kw, "menace": "Menace" in kw,
-                            "kind": classify(types, face)}
+                            "kind": classify(types, face),
+                            # S6a: can it be cast on another player's turn, and is it a counterspell (no help in combat)
+                            "instant": "Instant" in types or "Flash" in kw, "counter": bool(re.search(r"^A:SP\$ Counter", face, re.M))}
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     pickle.dump(db, open(CACHE, "wb"))
     return db
@@ -366,7 +368,21 @@ def death(res, seat, p, turn, pl, db, exact):
                 if d.get("cmc", 99) <= left: could[k] += 1; names_instead.append(f"{c} ({k} {d.get('cmc')}, unused mana)")
                 elif d.get("cmc", 99) <= (loose if k == "creature" else turn_mana): instead[k] += 1; names_instead.append(f"{c} ({k} {d.get('cmc')})")
             if k == "creature" and d.get("flash"): held["flash creature"] += 1
+    # S6a of docs/ai-skill-todo.md: the instants among those answers, which only help when cast on the attacker's turn.
+    # "open": the mana left unused on its own last turn paid for it, so it could have been cast as things stood;
+    # "held back": only with mana that turn spent on something else. Would it have saved the player (an estimate, the
+    # most it could do): a fog or an instant wipe takes the whole of the attack that killed, removal its biggest hitter.
+    killing = next((a for a in reversed(attacks) if a["dmg"]), None)
+    hit_all = sum(d[0] for d in killing["dmg"]) if killing else 0
+    hit_top = max((d[0] for d in killing["dmg"]), default=0) if killing else 0
+    inst_open = []; inst_held = []; inst_saves = []
+    for c in hand or []:
+        d = db.get(c, {}); k = d.get("kind")
+        if k not in ("answer", "wipe", "fog") or not d.get("instant") or d.get("counter") or d.get("cmc", 99) > turn_mana: continue
+        (inst_open if d.get("cmc", 99) <= left else inst_held).append(c)
+        if combat > 0 and life0 - total + (hit_top if k == "answer" else hit_all) > 0: inst_saves.append(c)
     return {"dir": "", "seed": res["seed"], "seat": seat, "name": p.name, "turn": turn, "exact": exact,
+            "inst_open": "; ".join(inst_open), "inst_held": "; ".join(inst_held), "inst_saves": "; ".join(inst_saves),
             "life0": life0, "danger0": life0 <= DANGER, "creatures": len(board), "home": len(home), "power": sum(max(0, c["p"]) for c in board),
             "stops_fly": can_stop_fly,
             "board": ", ".join(f"{c['name']} {c['p']}/{c['t']}" + ("f" if c["fly"] else "") + ("r" if c["reach"] else "") + ("(tapped)" if c.get("tapped") else "") for c in board),
@@ -435,12 +451,19 @@ def summary(rows, title):
               "   and abilities; an answer instead of anything): " + ", ".join(
             f"{k}: {sum(1 for r in hd if r['instead'].get(k))}" for k in ks if k != "flash creature") +
               f"; any of them: {sum(1 for r in hd if r['instead'])}; either way: {sum(1 for r in hd if r['instead'] or r['could'])}")
+        io = [r for r in hd if r["inst_open"]]; ih = [r for r in hd if r["inst_held"] and not r["inst_open"]]
+        sv = lambda rs: sum(1 for r in rs if r["inst_saves"])
+        print(f"   S6a, instants among those answers (removal, wipes and fogs; no counterspells): {len(io) + len(ih)} deaths held one it could pay for: "
+              f"{len(io)} with the mana it left open ({sv(io)} of them would have lived, at best), "
+              f"{len(ih)} only with mana it spent on its own turn ({sv(ih)} would have lived)")
+        names = collections.Counter(c for r in hd if r["inst_saves"] for c in r["inst_saves"].split("; "))
+        if names: print("      the instants that would have saved a player: " + ", ".join(f"{c} x{n}" if n > 1 else c for c, n in names.most_common(12)))
 
 
 MEASURES = ["deaths to life", "turn of death", "life lost", "life lost a round in danger", "rounds lived in danger", "creatures when attacked",
             "untapped when attacked", "share of mana into creatures", "unused mana a turn",
             "deaths: own attack tapped the blockers", "deaths: untapped creatures idle", "deaths: held a payable answer",
-            "deaths: held a payable creature", "wins", "combat damage dealt to players", "combat damage dealt an own turn",
+            "deaths: held a payable creature", "deaths: held a payable instant answer", "deaths: an instant answer would have saved it", "wins", "combat damage dealt to players", "combat damage dealt an own turn",
             "attackers sent an own turn", "own turns with an attack", "players put out on its own turn", "game length in turns"]
 
 
@@ -465,6 +488,8 @@ def game_measures(g, rows, who):
         "deaths: untapped creatures idle": sum(1 for r in rs if r["blocks_save"]),
         "deaths: held a payable answer": sum(1 for r in rs if any(r[k].get(x) for k in ("could", "instead") for x in ("answer", "wipe", "fog"))),
         "deaths: held a payable creature": sum(1 for r in rs if any(r[k].get("creature") for k in ("could", "instead"))),
+        "deaths: held a payable instant answer": sum(1 for r in rs if r["inst_open"] or r["inst_held"]),
+        "deaths: an instant answer would have saved it": sum(1 for r in rs if r["inst_saves"]),
         "wins": sum(1 for s in ps if s.get("won")),
         # what an attack held back costs (S2a): what the players deal and send, how many go out, how long it takes
         "combat damage dealt to players": sum(s["combat_dealt"] for s in ps) / len(ps),

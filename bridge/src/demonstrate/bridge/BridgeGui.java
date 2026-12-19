@@ -777,6 +777,13 @@ final class BridgeGui extends AbstractGuiGame {
     static void setStops(JsonObject cmd) {
         readStops(cmd.getAsJsonArray("mine"), myStops);
         readStops(cmd.getAsJsonArray("theirs"), theirStops);
+        // Forge's "auto-pass if no actions": a priority prompt is passed for me when nothing in my hand, on the
+        // battlefield or in the command zone, graveyard or exile can be played (mana abilities do not count), the
+        // same scan that lights up playable cards. Left as it is when the message does not say (the bridge tests).
+        if (cmd.has("autoPass")) {
+            forge.model.FModel.getPreferences().setPref(forge.localinstance.properties.ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS,
+                    cmd.get("autoPass").getAsBoolean());
+        }
     }
 
     private static void readStops(JsonArray names, Set<PhaseType> into) {
@@ -1627,6 +1634,10 @@ final class BridgeGui extends AbstractGuiGame {
         o.addProperty("t", "gameOver");
         o.addProperty("winner", gv == null ? null : gv.getWinningPlayerName());
         out(o);
+        // a tournament game after a draft: its result goes into the tournament
+        if (!retired && gv != null) {
+            Tournament.gameOver(gv.getWinningPlayerName());
+        }
     }
 
     // ------------------------------------------------------------------ prompt + board updates

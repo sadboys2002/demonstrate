@@ -1,0 +1,5273 @@
+{
+  "$metadata": {
+    "activeSets": [
+      "Demonstrate"
+    ],
+    "activeThemes": [],
+    "tokenSetOrder": [
+      "Demonstrate"
+    ]
+  },
+  "$themes": [],
+  "Demonstrate": {
+    "border": {
+      "button": {
+        "edge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "cardBack": {
+        "trim": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "combat": {
+        "picked": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderWidth",
+          "$value": "2"
+        }
+      },
+      "dialog": {
+        "chosen": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1.5"
+        }
+      },
+      "draft": {
+        "face": {
+          "chosen": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "borderWidth",
+            "$value": "4"
+          },
+          "plain": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "borderWidth",
+            "$value": "1"
+          }
+        }
+      },
+      "field": {
+        "edge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "flash": {
+        "$description": "Used in GameView.swift (1)",
+        "$type": "borderWidth",
+        "$value": "5"
+      },
+      "group": {
+        "divider": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "import": {
+        "drop": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "borderWidth",
+          "$value": "2"
+        }
+      },
+      "lifeFloat": {
+        "ring": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "borderWidth",
+          "$value": "3"
+        }
+      },
+      "meld": {
+        "ring": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "borderWidth",
+          "$value": "3"
+        }
+      },
+      "menu": {
+        "playmat": {
+          "inUse": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "borderWidth",
+            "$value": "2"
+          }
+        }
+      },
+      "panelEdge": {
+        "$description": "Used in CardViews.swift (1), DeckImportViews.swift (1), Draft.swift (3), GameView.swift (3), MainMenu.swift (2)",
+        "$type": "borderWidth",
+        "$value": "1"
+      },
+      "plane": {
+        "die": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "popUp": {
+        "edge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "prompt": {
+        "walkerChip": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "seat": {
+        "chip": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "borderWidth",
+          "$value": "1"
+        },
+        "nameBar": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderWidth",
+          "$value": "2"
+        },
+        "panelLit": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderWidth",
+          "$value": "2"
+        }
+      },
+      "seatArt": {
+        "edge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "segmented": {
+        "edge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "sidebar": {
+        "cardLit": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1.5"
+        }
+      },
+      "stack": {
+        "selectable": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderWidth",
+          "$value": "2"
+        }
+      },
+      "stepper": {
+        "edge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "summary": {
+        "axis": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        },
+        "line": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        },
+        "myLine": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "borderWidth",
+          "$value": "2.5"
+        }
+      },
+      "surface": {
+        "edge": {
+          "$description": "Used in MainMenu.swift (1), Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "tile": {
+        "lit": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderWidth",
+          "$value": "2.5"
+        },
+        "loyalty": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1.2"
+        },
+        "plain": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      },
+      "toggle": {
+        "edge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderWidth",
+          "$value": "1"
+        }
+      }
+    },
+    "color": {
+      "base": {
+        "accent": {
+          "$description": "The app's own color: the main button, a chosen segment, a ticked box, whose turn it is (Theme.accent)",
+          "$type": "color",
+          "$value": "#735CD6"
+        },
+        "accentInk": {
+          "$description": "The accent as text or a glyph on a dark surface (Theme.accentInk)",
+          "$type": "color",
+          "$value": "#B4ABFE"
+        },
+        "actionable": {
+          "$description": "Something you can play or do now (Theme.actionable)",
+          "$type": "color",
+          "$value": "#5FCF83"
+        },
+        "chosen": {
+          "$description": "Something you have picked; blockers (Theme.chosen)",
+          "$type": "color",
+          "$value": "#67AFFE"
+        },
+        "danger": {
+          "$description": "Attackers, damage, targets on you (Theme.danger)",
+          "$type": "color",
+          "$value": "#F36358"
+        },
+        "dim": {
+          "$description": "Secondary text (Theme.dim)",
+          "$type": "color",
+          "$value": "#9FA5B0"
+        },
+        "ink": {
+          "$description": "Main text (Theme.ink)",
+          "$type": "color",
+          "$value": "#E8EBF1"
+        },
+        "onAccent": {
+          "$description": "Text on the accent fill (Theme.onAccent)",
+          "$type": "color",
+          "$value": "#FFFFFF"
+        },
+        "panel": {
+          "$description": "Side panels and popovers (Theme.panel)",
+          "$type": "color",
+          "$value": "#1F232A"
+        },
+        "panelEdge": {
+          "$description": "Hairline around panels: white at 8% (Theme.panelEdge)",
+          "$type": "color",
+          "$value": "#FFFFFF14"
+        },
+        "selectable": {
+          "$description": "Something a prompt lets you pick (Theme.selectable)",
+          "$type": "color",
+          "$value": "#FACA4B"
+        },
+        "table": {
+          "$description": "The table behind everything (Theme.table)",
+          "$type": "color",
+          "$value": "#14171D"
+        },
+        "warning": {
+          "$description": "Warnings that don't block: deck import notes, chaos on the planar die (Theme.warning)",
+          "$type": "color",
+          "$value": "#FC984C"
+        },
+        "well": {
+          "$description": "The darkest surface: wells that choices sit in (Theme.well)",
+          "$type": "color",
+          "$value": "#0D0F15"
+        }
+      },
+      "cardBack": {
+        "bottom": {
+          "$description": "Face-down card, bottom of the gradient",
+          "$type": "color",
+          "$value": "#1E1C31"
+        },
+        "top": {
+          "$description": "Face-down card, top of the gradient",
+          "$type": "color",
+          "$value": "#3C385B"
+        },
+        "trim": {
+          "$description": "Face-down card, inner border and eye mark",
+          "$type": "color",
+          "$value": "{color.rarity.rare}"
+        }
+      },
+      "effect": {
+        "chapter": {
+          "$description": "Saga chapter banner (ChapterBanner)",
+          "$type": "color",
+          "$value": "{color.base.selectable}"
+        },
+        "lifeGain": {
+          "$description": "Floating +N when life goes up (LifeFloat)",
+          "$type": "color",
+          "$value": "#5BEB8E"
+        },
+        "lifeLoss": {
+          "$description": "Floating -N when life goes down (LifeFloat)",
+          "$type": "color",
+          "$value": "#FF7267"
+        },
+        "meld": {
+          "$description": "Meld rings and label (MeldBurst)",
+          "$type": "color",
+          "$value": "{color.base.accentInk}"
+        },
+        "poison": {
+          "$description": "Poison counter wash and drops (PoisonFloat)",
+          "$type": "color",
+          "$value": "#9EE340"
+        }
+      },
+      "frame": {
+        "B": {
+          "$description": "Black card frame",
+          "$type": "color",
+          "$value": "#5C5B71"
+        },
+        "G": {
+          "$description": "Green card frame",
+          "$type": "color",
+          "$value": "#499A63"
+        },
+        "R": {
+          "$description": "Red card frame",
+          "$type": "color",
+          "$value": "#C65B4A"
+        },
+        "U": {
+          "$description": "Blue card frame",
+          "$type": "color",
+          "$value": "#4C86C6"
+        },
+        "W": {
+          "$description": "White card frame",
+          "$type": "color",
+          "$value": "#DDD5B4"
+        },
+        "colorless": {
+          "$description": "Frame of any other colorless card",
+          "$type": "color",
+          "$value": "#8E929B"
+        },
+        "land": {
+          "$description": "Frame of a colorless land",
+          "$type": "color",
+          "$value": "#7F6A56"
+        },
+        "multi": {
+          "$description": "Frame of a card of two or more colors",
+          "$type": "color",
+          "$value": "#BB9A46"
+        }
+      },
+      "mana": {
+        "B": {
+          "$description": "Black mana pip",
+          "$type": "color",
+          "$value": "#9795AD"
+        },
+        "C": {
+          "$description": "Generic and colorless mana pip",
+          "$type": "color",
+          "$value": "#CBCED3"
+        },
+        "G": {
+          "$description": "Green mana pip",
+          "$type": "color",
+          "$value": "#89D19C"
+        },
+        "R": {
+          "$description": "Red mana pip",
+          "$type": "color",
+          "$value": "#F49382"
+        },
+        "U": {
+          "$description": "Blue mana pip",
+          "$type": "color",
+          "$value": "#93C2F7"
+        },
+        "W": {
+          "$description": "White mana pip",
+          "$type": "color",
+          "$value": "#F5ECC6"
+        }
+      },
+      "rarity": {
+        "common": {
+          "$description": "Draft: the rarity color of common cards (Draft.swift)",
+          "$type": "color",
+          "$value": "#888C94"
+        },
+        "mythic": {
+          "$description": "Draft: the rarity color of mythic rare cards (Draft.swift)",
+          "$type": "color",
+          "$value": "#F27636"
+        },
+        "rare": {
+          "$description": "Draft: the rarity color of rare cards (Draft.swift)",
+          "$type": "color",
+          "$value": "#DFB956"
+        },
+        "special": {
+          "$description": "Draft: the rarity color of special cards (Draft.swift)",
+          "$type": "color",
+          "$value": "#9B8DF5"
+        },
+        "uncommon": {
+          "$description": "Draft: the rarity color of uncommon cards (Draft.swift)",
+          "$type": "color",
+          "$value": "#B7C9DE"
+        }
+      },
+      "shade": {
+        "heavy": {
+          "$description": "Black at 85%: scrims behind dialogs, dark plates (Theme.shade(.heavy))",
+          "$type": "color",
+          "$value": "#000000D9"
+        },
+        "medium": {
+          "$description": "Black at 45%: shadows, dimmed pictures (Theme.shade(.medium))",
+          "$type": "color",
+          "$value": "#00000073"
+        },
+        "soft": {
+          "$description": "Black at 25%: soft shadows (Theme.shade(.soft))",
+          "$type": "color",
+          "$value": "#00000040"
+        },
+        "strong": {
+          "$description": "Black at 60%: plates under words on pictures (Theme.shade(.strong))",
+          "$type": "color",
+          "$value": "#00000099"
+        }
+      },
+      "wash": {
+        "bright": {
+          "$description": "White at 90%: marks and words over pictures (Theme.wash(.bright))",
+          "$type": "color",
+          "$value": "#FFFFFFE6"
+        },
+        "faint": {
+          "$description": "White at 5%: the quietest fill, rows at rest (Theme.wash(.faint))",
+          "$type": "color",
+          "$value": "#FFFFFF0D"
+        },
+        "medium": {
+          "$description": "White at 15%: hovered controls, top edges (Theme.wash(.medium))",
+          "$type": "color",
+          "$value": "#FFFFFF26"
+        },
+        "soft": {
+          "$description": "White at 9%: controls at rest, hovered rows (Theme.wash(.soft))",
+          "$type": "color",
+          "$value": "#FFFFFF17"
+        },
+        "strong": {
+          "$description": "White at 25%: the strongest fill, highlights (Theme.wash(.strong))",
+          "$type": "color",
+          "$value": "#FFFFFF40"
+        }
+      }
+    },
+    "font": {
+      "button": {
+        "huge": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.16}"
+        },
+        "large": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.14}"
+        },
+        "regular": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "small": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "cardBack": {
+        "icon": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        }
+      },
+      "chapter": {
+        "label": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.8}"
+        },
+        "numeral": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.30}"
+        }
+      },
+      "combat": {
+        "attacker": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "blockers": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "defender": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "icon": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.8}"
+        }
+      },
+      "commandZone": {
+        "mine": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "opponent": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "deckCheck": {
+        "listCard": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "sectionTitle": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "text": {
+          "$description": "Used in DeckImportViews.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        }
+      },
+      "dialog": {
+        "count": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "item": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "lethal": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "loyalty": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "message": {
+          "$description": "Used in AskView.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "remember": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "status": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "title": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.15}"
+        },
+        "topLabel": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "why": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "draft": {
+        "basics": {
+          "name": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          }
+        },
+        "builder": {
+          "count": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "saved": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          }
+        },
+        "chip": {
+          "label": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          }
+        },
+        "chooser": {
+          "count": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "empty": {
+            "$description": "Used in Draft.swift (3)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "note": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          }
+        },
+        "curve": {
+          "label": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          }
+        },
+        "deck": {
+          "basics": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "columnHead": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "empty": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          }
+        },
+        "error": {
+          "$description": "Used in Draft.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "inspector": {
+          "name": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.15}"
+          },
+          "set": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "strength": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "text": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "type": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          }
+        },
+        "match": {
+          "colorName": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "note": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "opponent": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.22}"
+          },
+          "result": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "round": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "trophy": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.30}"
+          }
+        },
+        "pane": {
+          "heading": {
+            "$description": "Used in Draft.swift (8)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "note": {
+            "$description": "Used in Draft.swift (8)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "subheading": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          }
+        },
+        "pick": {
+          "count": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "hint": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "passing": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "progress": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.15}"
+          },
+          "take": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "title": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.22}"
+          }
+        },
+        "picks": {
+          "count": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "empty": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "group": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "name": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          }
+        },
+        "practice": {
+          "label": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          }
+        },
+        "results": {
+          "line": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "mark": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.10}"
+          }
+        },
+        "saved": {
+          "name": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "status": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          }
+        },
+        "set": {
+          "code": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "detail": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "name": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          }
+        },
+        "sideboard": {
+          "note": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          }
+        },
+        "standings": {
+          "head": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "row": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          }
+        },
+        "subtitle": {
+          "$description": "Used in Draft.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "tally": {
+          "count": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          }
+        },
+        "title": {
+          "$description": "Used in Draft.swift (3)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.28}"
+        }
+      },
+      "emote": {
+        "button": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "emoji": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.30}"
+        },
+        "paletteEmoji": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.30}"
+        }
+      },
+      "empty": {
+        "symbol": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.22}"
+        },
+        "text": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        }
+      },
+      "field": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "fontSizes",
+        "$value": "{scale.font.13}"
+      },
+      "group": {
+        "title": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "help": {
+        "$description": "Used in AskView.swift (2), Playmats.swift (1), Tokens.swift (1)",
+        "$type": "fontSizes",
+        "$value": "{scale.font.11}"
+      },
+      "import": {
+        "bannerLines": {
+          "$description": "Used in DeckImportViews.swift (3)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "bannerTitle": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "failure": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "form": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "list": {
+          "$description": "Used in DeckImportViews.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "subtitle": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "summary": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "title": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.18}"
+        }
+      },
+      "inspector": {
+        "name": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.15}"
+        },
+        "strength": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "text": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "type": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        }
+      },
+      "keywordLegend": {
+        "label": {
+          "$description": "Used in KeywordIcons.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        }
+      },
+      "lifeFloat": {
+        "amount": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.18}"
+        },
+        "sparkle": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.8}"
+        }
+      },
+      "lobby": {
+        "deckTags": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "label": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "pileOn": {
+          "value": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          }
+        },
+        "sliderLabel": {
+          "$description": "Used in DemonstrateApp.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "subtitle": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        }
+      },
+      "log": {
+        "entry": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "manaPool": {
+        "count": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "label": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "rule": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        }
+      },
+      "meld": {
+        "names": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.8}"
+        },
+        "title": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "menu": {
+        "back": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "empty": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "hero": {
+          "note": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "subtitle": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.15}"
+          },
+          "title": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.44}"
+          }
+        },
+        "item": {
+          "title": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.15}"
+          }
+        },
+        "note": {
+          "$description": "Used in MainMenu.swift (9), Stats.swift (3)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "pageTitle": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.28}"
+        },
+        "playmat": {
+          "name": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          }
+        },
+        "row": {
+          "detail": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.12}"
+          },
+          "icon": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "title": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.18}"
+          },
+          "titleProminent": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.20}"
+          }
+        },
+        "sectionTitle": {
+          "$description": "Used in Stats.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "stats": {
+          "label": {
+            "$description": "Used in Stats.swift (3)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "line": {
+            "$description": "Used in Stats.swift (3)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "tag": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "value": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.22}"
+          }
+        }
+      },
+      "myDecks": {
+        "failure": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "folder": {
+          "$description": "Used in MainMenu.swift (3), Stats.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "subtitle": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        }
+      },
+      "offBoard": {
+        "label": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "overlay": {
+        "eliminated": {
+          "note": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "title": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.22}"
+          },
+          "why": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          }
+        },
+        "error": {
+          "detail": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.11}"
+          },
+          "text": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "title": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.18}"
+          }
+        },
+        "gameOver": {
+          "line": {
+            "$description": "Used in DemonstrateApp.swift (2)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.13}"
+          },
+          "tag": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.9}"
+          },
+          "title": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.22}"
+          },
+          "winner": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "fontSizes",
+            "$value": "{scale.font.15}"
+          }
+        }
+      },
+      "plane": {
+        "deckCount": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "empty": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "header": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "name": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "roll": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "text": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "type": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "playmat": {
+        "askTitle": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "error": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "label": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "previewNote": {
+          "$description": "Used in Playmats.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "poison": {
+        "amount": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.22}"
+        },
+        "drop": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.9}"
+        }
+      },
+      "popUp": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "fontSizes",
+        "$value": "{scale.font.13}"
+      },
+      "popUpArrow": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "fontSizes",
+        "$value": "{scale.font.10}"
+      },
+      "prompt": {
+        "autoWhy": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "chip": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "detail": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "howTo": {
+          "$description": "Used in GameView.swift (3)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "key": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "manaCount": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "message": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.14}"
+        },
+        "title": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.17}"
+        },
+        "walkerDamage": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "walkerLoyalty": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "report": {
+        "label": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "note": {
+          "$description": "Used in GameJournal.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "text": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "title": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.15}"
+        }
+      },
+      "seat": {
+        "badge": {
+          "$description": "Used in GameView.swift (4)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "commanderDamage": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "counters": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "counts": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "incoming": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "life": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.24}"
+        },
+        "lifeFiveDigits": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "lifeFourDigits": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.18}"
+        },
+        "name": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.14}"
+        },
+        "poison": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "status": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "segmented": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "fontSizes",
+        "$value": "{scale.font.12}"
+      },
+      "setting": {
+        "help": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "title": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        }
+      },
+      "shield": {
+        "line": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "sidebar": {
+        "heading": {
+          "$description": "Used in GameView.swift (5)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "stack": {
+        "controller": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "count": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "name": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "targets": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "text": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "status": {
+        "detail": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "title": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.18}"
+        }
+      },
+      "stepper": {
+        "icon": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "value": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        }
+      },
+      "stops": {
+        "header": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "note": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "phase": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "title": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "toggle": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        }
+      },
+      "summary": {
+        "label": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "line": {
+          "$description": "Used in GameSummary.swift (3)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "title": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "value": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.18}"
+        }
+      },
+      "tile": {
+        "artName": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "artNameHand": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "badges": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.9}"
+        },
+        "combatIcon": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "drawnName": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.9}"
+        },
+        "loyalty": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "loyaltyHand": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        },
+        "name": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "nameHand": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "pill": {
+          "$description": "Used in CardViews.swift (2)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.9}"
+        },
+        "strength": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "strengthHand": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "tappedIcon": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.9}"
+        },
+        "tokenLabel": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.8}"
+        }
+      },
+      "tokenNotice": {
+        "text": {
+          "$description": "Used in Tokens.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        }
+      },
+      "turnStrip": {
+        "arrow": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "part": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.10}"
+        },
+        "phase": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "player": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.12}"
+        },
+        "stops": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.11}"
+        },
+        "turn": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "fontSizes",
+          "$value": "{scale.font.13}"
+        }
+      }
+    },
+    "motion": {
+      "button": {
+        "hover": {
+          "$description": "Used in MainMenu.swift (1), Style.swift (1)",
+          "$type": "number",
+          "$value": "0.12"
+        }
+      },
+      "chapter": {
+        "fadeOut": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "0.5"
+        },
+        "hold": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "1.3"
+        },
+        "lifetime": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "1.9"
+        },
+        "pop": {
+          "damping": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.5"
+          },
+          "response": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.35"
+          }
+        }
+      },
+      "draft": {
+        "face": {
+          "pick": {
+            "damping": {
+              "$description": "Used in Draft.swift (1)",
+              "$type": "number",
+              "$value": "0.7"
+            },
+            "response": {
+              "$description": "Used in Draft.swift (1)",
+              "$type": "number",
+              "$value": "0.25"
+            }
+          }
+        },
+        "pack": {
+          "waitFade": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "number",
+            "$value": "0.15"
+          }
+        }
+      },
+      "emote": {
+        "duration": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "number",
+          "$value": "3.2"
+        },
+        "pop": {
+          "damping": {
+            "$description": "Used in Emotes.swift (1)",
+            "$type": "number",
+            "$value": "0.55"
+          },
+          "response": {
+            "$description": "Used in Emotes.swift (1)",
+            "$type": "number",
+            "$value": "0.3"
+          }
+        }
+      },
+      "flip": {
+        "lifetime": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "0.9"
+        },
+        "sweep": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "0.7"
+        },
+        "turn": {
+          "damping": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.7"
+          },
+          "response": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.55"
+          }
+        }
+      },
+      "lifeFloat": {
+        "fadeOut": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "0.7"
+        },
+        "hold": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "0.8"
+        },
+        "lifetime": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "1.6"
+        },
+        "pop": {
+          "damping": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.5"
+          },
+          "response": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.3"
+          }
+        },
+        "sparkle": {
+          "duration": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "1.3"
+          },
+          "stagger": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.07"
+          }
+        }
+      },
+      "meld": {
+        "fadeOut": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "0.5"
+        },
+        "hold": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "1.5"
+        },
+        "lifetime": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "2.2"
+        },
+        "ring": {
+          "duration": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "1.2"
+          },
+          "stagger": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.15"
+          }
+        }
+      },
+      "plane": {
+        "dieRoll": {
+          "damping": {
+            "$description": "Used in Planechase.swift (1)",
+            "$type": "number",
+            "$value": "0.65"
+          },
+          "response": {
+            "$description": "Used in Planechase.swift (1)",
+            "$type": "number",
+            "$value": "0.7"
+          }
+        }
+      },
+      "poison": {
+        "drop": {
+          "duration": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.9"
+          },
+          "stagger": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.09"
+          }
+        },
+        "fadeOut": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "0.6"
+        },
+        "hold": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "1.1"
+        },
+        "lifetime": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "number",
+          "$value": "1.8"
+        },
+        "pop": {
+          "damping": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.55"
+          },
+          "response": {
+            "$description": "Used in Animations.swift (1)",
+            "$type": "number",
+            "$value": "0.35"
+          }
+        }
+      },
+      "segmented": {
+        "move": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "number",
+          "$value": "0.16"
+        }
+      },
+      "switch": {
+        "move": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "number",
+          "$value": "0.14"
+        }
+      }
+    },
+    "radius": {
+      "button": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.7}"
+      },
+      "buttonHuge": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.11}"
+      },
+      "cardBack": {
+        "trim": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.3}"
+        }
+      },
+      "chapter": {
+        "backdrop": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.4}"
+        }
+      },
+      "combat": {
+        "corner": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        }
+      },
+      "commandZone": {
+        "corner": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
+        }
+      },
+      "dialog": {
+        "corner": {
+          "$description": "Used in AskView.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.14}"
+        },
+        "row": {
+          "$description": "Used in AskView.swift (4)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        }
+      },
+      "draft": {
+        "chooser": {
+          "list": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "borderRadius",
+            "$value": "{scale.radius.6}"
+          }
+        },
+        "curve": {
+          "bar": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "borderRadius",
+            "$value": "{scale.radius.2}"
+          }
+        },
+        "inspector": {
+          "card": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "borderRadius",
+            "$value": "{scale.radius.10}"
+          }
+        },
+        "picks": {
+          "row": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "borderRadius",
+            "$value": "{scale.radius.3}"
+          }
+        },
+        "results": {
+          "match": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "borderRadius",
+            "$value": "{scale.radius.6}"
+          }
+        },
+        "standings": {
+          "row": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "borderRadius",
+            "$value": "{scale.radius.4}"
+          },
+          "table": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "borderRadius",
+            "$value": "{scale.radius.8}"
+          }
+        }
+      },
+      "field": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.7}"
+      },
+      "group": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.12}"
+      },
+      "hand": {
+        "corner": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.10}"
+        }
+      },
+      "handPreview": {
+        "$description": "Used in CardViews.swift (3)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.12}"
+      },
+      "import": {
+        "banner": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        },
+        "editor": {
+          "$description": "Used in DeckImportViews.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        }
+      },
+      "inspector": {
+        "picture": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.10}"
+        }
+      },
+      "keyword": {
+        "more": {
+          "$description": "Used in KeywordIcons.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.2}"
+        }
+      },
+      "meld": {
+        "label": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.4}"
+        }
+      },
+      "menu": {
+        "row": {
+          "$description": "Used in MainMenu.swift (3), Stats.swift (4)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.14}"
+        },
+        "rowSymbol": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.10}"
+        }
+      },
+      "overlay": {
+        "corner": {
+          "$description": "Used in DemonstrateApp.swift (3)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.16}"
+        }
+      },
+      "plane": {
+        "die": {
+          "$description": "Used in Planechase.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.9}"
+        },
+        "picture": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        }
+      },
+      "playmat": {
+        "preview": {
+          "$description": "Used in MainMenu.swift (2), Playmats.swift (3)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        }
+      },
+      "poison": {
+        "wash": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
+        }
+      },
+      "popUp": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.7}"
+      },
+      "report": {
+        "text": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
+        }
+      },
+      "scan": {
+        "corner": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.4}"
+        }
+      },
+      "seat": {
+        "nameBar": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
+        },
+        "panel": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.14}"
+        }
+      },
+      "seatArt": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.8}"
+      },
+      "segmented": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "borderRadius",
+        "$value": "{scale.radius.7}"
+      },
+      "shield": {
+        "pill": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        }
+      },
+      "sidebar": {
+        "card": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.12}"
+        }
+      },
+      "stack": {
+        "corner": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        }
+      },
+      "summary": {
+        "bar": {
+          "$description": "Used in GameSummary.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.2}"
+        },
+        "box": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.12}"
+        },
+        "tile": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
+        }
+      },
+      "tile": {
+        "corner": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.6}"
+        },
+        "pill": {
+          "$description": "Used in CardViews.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.3}"
+        },
+        "strength": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.3}"
+        }
+      },
+      "toast": {
+        "corner": {
+          "$description": "Used in DemonstrateApp.swift (2)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.8}"
+        }
+      },
+      "toggle": {
+        "box": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "borderRadius",
+          "$value": "{scale.radius.4}"
+        }
+      }
+    },
+    "scale": {
+      "font": {
+        "10": {
+          "$description": "Scale step: 10",
+          "$type": "fontSizes",
+          "$value": "10"
+        },
+        "11": {
+          "$description": "Scale step: 11",
+          "$type": "fontSizes",
+          "$value": "11"
+        },
+        "12": {
+          "$description": "Scale step: 12",
+          "$type": "fontSizes",
+          "$value": "12"
+        },
+        "13": {
+          "$description": "Scale step: 13",
+          "$type": "fontSizes",
+          "$value": "13"
+        },
+        "14": {
+          "$description": "Scale step: 14",
+          "$type": "fontSizes",
+          "$value": "14"
+        },
+        "15": {
+          "$description": "Scale step: 15",
+          "$type": "fontSizes",
+          "$value": "15"
+        },
+        "16": {
+          "$description": "Scale step: 16",
+          "$type": "fontSizes",
+          "$value": "16"
+        },
+        "17": {
+          "$description": "Scale step: 17",
+          "$type": "fontSizes",
+          "$value": "17"
+        },
+        "18": {
+          "$description": "Scale step: 18",
+          "$type": "fontSizes",
+          "$value": "18"
+        },
+        "20": {
+          "$description": "Scale step: 20",
+          "$type": "fontSizes",
+          "$value": "20"
+        },
+        "22": {
+          "$description": "Scale step: 22",
+          "$type": "fontSizes",
+          "$value": "22"
+        },
+        "24": {
+          "$description": "",
+          "$type": "fontSizes",
+          "$value": "24"
+        },
+        "28": {
+          "$description": "",
+          "$type": "fontSizes",
+          "$value": "28"
+        },
+        "30": {
+          "$description": "Scale step: 30",
+          "$type": "fontSizes",
+          "$value": "30"
+        },
+        "44": {
+          "$description": "",
+          "$type": "fontSizes",
+          "$value": "44"
+        },
+        "8": {
+          "$description": "Scale step: 8",
+          "$type": "fontSizes",
+          "$value": "8"
+        },
+        "9": {
+          "$description": "Scale step: 9",
+          "$type": "fontSizes",
+          "$value": "9"
+        }
+      },
+      "radius": {
+        "10": {
+          "$description": "Scale step: 10",
+          "$type": "borderRadius",
+          "$value": "10"
+        },
+        "11": {
+          "$description": "Scale step: 11",
+          "$type": "borderRadius",
+          "$value": "11"
+        },
+        "12": {
+          "$description": "Scale step: 12",
+          "$type": "borderRadius",
+          "$value": "12"
+        },
+        "14": {
+          "$description": "Scale step: 14",
+          "$type": "borderRadius",
+          "$value": "14"
+        },
+        "16": {
+          "$description": "Scale step: 16",
+          "$type": "borderRadius",
+          "$value": "16"
+        },
+        "2": {
+          "$description": "Scale step: 2",
+          "$type": "borderRadius",
+          "$value": "2"
+        },
+        "3": {
+          "$description": "Scale step: 3",
+          "$type": "borderRadius",
+          "$value": "3"
+        },
+        "4": {
+          "$description": "Scale step: 4",
+          "$type": "borderRadius",
+          "$value": "4"
+        },
+        "6": {
+          "$description": "Scale step: 6",
+          "$type": "borderRadius",
+          "$value": "6"
+        },
+        "7": {
+          "$description": "Scale step: 7",
+          "$type": "borderRadius",
+          "$value": "7"
+        },
+        "8": {
+          "$description": "Scale step: 8",
+          "$type": "borderRadius",
+          "$value": "8"
+        },
+        "9": {
+          "$description": "Scale step: 9",
+          "$type": "borderRadius",
+          "$value": "9"
+        }
+      },
+      "space": {
+        "1": {
+          "$description": "Scale step: 1",
+          "$type": "spacing",
+          "$value": "1"
+        },
+        "10": {
+          "$description": "Scale step: 10",
+          "$type": "spacing",
+          "$value": "10"
+        },
+        "11": {
+          "$description": "Scale step: 11",
+          "$type": "spacing",
+          "$value": "11"
+        },
+        "12": {
+          "$description": "Scale step: 12",
+          "$type": "spacing",
+          "$value": "12"
+        },
+        "14": {
+          "$description": "Scale step: 14",
+          "$type": "spacing",
+          "$value": "14"
+        },
+        "16": {
+          "$description": "Scale step: 16",
+          "$type": "spacing",
+          "$value": "16"
+        },
+        "18": {
+          "$description": "Scale step: 18",
+          "$type": "spacing",
+          "$value": "18"
+        },
+        "1_5": {
+          "$description": "Scale step: 1.5",
+          "$type": "spacing",
+          "$value": "1.5"
+        },
+        "2": {
+          "$description": "Scale step: 2",
+          "$type": "spacing",
+          "$value": "2"
+        },
+        "20": {
+          "$description": "Scale step: 20",
+          "$type": "spacing",
+          "$value": "20"
+        },
+        "22": {
+          "$description": "Scale step: 22",
+          "$type": "spacing",
+          "$value": "22"
+        },
+        "24": {
+          "$description": "Scale step: 24",
+          "$type": "spacing",
+          "$value": "24"
+        },
+        "3": {
+          "$description": "Scale step: 3",
+          "$type": "spacing",
+          "$value": "3"
+        },
+        "30": {
+          "$description": "Scale step: 30",
+          "$type": "spacing",
+          "$value": "30"
+        },
+        "32": {
+          "$description": "Scale step: 32",
+          "$type": "spacing",
+          "$value": "32"
+        },
+        "4": {
+          "$description": "Scale step: 4",
+          "$type": "spacing",
+          "$value": "4"
+        },
+        "40": {
+          "$description": "Scale step: 40",
+          "$type": "spacing",
+          "$value": "40"
+        },
+        "5": {
+          "$description": "Scale step: 5",
+          "$type": "spacing",
+          "$value": "5"
+        },
+        "6": {
+          "$description": "Scale step: 6",
+          "$type": "spacing",
+          "$value": "6"
+        },
+        "7": {
+          "$description": "Scale step: 7",
+          "$type": "spacing",
+          "$value": "7"
+        },
+        "8": {
+          "$description": "Scale step: 8",
+          "$type": "spacing",
+          "$value": "8"
+        }
+      }
+    },
+    "size": {
+      "board": {
+        "divider": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "1"
+        }
+      },
+      "button": {
+        "height": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "28"
+        },
+        "huge": {
+          "height": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "sizing",
+            "$value": "46"
+          }
+        },
+        "large": {
+          "height": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "sizing",
+            "$value": "36"
+          }
+        },
+        "small": {
+          "height": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "sizing",
+            "$value": "22"
+          }
+        }
+      },
+      "chapter": {
+        "glow": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "10"
+        },
+        "glowRest": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "2"
+        }
+      },
+      "combat": {
+        "maxHeight": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "150"
+        }
+      },
+      "deckCheck": {
+        "icon": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "sizing",
+          "$value": "14"
+        },
+        "listColumn": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "sizing",
+          "$value": "210"
+        }
+      },
+      "dialog": {
+        "listMax": {
+          "$description": "Used in AskView.swift (2)",
+          "$type": "sizing",
+          "$value": "380"
+        },
+        "listMin": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "sizing",
+          "$value": "40"
+        },
+        "loyaltyHeight": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "sizing",
+          "$value": "22"
+        },
+        "loyaltyWidth": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "sizing",
+          "$value": "34"
+        },
+        "orderRow": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "sizing",
+          "$value": "50"
+        },
+        "shadow": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "sizing",
+          "$value": "30"
+        },
+        "width": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "sizing",
+          "$value": "520"
+        }
+      },
+      "draft": {
+        "basics": {
+          "symbol": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "13"
+          }
+        },
+        "builder": {
+          "inspector": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "250"
+          }
+        },
+        "chip": {
+          "symbol": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "11"
+          }
+        },
+        "chooser": {
+          "listHeight": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "sizing",
+            "$value": "340"
+          },
+          "loadingHeight": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "200"
+          },
+          "noteHeight": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "sizing",
+            "$value": "32"
+          },
+          "tabs": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "280"
+          }
+        },
+        "curve": {
+          "height": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "62"
+          }
+        },
+        "deck": {
+          "card": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "84"
+          },
+          "cardWidth": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "112"
+          },
+          "minHeight": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "200"
+          },
+          "strip": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "24"
+          },
+          "summaryWidth": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "190"
+          }
+        },
+        "face": {
+          "rarityBar": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "2"
+          }
+        },
+        "inspector": {
+          "cost": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "14"
+          },
+          "emptyHeight": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "80"
+          }
+        },
+        "match": {
+          "symbol": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "16"
+          }
+        },
+        "pack": {
+          "cardMax": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "300"
+          },
+          "cardMin": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "140"
+          }
+        },
+        "pane": {
+          "width": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "sizing",
+            "$value": "310"
+          }
+        },
+        "picks": {
+          "cost": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "10"
+          },
+          "groupSymbol": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "11"
+          },
+          "inspector": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "360"
+          },
+          "rarityDot": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "sizing",
+            "$value": "5"
+          }
+        },
+        "saved": {
+          "extraHeight": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "26"
+          }
+        },
+        "sideboard": {
+          "cardMax": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "110"
+          },
+          "cardWidth": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "sizing",
+            "$value": "100"
+          },
+          "height": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "290"
+          }
+        },
+        "standings": {
+          "colors": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "70"
+          },
+          "place": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "18"
+          },
+          "points": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "44"
+          },
+          "record": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "50"
+          },
+          "symbol": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "13"
+          },
+          "width": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "420"
+          }
+        },
+        "tally": {
+          "symbol": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "10"
+          }
+        },
+        "tournament": {
+          "paneWidth": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "sizing",
+            "$value": "330"
+          }
+        }
+      },
+      "emote": {
+        "cell": {
+          "$description": "Used in Emotes.swift (3)",
+          "$type": "sizing",
+          "$value": "38"
+        },
+        "mineOffsetX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "10"
+        },
+        "mineOffsetY": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "4"
+        },
+        "shadow": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "sizing",
+          "$value": "6"
+        },
+        "shadowY": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "sizing",
+          "$value": "2"
+        }
+      },
+      "field": {
+        "height": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "28"
+        }
+      },
+      "hand": {
+        "chrome": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "18"
+        }
+      },
+      "handPreview": {
+        "gap": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "8"
+        },
+        "shadow": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "12"
+        },
+        "shadowY": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "4"
+        },
+        "width": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "250"
+        }
+      },
+      "icon": {
+        "hand": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "15"
+        },
+        "scan": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "11"
+        },
+        "tile": {
+          "$description": "Used in CardViews.swift (1), KeywordIcons.swift (1)",
+          "$type": "sizing",
+          "$value": "13"
+        }
+      },
+      "import": {
+        "commanderPicker": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "sizing",
+          "$value": "250"
+        },
+        "editorHeight": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "sizing",
+          "$value": "190"
+        },
+        "height": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "sizing",
+          "$value": "760"
+        },
+        "partnerPicker": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "sizing",
+          "$value": "300"
+        },
+        "width": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "sizing",
+          "$value": "760"
+        }
+      },
+      "inspector": {
+        "emptyHeight": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "80"
+        },
+        "textAlone": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "220"
+        },
+        "textWithPicture": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "90"
+        }
+      },
+      "keyword": {
+        "shadow": {
+          "$description": "Used in KeywordIcons.swift (1)",
+          "$type": "sizing",
+          "$value": "1"
+        }
+      },
+      "keywordLegend": {
+        "icon": {
+          "$description": "Used in KeywordIcons.swift (2)",
+          "$type": "sizing",
+          "$value": "16"
+        }
+      },
+      "lifeFloat": {
+        "amountDrop": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "20"
+        },
+        "amountOffset": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "38"
+        },
+        "amountRise": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "24"
+        },
+        "ring": {
+          "$description": "Used in Animations.swift (4)",
+          "$type": "sizing",
+          "$value": "46"
+        },
+        "shadow": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "3"
+        },
+        "sparkleRise": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "50"
+        },
+        "sparkleStep": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "3"
+        }
+      },
+      "lobby": {
+        "pileOn": {
+          "valueWidth": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "sizing",
+            "$value": "44"
+          }
+        },
+        "seat": {
+          "label": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "sizing",
+            "$value": "84"
+          }
+        }
+      },
+      "mana": {
+        "art": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "10"
+        },
+        "artHand": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "11"
+        },
+        "inspector": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "14"
+        },
+        "pool": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "13"
+        },
+        "prompt": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "16"
+        },
+        "textHand": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "12"
+        }
+      },
+      "menu": {
+        "hero": {
+          "noteHeight": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "sizing",
+            "$value": "18"
+          }
+        },
+        "pane": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "sizing",
+          "$value": "620"
+        },
+        "playmat": {
+          "picture": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "sizing",
+            "$value": "96"
+          },
+          "tile": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "sizing",
+            "$value": "170"
+          }
+        },
+        "row": {
+          "symbol": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "sizing",
+            "$value": "40"
+          }
+        },
+        "stats": {
+          "empty": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "sizing",
+            "$value": "60"
+          },
+          "tagWidth": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "sizing",
+            "$value": "36"
+          }
+        }
+      },
+      "myBoard": {
+        "seatWidth": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "210"
+        }
+      },
+      "offBoard": {
+        "chrome": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "14"
+        }
+      },
+      "overlay": {
+        "eliminated": {
+          "whyWidth": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "sizing",
+            "$value": "420"
+          }
+        },
+        "error": {
+          "width": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "sizing",
+            "$value": "520"
+          }
+        },
+        "gameOver": {
+          "linesWidth": {
+            "$description": "Used in DemonstrateApp.swift (2)",
+            "$type": "sizing",
+            "$value": "440"
+          },
+          "tagWidth": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "sizing",
+            "$value": "30"
+          }
+        }
+      },
+      "plane": {
+        "die": {
+          "$description": "Used in Planechase.swift (2)",
+          "$type": "sizing",
+          "$value": "46"
+        },
+        "dieGlow": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "sizing",
+          "$value": "8"
+        },
+        "rollCost": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "sizing",
+          "$value": "11"
+        }
+      },
+      "playmat": {
+        "askField": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "sizing",
+          "$value": "260"
+        },
+        "opponents": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "sizing",
+          "$value": "330"
+        },
+        "picker": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "sizing",
+          "$value": "250"
+        },
+        "previewHeight": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "sizing",
+          "$value": "54"
+        },
+        "previewWidth": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "sizing",
+          "$value": "96"
+        }
+      },
+      "poison": {
+        "dropStep": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "3"
+        },
+        "shadow": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "sizing",
+          "$value": "3"
+        }
+      },
+      "popUp": {
+        "height": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "28"
+        }
+      },
+      "prompt": {
+        "messageMin": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "sizing",
+          "$value": "44"
+        }
+      },
+      "report": {
+        "textHeight": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "sizing",
+          "$value": "110"
+        },
+        "width": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "sizing",
+          "$value": "460"
+        }
+      },
+      "scan": {
+        "handHeight": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "92"
+        },
+        "handWidth": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "66"
+        },
+        "height": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "81"
+        },
+        "strip": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "12"
+        },
+        "width": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "58"
+        }
+      },
+      "seat": {
+        "lifeMin": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "38"
+        },
+        "priorityDot": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "sizing",
+          "$value": "7"
+        }
+      },
+      "seatArt": {
+        "height": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "34"
+        },
+        "width": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "46"
+        }
+      },
+      "seatBadge": {
+        "$description": "Used in Style.swift (1)",
+        "$type": "sizing",
+        "$value": "26"
+      },
+      "segmented": {
+        "height": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "24"
+        }
+      },
+      "settings": {
+        "height": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "sizing",
+          "$value": "640"
+        },
+        "width": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "sizing",
+          "$value": "520"
+        }
+      },
+      "sidebar": {
+        "width": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "300"
+        }
+      },
+      "status": {
+        "detailWidth": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "sizing",
+          "$value": "460"
+        }
+      },
+      "stepper": {
+        "button": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "20"
+        },
+        "value": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "22"
+        }
+      },
+      "stops": {
+        "noteWidth": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "sizing",
+          "$value": "250"
+        }
+      },
+      "summary": {
+        "barWidth": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "sizing",
+          "$value": "18"
+        },
+        "bars": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "sizing",
+          "$value": "44"
+        },
+        "chart": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "sizing",
+          "$value": "64"
+        },
+        "maxHeight": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "sizing",
+          "$value": "400"
+        },
+        "width": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "sizing",
+          "$value": "520"
+        }
+      },
+      "surface": {
+        "floating": {
+          "shadow": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "sizing",
+            "$value": "30"
+          },
+          "shadowY": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "sizing",
+            "$value": "12"
+          }
+        },
+        "panel": {
+          "shadow": {
+            "$description": "Used in GameView.swift (1), Style.swift (1)",
+            "$type": "sizing",
+            "$value": "10"
+          },
+          "shadowY": {
+            "$description": "Used in GameView.swift (1), Style.swift (1)",
+            "$type": "sizing",
+            "$value": "4"
+          }
+        },
+        "table": {
+          "glow": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "sizing",
+            "$value": "0.05"
+          },
+          "shade": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "sizing",
+            "$value": "0.28"
+          }
+        }
+      },
+      "switch": {
+        "height": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "20"
+        },
+        "width": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "36"
+        }
+      },
+      "tile": {
+        "badgeOffset": {
+          "$description": "Used in CardViews.swift (4)",
+          "$type": "sizing",
+          "$value": "4"
+        },
+        "glow": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "5"
+        },
+        "handHeight": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "86"
+        },
+        "handWidth": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "118"
+        },
+        "height": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "62"
+        },
+        "loyaltyMin": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "24"
+        },
+        "nameBar": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "14"
+        },
+        "nameBarHand": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "17"
+        },
+        "strip": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "17"
+        },
+        "width": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "sizing",
+          "$value": "92"
+        }
+      },
+      "toggle": {
+        "box": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "sizing",
+          "$value": "16"
+        }
+      },
+      "turnStrip": {
+        "height": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "28"
+        },
+        "stopMarkHeight": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "2"
+        },
+        "stopMarkWidth": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "12"
+        }
+      },
+      "zone": {
+        "height": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "260"
+        },
+        "width": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "sizing",
+          "$value": "420"
+        }
+      }
+    },
+    "space": {
+      "board": {
+        "cards": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "top": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        }
+      },
+      "button": {
+        "large": {
+          "padX": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.18}"
+          }
+        },
+        "padX": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "small": {
+          "padX": {
+            "$description": "Used in Style.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          }
+        }
+      },
+      "cardBack": {
+        "trim": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        }
+      },
+      "combat": {
+        "blockerIndent": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "inline": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "items": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "lines": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "rowX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "rowY": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        }
+      },
+      "commandZone": {
+        "cards": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "inset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        }
+      },
+      "deckCheck": {
+        "iconGap": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "lines": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "listRows": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "listSections": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "listTop": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "rows": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "suggestions": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        }
+      },
+      "dialog": {
+        "confirm": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.14}"
+        },
+        "input": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "itemInline": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "itemLines": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "listRows": {
+          "$description": "Used in AskView.swift (4)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "orderInline": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "padding": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.18}"
+        },
+        "row": {
+          "$description": "Used in AskView.swift (3)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "sections": {
+          "$description": "Used in AskView.swift (3)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "stack": {
+          "$description": "Used in AskView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        }
+      },
+      "draft": {
+        "basics": {
+          "row": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          }
+        },
+        "builder": {
+          "padding": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.16}"
+          },
+          "stack": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          }
+        },
+        "chip": {
+          "gap": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.3}"
+          },
+          "padX": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "padY": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.3}"
+          }
+        },
+        "chooser": {
+          "loading": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          },
+          "stack": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          }
+        },
+        "curve": {
+          "bar": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          },
+          "gap": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          }
+        },
+        "deck": {
+          "bottom": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          },
+          "column": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          },
+          "columns": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          },
+          "grid": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "gridPad": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          },
+          "summary": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          }
+        },
+        "face": {
+          "stack": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          }
+        },
+        "header": {
+          "gap": {
+            "$description": "Used in Draft.swift (4)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "titleGap": {
+            "$description": "Used in Draft.swift (3)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          }
+        },
+        "inspector": {
+          "stack": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "typeRow": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          }
+        },
+        "match": {
+          "block": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "colors": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "stack": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.14}"
+          }
+        },
+        "pack": {
+          "grid": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          }
+        },
+        "pane": {
+          "stack": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          }
+        },
+        "pick": {
+          "footer": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "padding": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.16}"
+          },
+          "stack": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          }
+        },
+        "picks": {
+          "groupHead": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.5}"
+          },
+          "groups": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          },
+          "row": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "rows": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.3}"
+          }
+        },
+        "practice": {
+          "row": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          }
+        },
+        "results": {
+          "columns": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "mark": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          },
+          "matchPad": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "players": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.3}"
+          },
+          "round": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          }
+        },
+        "saved": {
+          "rowGap": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          },
+          "rowPad": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          }
+        },
+        "set": {
+          "row": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          }
+        },
+        "sideboard": {
+          "grid": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "head": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "stack": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          }
+        },
+        "standings": {
+          "cells": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "headGap": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          },
+          "padding": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          },
+          "rowPad": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.5}"
+          },
+          "rowPadX": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "stack": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          }
+        },
+        "tally": {
+          "gap": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "pair": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          }
+        },
+        "tournament": {
+          "columns": {
+            "$description": "Used in Draft.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.24}"
+          },
+          "padding": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.20}"
+          },
+          "panePadding": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.16}"
+          },
+          "row": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "stack": {
+            "$description": "Used in Draft.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.16}"
+          }
+        }
+      },
+      "emote": {
+        "bubbleX": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "bubbleY": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "grid": {
+          "$description": "Used in Emotes.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "opponentInset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "palette": {
+          "$description": "Used in Emotes.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        }
+      },
+      "empty": {
+        "gap": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "field": {
+        "padX": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        }
+      },
+      "group": {
+        "padding": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.14}"
+        },
+        "rows": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "title": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "hand": {
+        "cards": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "x": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "y": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        }
+      },
+      "handPreview": {
+        "$description": "Used in CardViews.swift (1)",
+        "$type": "spacing",
+        "$value": "{scale.space.10}"
+      },
+      "import": {
+        "bannerPadding": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "bannerRows": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "buttons": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "editor": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "gridColumns": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "gridRows": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "header": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "padding": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.22}"
+        },
+        "pickers": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "placeholderX": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.11}"
+        },
+        "placeholderY": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "sections": {
+          "$description": "Used in DeckImportViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        }
+      },
+      "inspector": {
+        "rows": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "text": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        }
+      },
+      "keyword": {
+        "gap": {
+          "$description": "Used in KeywordIcons.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1_5}"
+        },
+        "moreX": {
+          "$description": "Used in KeywordIcons.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        }
+      },
+      "keywordLegend": {
+        "inline": {
+          "$description": "Used in KeywordIcons.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "items": {
+          "$description": "Used in KeywordIcons.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "lifeFloat": {
+        "amountX": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.7}"
+        },
+        "amountY": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        }
+      },
+      "lobby": {
+        "pileOn": {
+          "row": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          }
+        },
+        "seat": {
+          "gap": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          }
+        },
+        "stack": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        }
+      },
+      "log": {
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        }
+      },
+      "mana": {
+        "gap": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1_5}"
+        }
+      },
+      "manaPool": {
+        "count": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1_5}"
+        },
+        "items": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "rule": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        }
+      },
+      "meld": {
+        "label": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "lines": {
+          "$description": "Used in Animations.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        }
+      },
+      "menu": {
+        "empty": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.24}"
+        },
+        "header": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "hero": {
+          "loading": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "padding": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.40}"
+          },
+          "stack": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          }
+        },
+        "item": {
+          "padY": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          }
+        },
+        "manage": {
+          "buttons": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          },
+          "result": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.4}"
+          },
+          "stack": {
+            "$description": "Used in MainMenu.swift (3)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          }
+        },
+        "pane": {
+          "padding": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.32}"
+          },
+          "stack": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.14}"
+          }
+        },
+        "playmat": {
+          "grid": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "lines": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          }
+        },
+        "row": {
+          "gap": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.14}"
+          },
+          "lines": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.3}"
+          },
+          "padX": {
+            "$description": "Used in MainMenu.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.16}"
+          },
+          "padY": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.14}"
+          },
+          "padYProminent": {
+            "$description": "Used in MainMenu.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.20}"
+          }
+        },
+        "rows": {
+          "$description": "Used in MainMenu.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "stats": {
+          "gameGap": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          },
+          "gameLines": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          },
+          "lineGap": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "linePadX": {
+            "$description": "Used in Stats.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "linePadY": {
+            "$description": "Used in Stats.swift (2)",
+            "$type": "spacing",
+            "$value": "{scale.space.8}"
+          },
+          "rows": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "sections": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.18}"
+          },
+          "tagTop": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          },
+          "tile": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          },
+          "tileLines": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.2}"
+          },
+          "tiles": {
+            "$description": "Used in Stats.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.10}"
+          }
+        }
+      },
+      "myBoard": {
+        "columns": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        }
+      },
+      "myDecks": {
+        "buttons": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "loading": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.30}"
+        },
+        "sections": {
+          "$description": "Used in MainMenu.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        }
+      },
+      "offBoard": {
+        "cards": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "gap": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "inset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        }
+      },
+      "opponent": {
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        }
+      },
+      "overlay": {
+        "buttons": {
+          "$description": "Used in DemonstrateApp.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "error": {
+          "padding": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.24}"
+          },
+          "stack": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.12}"
+          }
+        },
+        "gameOver": {
+          "lineGap": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.6}"
+          },
+          "lines": {
+            "$description": "Used in DemonstrateApp.swift (1)",
+            "$type": "spacing",
+            "$value": "{scale.space.5}"
+          }
+        },
+        "padding": {
+          "$description": "Used in DemonstrateApp.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.30}"
+        },
+        "stack": {
+          "$description": "Used in DemonstrateApp.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.14}"
+        }
+      },
+      "plane": {
+        "buttonInline": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "cardRows": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "dieGap": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "dieSymbol": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.7}"
+        },
+        "rollRows": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "rows": {
+          "$description": "Used in Planechase.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        }
+      },
+      "playmat": {
+        "ask": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.14}"
+        },
+        "askRows": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "opponentsGap": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "previewGap": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "rows": {
+          "$description": "Used in Playmats.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        }
+      },
+      "popUp": {
+        "gap": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "padX": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        }
+      },
+      "prompt": {
+        "aim": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "aimChips": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "buttons": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "chipX": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.7}"
+        },
+        "chipY": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "key": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "loyaltyBottom": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "loyaltyX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "mana": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "manaCount": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "status": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "walkerGap": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "walkers": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        }
+      },
+      "report": {
+        "padding": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.20}"
+        },
+        "stack": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "textPad": {
+          "$description": "Used in GameJournal.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        }
+      },
+      "scan": {
+        "overlay": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        }
+      },
+      "seat": {
+        "badgeX": {
+          "$description": "Used in GameView.swift (3)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "badgeY": {
+          "$description": "Used in GameView.swift (3)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "chipX": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "chipY": {
+          "$description": "Used in GameView.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "commanderDamage": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "countGap": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "counters": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "counts": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "lifeGap": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "nameBarInset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "nameRow": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "panelInset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "statusX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "statusY": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        }
+      },
+      "segmented": {
+        "gap": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "inset": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "padX": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.14}"
+        }
+      },
+      "setting": {
+        "gap": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.16}"
+        },
+        "lines": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "stack": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "settings": {
+        "$description": "Used in DemonstrateApp.swift (1)",
+        "$type": "spacing",
+        "$value": "{scale.space.20}"
+      },
+      "settingsGroups": {
+        "$description": "Used in CardViews.swift (1)",
+        "$type": "spacing",
+        "$value": "{scale.space.20}"
+      },
+      "shield": {
+        "icon": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "pillX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "pillY": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        }
+      },
+      "sidebar": {
+        "action": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "cardInset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "cardTitle": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "inset": {
+          "$description": "Used in Draft.swift (2), GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "sections": {
+          "$description": "Used in Draft.swift (2), GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        }
+      },
+      "stack": {
+        "countX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "countY": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "inset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "items": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "lines": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "nameRow": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        }
+      },
+      "status": {
+        "retry": {
+          "$description": "Used in DemonstrateApp.swift (1), Draft.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.16}"
+        },
+        "stack": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        }
+      },
+      "stepper": {
+        "gap": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        }
+      },
+      "stops": {
+        "columns": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.16}"
+        },
+        "gridRows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "inset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.14}"
+        },
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "summary": {
+        "barGap": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "box": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "chartPad": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "links": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.12}"
+        },
+        "rows": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "sections": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "tileLines": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "tilePadX": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "tilePadY": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "tiles": {
+          "$description": "Used in GameSummary.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "switch": {
+        "inset": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        }
+      },
+      "table": {
+        "edge": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        },
+        "opponents": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "rows": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "tile": {
+        "artOverlay": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "badge": {
+          "$description": "Used in CardViews.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "drawnName": {
+          "$description": "Used in CardViews.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "drawnNameGap": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "inline": {
+          "$description": "Used in CardViews.swift (4)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "loyaltyBottom": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "loyaltyTop": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "loyaltyX": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "manaPill": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1_5}"
+        },
+        "nameBar": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "pillX": {
+          "$description": "Used in CardViews.swift (2)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        },
+        "pillY": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.1}"
+        },
+        "rows": {
+          "$description": "Used in CardViews.swift (4)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "strengthX": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "tappedInset": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.7}"
+        },
+        "text": {
+          "$description": "Used in CardViews.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        }
+      },
+      "toast": {
+        "padX": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.14}"
+        },
+        "padY": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "top": {
+          "$description": "Used in DemonstrateApp.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        }
+      },
+      "toggle": {
+        "gap": {
+          "$description": "Used in Style.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "tokenNotice": {
+        "gap": {
+          "$description": "Used in Tokens.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.5}"
+        },
+        "inset": {
+          "$description": "Used in Tokens.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "padX": {
+          "$description": "Used in Tokens.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        },
+        "padY": {
+          "$description": "Used in Tokens.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.3}"
+        }
+      },
+      "turnStrip": {
+        "items": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.4}"
+        },
+        "open": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "partX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "phaseX": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "phaseY": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "spacer": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "steps": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.2}"
+        },
+        "stopsLead": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "x": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.8}"
+        }
+      },
+      "zone": {
+        "cards": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.6}"
+        },
+        "inset": {
+          "$description": "Used in GameView.swift (1)",
+          "$type": "spacing",
+          "$value": "{scale.space.10}"
+        }
+      }
+    }
+  }
+}

@@ -13,8 +13,20 @@ struct GameState: Decodable {
     var combat: [CombatEntry]
     var log: [LogEntry]
     var prompt: Prompt
+    /// Only in a game of Planechase.
+    var planechase: PlanechaseState?
 
     var mePlayer: PlayerState? { players.first { $0.id == me } }
+
+    /// The planes and phenomena face up (normally one).
+    var planes: [Card] { (planechase?.planes ?? []).compactMap { card($0) } }
+
+    /// A player's command zone as the table shows it: in Planechase the plane is shown on its own (it sits with
+    /// whoever's turn it is) and the planar die is a button.
+    func commandShown(_ p: PlayerState) -> [Card] {
+        guard let pc = planechase else { return p.command }
+        return p.command.filter { !pc.planes.contains($0.id) && $0.name != "Planar Dice" }
+    }
 
     /// Any card the snapshot knows about, by id.
     func card(_ id: Int?) -> Card? {
@@ -374,6 +386,8 @@ struct Card: Decodable, Identifiable, Equatable {
     var damage: Int
     var counters: [String: Int]
     var attachedTo: Int?
+    /// Keyword icons of a permanent (flying, trample, protection...), as Forge's card views would draw them.
+    var icons: [KeywordIcon]?
 
     var isLand: Bool { land ?? false }
     var isCreature: Bool { creature ?? false }
@@ -496,6 +510,8 @@ struct Envelope: Decodable {
 
 struct ReadyMessage: Decodable {
     var decks: [String]
+    /// Precon name -> its commanders.
+    var commanders: [String: [String]]?
     var ours: [OurDeck]?
     var mine: [OurDeck]?
     var myDecksDir: String?
@@ -579,6 +595,18 @@ struct OurDeck: Decodable, Identifiable, Hashable {
 
 struct GameOverMessage: Decodable {
     var winner: String?
+}
+
+/// A game of Planechase as the engine sends it (StateWriter.planechase).
+struct PlanechaseState: Decodable {
+    /// Card ids of the planes and phenomena face up.
+    var planes: [Int]
+    /// My planar die (the effect whose action rolls it), if I am in the game.
+    var die: Int?
+    /// How often the die was rolled this turn: the next roll costs that much.
+    var rolls: Int
+    /// Cards left in each player's planar deck, by player id.
+    var planarDecks: [String: Int]
 }
 
 struct NoticeMessage: Decodable {
