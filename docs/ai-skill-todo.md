@@ -831,7 +831,7 @@ counter lands. Nothing got worse. Kept on the boards.
 
 #### Removal at the win card (2026-12-18)
 
-**Built and kept on the boards; not yet confirmed by Ethan. Two 60-game sets cannot show it: in the one game a
+**Kept (2026-12-18, Ethan's call), on the boards. Two 60-game sets cannot show it: in the one game a
 permanent of this kind won, nobody held removal that could touch it.**
 
 `TableRead` told the AI whom to attack, drain and make discard, but not what to destroy. A removal spell took the
