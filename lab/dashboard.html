@@ -128,6 +128,7 @@
   <!-- ===================================================== strength -->
   <section id="overview" class="on">
     <div class="grid g4" id="tiles" style="margin-bottom:16px"></div>
+    <div class="row" style="margin-bottom:12px"><div class="presets" id="tableSwitch" style="margin:0"></div><span class="muted" id="tableNote"></span></div>
     <div class="grid g32" style="margin-bottom:16px">
       <div class="card">
         <h2>Strength ratings</h2>
@@ -136,7 +137,7 @@
       </div>
       <div class="card">
         <h2>Head to head</h2>
-        <p class="sub">Share of tables the row AI wins against three copies of the column AI, from the ratings. An equal AI wins 25%.</p>
+        <p class="sub" id="matrixSub"></p>
         <div id="matrix"></div>
       </div>
     </div>
@@ -154,7 +155,7 @@
     </div>
     <div class="card">
       <h2>All AIs</h2>
-      <p class="sub">Table view of the ratings. "Table win" is the share of games it would win against three copies of the anchor AI.</p>
+      <p class="sub" id="tableSub"></p>
       <div id="boardTable"></div>
     </div>
   </section>
@@ -169,7 +170,7 @@
       </div>
       <div class="card">
         <h2>New experiment</h2>
-        <p class="sub">Each deal is four random precons played four times, with the lineup moved one seat each time, so every AI plays every deck.</p>
+        <p class="sub">Each deal is one random precon per seat, played once per seat with the lineup moved one seat each time, so every AI plays every deck. One on one, that is two precons and two games with the decks swapped.</p>
         <div class="presets" id="presets"></div>
         <div id="seats"></div>
         <p class="help" id="presetHelp"></p>
@@ -242,7 +243,7 @@
     </div>
     <div class="card">
       <h2>Decks</h2>
-      <p class="sub">Share of games each precon won, whichever AI played it. An even deck wins about 25%; decks far below may be ones the AI cannot play well.</p>
+      <p class="sub" id="deckSub"></p>
       <div id="deckTable"></div>
     </div>
   </section>
@@ -305,14 +306,29 @@ async function pollState() {
   try { S = await api("/api/state"); renderState(); } catch (e) { setHTML($("#alert"), `<div class="alert">The lab server is not answering (${esc(e.message)}).</div>`); }
 }
 async function pollAnalysis() {
-  try { A = await api("/api/analysis"); renderAnalysis(); } catch (e) { /* shown by state */ }
+  try { A = await api(`/api/analysis?seats=${table}`); renderAnalysis(); } catch (e) { /* shown by state */ }
 }
 async function pollExperiment() {
   if (selectedExp == null) return;
   try { expData = await api(`/api/experiments/${selectedExp}`); renderExperiment(); } catch (e) { selectedExp = null; setHTML($("#expDetail"), ""); }
 }
+// the Strength page reads four-player games or one-on-one games, never both in one rating
+let table = 4;
+const rivals = n => n === 2 ? "one copy" : "three copies";
+const even = n => pct(1 / n);
+function renderTableSwitch() {
+  setHTML($("#tableSwitch"), [[4, "Four players"], [2, "One on one"]].map(([n, l]) => `<button class="btn${n === table ? " on" : ""}" data-table="${n}">${l}</button>`).join(""));
+  if (!A) return;
+  const n = A.seats;
+  setHTML($("#tableNote"), `${A.games} decided ${n === 2 ? "one-on-one" : "four-player"} games. Each kind of table has its own ratings.`);
+  setHTML($("#matrixSub"), `Share of ${n === 2 ? "games" : "tables"} the row AI wins against ${rivals(n)} of the column AI, from the ratings. An equal AI wins ${even(n)}.`);
+  setHTML($("#tableSub"), `Table view of the ratings. "Table win" is the share of games it would win against ${rivals(n)} of the anchor AI.`);
+  setHTML($("#deckSub"), `Share of games each precon won, whichever AI played it. An even deck wins about ${even(n)}; decks far below may be ones the AI cannot play well.`);
+}
+$("#tableSwitch").addEventListener("click", e => { const b = e.target.closest("[data-table]"); if (b) { table = Number(b.dataset.table); renderTableSwitch(); pollAnalysis(); } });
 let lastGames = -1;
 setInterval(async () => { await pollState(); if (S && S.gamesTotal !== lastGames) { lastGames = S.gamesTotal; pollAnalysis(); } pollExperiment(); }, 2500);
+renderTableSwitch();
 pollState().then(() => { lastGames = S ? S.gamesTotal : -1; pollAnalysis(); initForm(); });
 
 // ------------------------------------------------------------------ header & tiles
@@ -323,12 +339,12 @@ function renderState() {
   const playing = S.workers.filter(w => w.state === "playing").length;
   setHTML($("#workerChip"), `Workers <b>${playing}/${S.target}</b> playing
      <button data-w="-1" title="One fewer">−</button><button data-w="1" title="One more">+</button>`);
-  const running = S.experiments.find(x => x.status === "queued");
+  const running = [...S.experiments].reverse().find(x => x.status === "queued");  // the oldest queued one plays first
   setHTML($("#tiles"), `
     <div class="card tile"><div class="label">Games finished</div><div class="value">${S.gamesTotal}</div><div class="note">${S.gamesLastHour} in the last hour</div></div>
-    <div class="card tile"><div class="label">Average game</div><div class="value">${dur(S.avgGameSec)}</div><div class="note">four AIs, the whole game, last hour</div></div>
+    <div class="card tile"><div class="label">Average game</div><div class="value">${dur(S.avgGameSec)}</div><div class="note">the whole game, last hour</div></div>
     <div class="card tile"><div class="label">Queued games</div><div class="value">${S.remaining}</div><div class="note">${S.remaining ? (S.etaSec ? "about " + dur(S.etaSec) + " left at this pace" : "start workers to play them") : "nothing waiting"}</div></div>
-    <div class="card tile"><div class="label">Now playing</div><div class="value" style="font-size:18px; line-height:1.6">${running ? esc(running.name) : "–"}</div><div class="note">${running ? `${running.done} of ${running.deals * 4} games` : `<button class="link" data-goto="experiments">Queue an experiment</button>`}</div></div>`);
+    <div class="card tile"><div class="label">Now playing</div><div class="value" style="font-size:18px; line-height:1.6">${running ? esc(running.name) : "–"}</div><div class="note">${running ? `${running.done} of ${running.deals * running.seats} games` : `<button class="link" data-goto="experiments">Queue an experiment</button>`}</div></div>`);
   renderExpList();
   renderWorkers();
   renderProfiles();
@@ -351,6 +367,7 @@ function agentLabel(b, html = true) {
 }
 function renderAnalysis() {
   if (!A) return;
+  renderTableSwitch();
   const board = A.board;
   if (!board.length) {
     const empty = `<div class="empty">No finished games yet. Queue an experiment and start a worker or two.</div>`;
@@ -374,7 +391,7 @@ function boardChart(board) {
   s += `<line x1="${x(0)}" x2="${x(0)}" y1="${top - 10}" y2="${H - 20}" stroke="var(--axis)"/><text x="${x(0)}" y="${top - 12}" text-anchor="middle">shipped AI</text>`;
   rows.forEach((b, i) => {
     const y = top + i * rowH + rowH / 2, c = "var(--series-1)";
-    const t = `<b>${esc(agentLabel(b, false))}</b><br>${signed(b.rating)} ± ${num(b.ci)} points<br>Wins ${pct(b.tableWin)} against three of the anchor<br>${b.seatGames} games, ${b.wins} won${b.secPerTurn ? `<br>${num(b.secPerTurn, 1)} s per own turn` : ""}`;
+    const t = `<b>${esc(agentLabel(b, false))}</b><br>${signed(b.rating)} ± ${num(b.ci)} points<br>Wins ${pct(b.tableWin)} against ${rivals(A.seats)} of the anchor<br>${b.seatGames} games, ${b.wins} won${b.secPerTurn ? `<br>${num(b.secPerTurn, 1)} s per own turn` : ""}`;
     s += `<g data-tip="${esc(t)}"><rect x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" fill="transparent"/>
       <text class="lbl" x="${left - 12}" y="${y + 4}" text-anchor="end">${esc(b.profile)} · ${esc(SEARCH_LABEL[b.search] || b.search)}</text>
       <text x="${left - 12}" y="${y + 16}" text-anchor="end" font-size="10">${esc(b.engineLabel)}${b.anchor ? " · anchor" : ""}</text>
@@ -400,14 +417,14 @@ function matrixChart() {
   const m = A.matrix, byId = Object.fromEntries(A.board.map(b => [b.id, b]));
   if (m.agents.length < 2) { setHTML($("#matrix"), `<div class="empty">Needs at least two AIs with results.</div>`); return; }
   const cell = (p, r, c) => {
-    const d = Math.max(-1, Math.min(1, (p - 0.25) / 0.15)); // ±15 points = full colour
+    const d = Math.max(-1, Math.min(1, (p - 1 / A.seats) / 0.15)); // ±15 points = full colour
     const bg = d >= 0 ? mix("#2a3437", "#338ced", d) : mix("#2a3437", "#eb6263", -d);
-    const t = `<b>${esc(agentLabel(byId[r], false))}</b><br>against three × ${esc(agentLabel(byId[c], false))}<br>wins about ${pct(p)} of tables`;
-    return `<td class="num" style="background:${bg}; border:2px solid var(--panel); color:var(--ink)" data-tip="${esc(t)}">${r === c ? "25%" : pct(p)}</td>`;
+    const t = `<b>${esc(agentLabel(byId[r], false))}</b><br>against ${A.seats - 1} × ${esc(agentLabel(byId[c], false))}<br>wins about ${pct(p)} of ${A.seats === 2 ? "games" : "tables"}`;
+    return `<td class="num" style="background:${bg}; border:2px solid var(--panel); color:var(--ink)" data-tip="${esc(t)}">${r === c ? even(A.seats) : pct(p)}</td>`;
   };
-  let h = `<table style="table-layout:fixed"><tr><th style="width:38%">Row AI vs three of →</th>${m.agents.map((a, i) => `<th class="num" title="${esc(agentLabel(byId[a], false))}">${i + 1}</th>`).join("")}</tr>`;
+  let h = `<table style="table-layout:fixed"><tr><th style="width:38%">Row AI vs ${A.seats === 2 ? "one" : "three"} of →</th>${m.agents.map((a, i) => `<th class="num" title="${esc(agentLabel(byId[a], false))}">${i + 1}</th>`).join("")}</tr>`;
   m.agents.forEach((r, i) => { h += `<tr><td><span class="muted">${i + 1}.</span> ${agentLabel(byId[r])}</td>${m.cells[i].map((p, j) => cell(p, r, m.agents[j])).join("")}</tr>`; });
-  h += `</table><div class="legend" style="margin-top:8px"><span><i style="background:#eb6263"></i>loses more often</span><span><i style="background:#2a3437; border:1px solid var(--edge)"></i>even (25%)</span><span><i style="background:#338ced"></i>wins more often</span></div>`;
+  h += `</table><div class="legend" style="margin-top:8px"><span><i style="background:#eb6263"></i>loses more often</span><span><i style="background:#2a3437; border:1px solid var(--edge)"></i>even (${even(A.seats)})</span><span><i style="background:#338ced"></i>wins more often</span></div>`;
   setHTML($("#matrix"), h);
 }
 
@@ -473,6 +490,8 @@ const PRESETS = {
   profiles: { label: "Profiles", help: "Forge's three stock profiles with the same look-ahead, plus the plain rule-of-thumb AI: whether the profile settings matter.",
     seats: [["Default", "max"], ["Hard", "max"], ["Hardest", "max"], ["Default", "off"]] },
   custom: { label: "Custom", help: "Any four seats. Results are reported per profile and search mode.", seats: null },
+  duel: { label: "One on one", help: "Two AIs, each with one precon, then again with the decks swapped. With one opponent, how well an AI plays should count for more than at a table of four. The verdict says whether the first AI wins more than the 50% an equal AI would.",
+    seats: [["Default", "max"], ["Default", "off"]], duel: true },
 };
 let preset = "challenge";
 function initForm() {
@@ -491,13 +510,14 @@ function refreshProfileOptions() {
   const base = $("#pBase"), keep = base.value || "Default";
   base.innerHTML = S.profiles.map(p => `<option${p.name === keep ? " selected" : ""}>${esc(p.name)}</option>`).join("");
   const seats = readSeats();
-  if (seats.length === 4) {
+  if (seats.length) {
     const p = PRESETS[preset];
-    $("#seats").innerHTML = seats.map((s, i) => seatRow(i, s.profile, s.search, p.linked ? (i === 0 ? "Candidate" : i === 1 ? "Field ×3" : "") : `Seat ${i + 1}`, p.linked && i > 1)).join("")
+    $("#seats").innerHTML = seats.map((s, i) => seatRow(i, s.profile, s.search, seatLabel(p, i), p.linked && i > 1)).join("")
       .replace(/<div class="seat"><span class="muted"><\/span>/g, `<div class="seat" style="display:none"><span class="muted"></span>`);
   }
 }
 $("#presets").addEventListener("click", e => { const b = e.target.closest("[data-preset]"); if (b) { preset = b.dataset.preset; renderPresets(); applyPreset(preset); } });
+const seatLabel = (p, i) => p.linked ? (i === 0 ? "Candidate" : i === 1 ? "Field ×3" : "") : p.duel ? (i === 0 ? "Candidate" : "Opponent") : `Seat ${i + 1}`;
 function seatRow(i, profile, search, label, disabled) {
   const opts = S.profiles.map(p => `<option${p.name === profile ? " selected" : ""}>${esc(p.name)}</option>`).join("");
   const sopts = Object.keys(S.searchModes).map(m => `<option value="${m}"${m === search ? " selected" : ""} title="${esc(S.searchModes[m])}">${SEARCH_LABEL[m]}</option>`).join("");
@@ -506,7 +526,7 @@ function seatRow(i, profile, search, label, disabled) {
 function applyPreset(k) {
   const p = PRESETS[k], cur = readSeats();
   const seats = p.seats || (cur.length === 4 ? cur.map(s => [s.profile, s.search]) : PRESETS.ladder.seats);
-  $("#seats").innerHTML = seats.map((s, i) => seatRow(i, s[0], s[1], p.linked ? (i === 0 ? "Candidate" : i === 1 ? "Field ×3" : "") : `Seat ${i + 1}`, p.linked && i > 1)).join("")
+  $("#seats").innerHTML = seats.map((s, i) => seatRow(i, s[0], s[1], seatLabel(p, i), p.linked && i > 1)).join("")
     .replace(/<div class="seat"><span class="muted"><\/span>/g, `<div class="seat" style="display:none"><span class="muted"></span>`);
   $("#presetHelp").textContent = p.help;
   suggestName(); estimate();
@@ -523,12 +543,12 @@ $("#xName").addEventListener("input", () => nameTouched = true);
 function suggestName() {
   if (nameTouched) return;
   const s = readSeats();
-  if (s.length < 4) return;
-  $("#xName").value = PRESETS[preset].linked ? `${specName(s[0])} vs ${specName(s[1])}` : PRESETS[preset].label + ": " + [...new Set(s.map(specName))].join(", ");
+  if (s.length < 2) return;
+  $("#xName").value = PRESETS[preset].duel ? `1v1: ${specName(s[0])} vs ${specName(s[1])}` : PRESETS[preset].linked ? `${specName(s[0])} vs ${specName(s[1])}` : PRESETS[preset].label + ": " + [...new Set(s.map(specName))].join(", ");
 }
 ["#xDeals"].forEach(sel => $(sel).addEventListener("input", estimate));
 function estimate() {
-  const games = Math.max(1, Number($("#xDeals").value) || 0) * 4;
+  const games = Math.max(1, Number($("#xDeals").value) || 0) * Math.max(2, readSeats().length);
   const per = S && S.avgGameSec ? S.avgGameSec : 75, w = S ? Math.max(1, S.target) : 1;
   $("#xEstimate").textContent = `${games} games · about ${dur(games * per / w)} with ${w} worker${w === 1 ? "" : "s"}`;
 }
@@ -558,11 +578,11 @@ function renderExpList() {
   if (!xs.length) { setHTML($("#expList"), `<div class="empty">No experiments yet.</div>`); return; }
   setHTML($("#expList"), `<table><tr><th>Experiment</th><th>Lineup</th><th style="width:150px">Progress</th><th>State</th><th></th></tr>
     ${xs.map(x => {
-      const total = x.deals * 4, st = STATUS[x.status] || ["var(--dim)", x.status];
+      const total = x.deals * x.seats, st = STATUS[x.status] || ["var(--dim)", x.status];
       const lineup = [...new Set(x.lineup.map(specName))].join(" · ");
       const acts = x.status === "queued" ? `<button class="btn" data-act="pause" data-id="${x.id}">Pause</button>`
         : x.status === "paused" ? `<button class="btn" data-act="resume" data-id="${x.id}">Resume</button>`
-        : `<button class="btn" data-act="extend" data-id="${x.id}" title="25 more deals (100 games)">+100 games</button>`;
+        : `<button class="btn" data-act="extend" data-id="${x.id}" title="25 more deals (${25 * x.seats} games)">+${25 * x.seats} games</button>`;
       return `<tr class="click${x.id === selectedExp ? " sel" : ""}" data-exp="${x.id}"><td><b>${esc(x.name)}</b>${x.notes ? `<div class="muted">${esc(x.notes)}</div>` : ""}</td><td class="muted">${esc(lineup)}</td>
         <td><div class="bar"><div style="width:${Math.min(100, x.done / total * 100)}%"></div></div><span class="muted">${x.done} / ${total}${x.running ? ` · ${x.running} playing` : ""}</span></td>
         <td><span class="status"><i style="background:${st[0]}"></i>${st[1]}</span></td><td style="white-space:nowrap">${acts}</td></tr>`;
@@ -577,12 +597,12 @@ $("#expList").addEventListener("click", async e => {
 
 function renderExperiment() {
   const d = expData; if (!d) return;
-  const x = d.experiment, total = x.deals * 4;
+  const x = d.experiment, total = x.deals * x.seats;
   let h = `<div class="card"><div class="row" style="margin-bottom:10px"><div style="flex:1"><h2 style="font-size:15px">${esc(x.name)}</h2>
      <div class="muted">${esc(x.notes || "")}</div></div>
      ${["queued", "paused"].includes(x.status) ? `<button class="btn" data-xa="stop">Stop</button>` : ""}<button class="btn danger" data-xa="delete">Delete</button></div>`;
-  if (d.verdict) h += `<div class="verdict ${d.verdict.state}"><b>${esc(specKey(d.verdict.candidate))} against three × ${esc(specKey(d.verdict.field))}</b>${esc(d.verdict.text)}</div>`;
-  h += `<div class="grid g32"><div><h2>Win share as games come in</h2><p class="sub">Share of its seats each AI won, with the 95% range. An equal AI settles at 25%.</p><div id="convChart"></div></div>
+  if (d.verdict) h += `<div class="verdict ${d.verdict.state}"><b>${esc(specKey(d.verdict.candidate))} against ${x.seats === 2 ? "" : "three × "}${esc(specKey(d.verdict.field))}</b>${esc(d.verdict.text)}</div>`;
+  h += `<div class="grid g32"><div><h2>Win share as games come in</h2><p class="sub">Share of its seats each AI won, with the 95% range. An equal AI settles at ${even(x.seats)}.</p><div id="convChart"></div></div>
       <div><h2>Results</h2><p class="sub">${d.counts.ok} decided games of ${total} · ${d.counts.draw || 0} draws · ${d.counts.timeout || 0} timeouts · ${(d.counts.error || 0) + (d.counts.crash || 0)} errors · average ${num(d.avgTurns, 0)} turns, ${num(d.avgMinutes, 1)} min</p>
       <table><tr><th>AI</th><th class="num">Seats</th><th class="num">Games</th><th class="num">Won</th><th class="num">Win share</th><th class="num">95% range</th><th class="num">s / turn</th></tr>
       ${d.stats.map(s => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${colorOf(s.spec)};margin-right:6px"></i><span class="agent">${esc(specKey(s.spec))}</span></td><td class="num">${s.seats}</td><td class="num">${s.games}</td><td class="num">${s.wins}</td><td class="num">${pct(s.share, 1)}</td><td class="num">${pct(s.lo)}–${pct(s.hi)}</td><td class="num">${num(s.secPerTurn, 1)}</td></tr>`).join("")}</table>
@@ -613,12 +633,12 @@ function convergenceChart(d) {
   const el = $("#convChart");
   const keys = Object.keys(d.series), n = Math.max(0, ...keys.map(k => d.series[k].length ? d.series[k][d.series[k].length - 1].n : 0));
   if (!n) { setHTML(el, `<div class="empty">Waiting for the first decided game.</div>`); return; }
-  const W = 620, H = 260, L = 44, R = 16, T = 12, B = 30;
+  const W = 620, H = 260, L = 44, R = 16, T = 12, B = 30, eq = 1 / d.experiment.seats;
   const yMax = Math.min(1, Math.max(0.5, ...keys.flatMap(k => d.series[k].map(p => p.hi || 0))) + 0.05);
   const x = v => L + (n === 1 ? 0.5 : (v - 1) / (n - 1)) * (W - L - R), y = v => T + (yMax - v) / yMax * (H - T - B);
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
   for (let v = 0; v <= yMax + 1e-9; v += 0.1) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
-  s += `<line x1="${L}" x2="${W - R}" y1="${y(0.25)}" y2="${y(0.25)}" stroke="var(--axis)"/><text x="${W - R}" y="${y(0.25) - 5}" text-anchor="end">equal AI</text>`;
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(eq)}" y2="${y(eq)}" stroke="var(--axis)"/><text x="${W - R}" y="${y(eq) - 5}" text-anchor="end">equal AI</text>`;
   const xs = niceStep(n, 6);
   for (let v = xs; v <= n; v += xs) s += `<text x="${x(v)}" y="${H - B + 16}" text-anchor="middle">${v}</text>`;
   s += `<text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle">decided games</text>`;

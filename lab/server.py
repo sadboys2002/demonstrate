@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI lab: plays AI-only four-player Commander games in Forge and serves a dashboard to run and read them.
+"""AI lab: plays AI-only Commander games, four at a table or one on one, in Forge and serves a dashboard to run and read them.
 
     lab/lab.sh                      then open http://127.0.0.1:8765
 
@@ -8,9 +8,11 @@ plays game after game. An "agent" is one AI configuration: a Forge AI profile, a
 (a fingerprint of the forge-ai/game/core jars), so a rebuilt engine or an edited profile shows up as a new agent and
 the dashboard can track strength across versions. Results go to lab/run/lab.db (SQLite).
 
-Experiments are played in deals: four random precons, then four games in which the lineup is rotated one seat at a
-time, so every agent plays every deck of the deal once. Strength is a Plackett-Luce rating fitted to all finished
-games (winner-only, the natural Elo for multiplayer), shown in Elo-like points relative to an anchor agent.
+Experiments are played in deals: one random precon per seat, then as many games as seats in which the lineup is
+rotated one seat at a time, so every agent plays every deck of the deal once. A lineup of two seats is a one-on-one
+experiment: two precons, two games, the decks swapped. Strength is a Plackett-Luce rating (winner-only, the natural
+Elo for multiplayer), shown in Elo-like points relative to an anchor agent; four-player and one-on-one games are
+fitted apart, since an AI's strength in one says little about the other.
 Standard library only.
 """
 import argparse
@@ -51,7 +53,12 @@ SEARCH_MODES = {
     "off": "No look-ahead: Forge's plain rule-of-thumb AI",
 }
 ANCHOR = ("Default", "max")  # rating 0 = the AI the app ships with
-SEATS = 4
+TABLES = (4, 2)  # seats at a table: four-player games and one on one
+
+
+def seats_of(exp):
+    lineup = exp["lineup"]
+    return len(json.loads(lineup) if isinstance(lineup, str) else lineup)
 
 
 def now():
@@ -407,11 +414,12 @@ class Lab:
             self.db.x("UPDATE experiments SET status='paused', notes=notes||? WHERE id=?",
                       (f"\n[paused: profile missing: {', '.join(s['profile'] for s in lineup if s['profile'] not in w.loaded)}]", exp["id"]))
             return self.dispatch(w)
-        deal, rot = divmod(slot, SEATS)
+        n = len(lineup)
+        deal, rot = divmod(slot, n)
         pool = json.loads(exp["decks"] or "[]") or self.decks
-        decks = random.Random(f"{exp['seed']}:{deal}").sample(pool, SEATS)
+        decks = random.Random(f"{exp['seed']}:{deal}").sample(pool, n)
         seed = (exp["seed"] * 1000003 + deal) % (2 ** 31)
-        specs = [lineup[(s + rot) % SEATS] for s in range(SEATS)]
+        specs = [lineup[(s + rot) % n] for s in range(n)]
         agents = [self.agent_id(sp["profile"], w.profiles.get(sp["profile"], "?"), sp["search"], w.engine) for sp in specs]
         gid = self.db.x("INSERT INTO games(exp,slot,deal,rot,seed,decks,agents,status,started,worker) VALUES(?,?,?,?,?,?,?,?,?,?)",
                         (exp["id"], slot, deal, rot, seed, json.dumps(decks), json.dumps(agents), "running", now(), w.idx))
@@ -425,7 +433,7 @@ class Lab:
     def next_game(self):
         for exp in self.db.q("SELECT * FROM experiments WHERE status='queued' ORDER BY id"):
             taken = {r["slot"] for r in self.db.q("SELECT slot FROM games WHERE exp=?", (exp["id"],))}
-            for slot in range(exp["deals"] * SEATS):
+            for slot in range(exp["deals"] * seats_of(exp)):
                 if slot not in taken:
                     return exp, slot
         return None
@@ -443,9 +451,9 @@ class Lab:
         self.check_done()
 
     def check_done(self):
-        for exp in self.db.q("SELECT id, deals FROM experiments WHERE status IN ('queued','paused')"):
+        for exp in self.db.q("SELECT id, deals, lineup FROM experiments WHERE status IN ('queued','paused')"):
             n = self.db.one("SELECT COUNT(*) n FROM games WHERE exp=? AND status!='running'", (exp["id"],))["n"]
-            if n >= exp["deals"] * SEATS:
+            if n >= exp["deals"] * seats_of(exp):
                 self.db.x("UPDATE experiments SET status='done', finished=? WHERE id=?", (now(), exp["id"]))
 
     def watchdog(self):
@@ -463,8 +471,8 @@ class Lab:
     # ---- experiments
     def create_experiment(self, body):
         lineup = body.get("lineup") or []
-        if len(lineup) != SEATS:
-            raise ValueError("a lineup needs four seats")
+        if len(lineup) not in TABLES:
+            raise ValueError("a lineup needs four seats, or two for one on one")
         known = set(builtin_profiles() + lab_profiles())
         for s in lineup:
             if s.get("profile") not in known:
@@ -474,8 +482,8 @@ class Lab:
         deals = max(1, min(int(body.get("deals", 25)), 2000))
         timeout = max(60, min(int(body.get("timeout", 900)), 7200))
         decks = [d for d in (body.get("decks") or []) if d]
-        if decks and len(decks) < SEATS:
-            raise ValueError("a deck pool needs at least four decks")
+        if decks and len(decks) < len(lineup):
+            raise ValueError("a deck pool needs at least one deck per seat")
         unknown = [d for d in decks if self.decks and d not in self.decks]
         if unknown:
             raise ValueError(f"unknown decks: {', '.join(unknown[:3])}")
@@ -521,12 +529,13 @@ class Lab:
         recent = self.db.q("SELECT ms, finished FROM games WHERE status IN ('ok','draw','timeout') AND finished>? ORDER BY finished DESC",
                            (now() - 3600,))
         total = self.db.one("SELECT COUNT(*) n FROM games WHERE status!='running'")["n"]
-        remaining = sum(e["deals"] * SEATS - e["done"] for e in exps if e["status"] == "queued")
+        remaining = sum(e["deals"] * seats_of(e) - e["done"] for e in exps if e["status"] == "queued")
         active = sum(1 for w in workers if w["state"] in ("playing", "idle", "booting"))
         avg_ms = (sum(r["ms"] or 0 for r in recent[:40]) / len(recent[:40])) if recent else None
         eta = remaining * avg_ms / 1000 / max(1, active) if (avg_ms and active) else None
         for e in exps:
             e["lineup"] = json.loads(e["lineup"])
+            e["seats"] = len(e["lineup"])
             e["decks"] = json.loads(e["decks"] or "[]")
         return {
             "now": now(), "target": self.target, "workers": workers, "alert": self.alert,
@@ -611,6 +620,7 @@ class Lab:
         if not exp:
             raise ValueError("no such experiment")
         exp["lineup"] = json.loads(exp["lineup"])
+        exp["seats"] = n_seats = len(exp["lineup"])
         exp["decks"] = json.loads(exp["decks"] or "[]")
         agents = {a["id"]: a for a in self.db.q("SELECT * FROM agents")}
         games = self.db.q("SELECT id,slot,deal,rot,decks,agents,status,winner,turns,ms,started,finished,worker,detail FROM games WHERE exp=? ORDER BY finished", (eid,))
@@ -648,7 +658,7 @@ class Lab:
                 st["engines"].add(agents[a]["engine"])
                 if g["winner"] == seat:
                     st["wins"] += 1
-                si = (g["seatInfo"] or [{}] * SEATS)[seat]
+                si = (g["seatInfo"] or [{}] * n_seats)[seat]
                 st["turnMs"] += si.get("turnMs", 0)
                 st["ownTurns"] += si.get("ownTurns", 0)
             for k in specs:
@@ -666,25 +676,28 @@ class Lab:
                 step = len(s) / 240
                 series[k] = [s[int(i * step)] for i in range(240)] + [s[-1]]
         verdict = None
+        # one AI against a table of another; one on one, the first seat of the lineup is the candidate
         once = [k for k in specs if stats[k]["seats"] == 1]
-        if len(specs) == 2 and len(once) == 1:
-            c = stats[once[0]]
-            other = [k for k in specs if k != once[0]][0]
-            verdict = {"candidate": once[0], "field": other, **challenge_verdict(c["wins"], c["games"])}
+        if len(specs) == 2 and (len(once) == 1 or n_seats == 2):
+            cand = specs[0] if n_seats == 2 else once[0]
+            c = stats[cand]
+            other = [k for k in specs if k != cand][0]
+            verdict = {"candidate": cand, "field": other, **challenge_verdict(c["wins"], c["games"], n_seats)}
         games.reverse()
         return {"experiment": exp, "stats": [stats[k] for k in specs], "series": series, "counts": counts,
                 "avgTurns": sum(turns) / len(turns) if turns else None,
                 "avgMinutes": sum(minutes) / len(minutes) if minutes else None,
                 "verdict": verdict, "games": games[:300]}
 
-    def analysis(self):
+    def analysis(self, seats=4):
         key = self.db.one("SELECT COUNT(*) n, MAX(finished) f FROM games WHERE status!='running'")
         key = (key["n"], key["f"])
-        if self._analysis[0] == key:
-            return self._analysis[1]
-        result = analyse(self.db)
-        self._analysis = (key, result)
-        return result
+        if self._analysis[0] != key:
+            self._analysis = (key, {})
+        cache = self._analysis[1]
+        if seats not in cache:
+            cache[seats] = analyse(self.db, seats)
+        return cache[seats]
 
 
 # -------------------------------------------------------------------------------------------------------- statistics
@@ -699,34 +712,37 @@ def wilson(k, n, z=1.96):
     return max(0.0, c - h), min(1.0, c + h)
 
 
-def challenge_verdict(wins, games):
-    """One agent against three copies of another: is its win share different from the 25% an equal AI gets?"""
+def challenge_verdict(wins, games, seats=4):
+    """One agent against a table of copies of another: is its win share different from the 1 in `seats` an equal AI
+    gets (25% of four-player tables, 50% one on one)?"""
+    even = 1 / seats
+    unit = "tables" if seats > 2 else "games"
     if not games:
         return {"state": "waiting", "text": "No finished games yet."}
     lo, hi = wilson(wins, games)
     p = wins / games
-    if lo > 0.25:
-        return {"state": "better", "text": f"Stronger: wins {p:.0%} of tables (95% range {lo:.0%}–{hi:.0%}); an equal AI wins 25%."}
-    if hi < 0.25:
-        return {"state": "worse", "text": f"Weaker: wins {p:.0%} of tables (95% range {lo:.0%}–{hi:.0%}); an equal AI wins 25%."}
+    if lo > even:
+        return {"state": "better", "text": f"Stronger: wins {p:.0%} of {unit} (95% range {lo:.0%}–{hi:.0%}); an equal AI wins {even:.0%}."}
+    if hi < even:
+        return {"state": "worse", "text": f"Weaker: wins {p:.0%} of {unit} (95% range {lo:.0%}–{hi:.0%}); an equal AI wins {even:.0%}."}
     # rough number of games until a difference this large would be clear
     need = None
-    if abs(p - 0.25) >= 0.01:
-        need = int(math.ceil(1.96 ** 2 * p * (1 - p) / (p - 0.25) ** 2))
+    if abs(p - even) >= 0.01:
+        need = int(math.ceil(1.96 ** 2 * p * (1 - p) / (p - even) ** 2))
     more = f" At this rate, about {need} games would settle it." if need and need > games else ""
-    return {"state": "unclear", "text": f"Not clear yet: {p:.0%} of tables (95% range {lo:.0%}–{hi:.0%}) includes the 25% of an equal AI.{more}"}
+    return {"state": "unclear", "text": f"Not clear yet: {p:.0%} of {unit} (95% range {lo:.0%}–{hi:.0%}) includes the {even:.0%} of an equal AI.{more}"}
 
 
-def fit_ratings(games, agent_ids, iters=300):
+def fit_ratings(games, agent_ids, seats=4, iters=300):
     """Plackett-Luce, winner only: P(seat wins) = s_winner / sum(s at the table). Each agent also gets one virtual
-    game against three reference players of strength 1 (won once, lost three times), which keeps agents with few
+    deal against a table of reference players of strength 1 (as many games as seats, one of them won), which keeps agents with few
     games near average instead of at infinity. Returns {agent: (log strength, standard error)}."""
     s = {a: 1.0 for a in agent_ids}
     wins = {a: 1.0 for a in agent_ids}  # the virtual win
     for g in games:
         wins[g["agents"][g["winner"]]] += 1
     for _ in range(iters):
-        denom = {a: 4.0 / (s[a] + 3.0) for a in agent_ids}  # virtual games: 4 tables with a + 3 references
+        denom = {a: seats / (s[a] + seats - 1.0) for a in agent_ids}  # the virtual deal: a and seats-1 references
         for g in games:
             tot = sum(s[a] for a in g["agents"])
             for a in set(g["agents"]):
@@ -736,7 +752,7 @@ def fit_ratings(games, agent_ids, iters=300):
         s = new
         if delta < 1e-7:
             break
-    info = {a: 4.0 * (s[a] / (s[a] + 3)) * (1 - s[a] / (s[a] + 3)) for a in agent_ids}
+    info = {a: seats * (s[a] / (s[a] + seats - 1)) * (1 - s[a] / (s[a] + seats - 1)) for a in agent_ids}
     for g in games:
         tot = sum(s[a] for a in g["agents"])
         for a in set(g["agents"]):
@@ -745,7 +761,8 @@ def fit_ratings(games, agent_ids, iters=300):
     return {a: (math.log(s[a]), 1 / math.sqrt(info[a])) for a in agent_ids}
 
 
-def analyse(db):
+def analyse(db, seats=4):
+    """Ratings and tables from the finished games with `seats` players at the table."""
     agents = {a["id"]: a for a in db.q("SELECT * FROM agents")}
     engines = db.q("SELECT * FROM engines ORDER BY first_seen")
     eng_order = {e["hash"]: i for i, e in enumerate(engines)}
@@ -754,13 +771,15 @@ def analyse(db):
     games, all_games = [], []
     for r in rows:
         r["agents"] = json.loads(r["agents"])
+        if len(r["agents"]) != seats:
+            continue
         r["decks"] = json.loads(r["decks"])
         r["detail"] = json.loads(r["detail"]) if r["detail"] else {}
         all_games.append(r)
         if r["status"] == "ok" and r["winner"] is not None and r["winner"] >= 0:
             games.append(r)
     played = sorted({a for g in games for a in g["agents"]})
-    fit = fit_ratings(games, played) if played else {}
+    fit = fit_ratings(games, played, seats) if played else {}
 
     # anchor: the app's AI (Default, desktop max) on the newest engine that has played, else the busiest agent
     seat_games = {a: 0 for a in played}
@@ -770,7 +789,7 @@ def analyse(db):
     for g in games:
         for seat, a in enumerate(g["agents"]):
             seat_games[a] += 1
-            si = (g["detail"].get("seats") or [{}] * SEATS)[seat]
+            si = (g["detail"].get("seats") or [{}] * seats)[seat]
             turn_ms[a] += si.get("turnMs", 0)
             own_turns[a] += si.get("ownTurns", 0)
         win_count[g["agents"][g["winner"]]] += 1
@@ -789,7 +808,7 @@ def analyse(db):
             "id": a, "profile": ag["profile"], "search": ag["search"], "engine": ag["engine"],
             "engineLabel": eng_label.get(ag["engine"], ag["engine"]), "profileHash": ag["profile_hash"],
             "rating": rel * k, "ci": 1.96 * se * k,
-            "tableWin": sa / (sa + 3 * sb),
+            "tableWin": sa / (sa + (seats - 1) * sb),
             "seatGames": seat_games[a], "wins": win_count[a],
             "secPerTurn": turn_ms[a] / own_turns[a] / 1000 if own_turns[a] else None,
             "anchor": a == anchor,
@@ -803,7 +822,7 @@ def analyse(db):
         row = []
         for c in top:
             sr, sc = math.exp(fit[r["id"]][0]), math.exp(fit[c["id"]][0])
-            row.append(sr / (sr + 3 * sc))
+            row.append(sr / (sr + (seats - 1) * sc))
         matrix["cells"].append(row)
 
     # progress across engine builds: one line per profile·search
@@ -858,7 +877,7 @@ def analyse(db):
 
     return {"board": board, "anchor": anchor, "matrix": matrix, "timeline": timeline, "decks": decks,
             "loss": sorted(loss.items(), key=lambda kv: -kv[1]), "winConditions": sorted(wincond.items(), key=lambda kv: -kv[1]),
-            "health": health, "games": len(games), "engines": engines}
+            "health": health, "games": len(games), "engines": engines, "seats": seats}
 
 
 # ------------------------------------------------------------------------------------------------------------ http
@@ -913,7 +932,10 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/state":
             return self.reply(200, lab.state())
         if p == "/api/analysis":
-            return self.reply(200, lab.analysis())
+            seats = int((parse_qs(u.query).get("seats") or ["4"])[0])
+            if seats not in TABLES:
+                raise ValueError("seats: 4 or 2")
+            return self.reply(200, lab.analysis(seats))
         if p == "/api/profile-keys":
             return self.reply(200, profile_keys())
         m = re.fullmatch(r"/api/experiments/(\d+)", p)

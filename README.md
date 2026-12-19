@@ -255,8 +255,9 @@ Then run `bridge/build.sh`.
 lab/lab.sh
 ```
 
-then open http://127.0.0.1:8765. The lab plays four-player Commander games with only Forge AIs at the table and
-shows how strong each AI configuration is, so a change to the AI can be judged by results instead of by feel.
+then open http://127.0.0.1:8765. The lab plays Commander games with only Forge AIs at the table, four players or
+one on one, and shows how strong each AI configuration is, so a change to the AI can be judged by results instead of
+by feel.
 
 - **An AI** is a profile (Forge's `res/ai/*.ai` or a variant in `lab/profiles/`), a search mode and an engine build.
   Search modes: *desktop max* is what the app does on a Mac (every profile raised to Forge's largest look-ahead),
@@ -266,6 +267,11 @@ shows how strong each AI configuration is, so a change to the AI can be judged b
 - **Experiments** are played in deals: four random precons, four games, the lineup moved one seat each game, so
   every AI plays every deck. A *challenge* puts one candidate against three copies of a field AI; the verdict says
   whether it wins more than the 25% an equal AI would. Telling 25% from 30% takes a few hundred games.
+- **One on one** is an experiment with two seats: each deal is two random precons and two games, the decks swapped.
+  At a table of four the deal decides most games; with one opponent, how well an AI plays should count for more.
+  The verdict compares the first AI's share with 50%. The Strength page shows four-player or one-on-one results
+  (the switch under the tiles); each kind of table has its own ratings, since strength in one says little about
+  the other.
 - **Ratings** are a Plackett-Luce fit (multiplayer Elo, winner only) over every finished game, in points relative to
   the app's AI (Default profile, desktop max, newest build). "Table win" turns that into the share of games it would
   win against three copies of that AI.
