@@ -14,12 +14,18 @@ a build that does not use those readings, so two builds can be compared. For eac
                             (their older reading below 60) and the attacker had another opponent to choose
   at that player            how many of those attacks named the player close to winning
   wins by a card            games a card won, by card, and the games the decks with these cards won at all
+  plays at a win card       spells and abilities of another player than the first seat (whose deck carries the card)
+                            that targeted a card with a win written on it, by card
 """
 import collections, glob, json, os, re, sys
 
 NEAR = 60
 TRACE = re.compile(r"TABLE_TRACE T(\d+) (.+) looks at (.+): win by a card (\d+), by S4's reading (\d+), threat (\d+), reach (\d+)")
 ATTACK = re.compile(r"^\d+ T(\d+) COMBAT: (.*)$")
+WIN_CARDS = ["Simic Ascendancy", "Darksteel Reactor", "Chance Encounter", "Helix Pinnacle", "Mechanized Production",
+             "Gallifrey Stands", "Twenty-Toed Toad", "Angel of Destiny", "Jace, Wielder of Mysteries", "Felidar Sovereign",
+             "Test of Endurance", "Revel in Riches", "Biovisionary", "Hellkite Tyrant", "Maze's End"]
+AIMED = re.compile(r"STACK_ADD: (.+?) (?:cast|activated) .* targeting \[(.*)\]")
 
 
 def game(path):
@@ -48,18 +54,23 @@ def game(path):
         if not hot or len(alive) < 2 or (turn, who) not in attacks: continue
         decisions.append((turn, who, hot, any(o in attacks[(turn, who)] for o in hot)))
     top = max((new for opps in seen.values() for _, new in opps.values()), default=0)
-    return res, top, decisions
+    aimed = []
+    for line in open(base + ".log", errors="replace"):
+        m = AIMED.search(line)
+        if m and m[1] != names[0]:
+            aimed += [c for c in WIN_CARDS if c in m[2]]
+    return res, top, decisions, aimed
 
 
 def main(dirs):
     for d in dirs:
         paths = sorted(glob.glob(f"{d}/**/g*.json", recursive=True))
         any_reading = near = n_att = n_hit = 0
-        wins = collections.Counter(); per_deck = collections.defaultdict(lambda: [0, 0, 0]); lines = []
+        wins = collections.Counter(); plays = collections.Counter(); per_deck = collections.defaultdict(lambda: [0, 0, 0]); lines = []
         for p in paths:
-            try: res, top, decisions = game(p)
+            try: res, top, decisions, aimed = game(p)
             except (OSError, ValueError): continue
-            any_reading += top > 0; near += top >= NEAR
+            any_reading += top > 0; near += top >= NEAR; plays.update(aimed)
             n_att += len(decisions); n_hit += sum(1 for x in decisions if x[3])
             deck = os.path.basename(os.path.dirname(p))
             per_deck[deck][0] += 1; per_deck[deck][1] += top >= NEAR
@@ -73,6 +84,7 @@ def main(dirs):
         print(f"   games with a reading: {any_reading}; with one at {NEAR} or more: {near}")
         print(f"   attacks with such a threat in sight and a choice: {n_att}; at that player: {n_hit}" + (f" ({100 * n_hit // n_att}%)" if n_att else ""))
         print("   wins by a card: " + (", ".join(f"{c} {n}" for c, n in wins.most_common()) or "none"))
+        print(f"   plays of another player at a win card: {sum(plays.values())}" + (" (" + ", ".join(f"{c} {n}" for c, n in plays.most_common()) + ")" if plays else ""))
         print("   by set (games, with a threat at 60+, won by the first seat): " + ", ".join(f"{k} {v[0]}/{v[1]}/{v[2]}" for k, v in sorted(per_deck.items())))
         if os.environ.get("VERBOSE"): print("\n".join(lines))
 

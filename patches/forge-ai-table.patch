@@ -1,9 +1,9 @@
 diff --git a/forge-ai/src/main/java/forge/ai/TableRead.java b/forge-ai/src/main/java/forge/ai/TableRead.java
 new file mode 100644
-index 00000000..06b3ca46
+index 00000000..7cc2b7cb
 --- /dev/null
 +++ b/forge-ai/src/main/java/forge/ai/TableRead.java
-@@ -0,0 +1,864 @@
+@@ -0,0 +1,921 @@
 +package forge.ai;
 +
 +import java.util.ArrayList;
@@ -445,14 +445,21 @@ index 00000000..06b3ca46
 +     */
 +    private static int byEmptyLibrary(final Player p) {
 +        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
-+            for (final ReplacementEffect re : c.getReplacementEffects()) {
-+                if (re.hasParam("ReplaceWith") && c.getSVar(re.getParam("ReplaceWith")).contains("WinsGame")
-+                        && "Library".equals(re.getParam("PresentZone")) && "EQ0".equals(re.getParam("PresentCompare"))) {
-+                    return percent(LIBRARY_SAFE - p.getCardsIn(ZoneType.Library).size(), LIBRARY_SAFE);
-+                }
++            if (winsOnEmptyLibrary(c)) {
++                return percent(LIBRARY_SAFE - p.getCardsIn(ZoneType.Library).size(), LIBRARY_SAFE);
 +            }
 +        }
 +        return 0;
++    }
++
++    private static boolean winsOnEmptyLibrary(final Card c) {
++        for (final ReplacementEffect re : c.getReplacementEffects()) {
++            if (re.hasParam("ReplaceWith") && c.getSVar(re.getParam("ReplaceWith")).contains("WinsGame")
++                    && "Library".equals(re.getParam("PresentZone")) && "EQ0".equals(re.getParam("PresentCompare"))) {
++                return true;
++            }
++        }
++        return false;
 +    }
 +
 +    /** The effect Approach of the Second Sun leaves in the command zone of a player who has cast it. */
@@ -732,6 +739,56 @@ index 00000000..06b3ca46
 +        return !targets.isEmpty() && withoutLifeForTheDying(ai, sa, targets).size() < targets.size();
 +    }
 +
++    // ------------------------------------------------------------------------------------------ what a removal spell takes
++
++    /** A win card says nothing to a removal spell below this progress (two fifths of the way). */
++    private static final int WIN_CARD_FROM = 40;
++    /** What each point of progress adds to the card as a removal target: at 60, 480, more than any creature's stats. */
++    private static final int WIN_CARD_PER_POINT = 8;
++
++    /**
++     * How far along the win is that this permanent itself carries, for the player who controls it: the furthest of
++     * the win conditions written on it (Simic Ascendancy's counters, Mechanized Production's artifacts of one name,
++     * Felidar Sovereign's life), or the library of a player it lets win by drawing from an empty one.
++     */
++    public static int winCardProgress(final Card c) {
++        final Player p = c.getController();
++        if (p == null || !c.isInPlay()) {
++            return 0;
++        }
++        int most = 0;
++        try {
++            for (final WinPlan plan : plans(c)) {
++                most = Math.max(most, plan.progress(p));
++            }
++            if (winsOnEmptyLibrary(c)) {
++                most = Math.max(most, percent(LIBRARY_SAFE - p.getCardsIn(ZoneType.Library).size(), LIBRARY_SAFE));
++            }
++        } catch (final RuntimeException e) {
++            return 0;       // a count that cannot be read says nothing
++        }
++        return most;
++    }
++
++    /**
++     * What is added to an opponent's permanent when the AI picks what to destroy, exile or bounce, and to what the
++     * look-ahead thinks the permanent is worth to that opponent: nothing until the win it carries is two fifths of the
++     * way, then enough to pass the biggest creature or the most expensive artifact (S4 of docs/ai-skill-todo.md: the
++     * table attacked the player with Mechanized Production, and Disenchant still took Akroma's Memorial).
++     */
++    public static int removalBonus(final Player ai, final Card c) {
++        if (ai == null || c.getController() == null || !c.getController().isOpponentOf(ai)) {
++            return 0;
++        }
++        final int progress = winCardProgress(c);
++        return progress < WIN_CARD_FROM ? 0 : WIN_CARD_PER_POINT * progress;
++    }
++
++    /** A removal spell is not held back for a better moment when its target is a win card this far along. */
++    public static boolean removeNow(final Player ai, final Card c) {
++        return c.getController() != null && c.getController().isOpponentOf(ai) && winCardProgress(c) >= NEAR;
++    }
++
 +    // ------------------------------------------------------------------------------------------ the AI's own win
 +
 +    /** The win conditions of the AI's own cards in the given zones, one per card name. */
@@ -989,3 +1046,21 @@ index 889b79e5..65e2a5b1 100644
          }
          return true;
      }
+diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameStateEvaluator.java b/forge-ai/src/main/java/forge/ai/simulation/GameStateEvaluator.java
+index 3b8ae34f..2c4457f9 100644
+--- a/forge-ai/src/main/java/forge/ai/simulation/GameStateEvaluator.java
++++ b/forge-ai/src/main/java/forge/ai/simulation/GameStateEvaluator.java
+@@ -302,6 +302,13 @@ public class GameStateEvaluator {
+     }
+ 
+     public int evalCard(Game game, Player aiPlayer, Card c) {
++        // An opponent's card that is about to win them the game is worth that much more to them, so that the
++        // look-ahead sees what removing it gains (forge.ai.TableRead, S4 of docs/ai-skill-todo.md). An Aura counted
++        // for nothing: Mechanized Production with six artifacts of one name was worth 0.
++        return evalCardAlone(c) + forge.ai.TableRead.removalBonus(aiPlayer, c);
++    }
++
++    private int evalCardAlone(Card c) {
+         // TODO: These should be based on other considerations - e.g. in relation to opponents state.
+         if (c.isCreature()) {
+             return eval.evaluateCreature(c);

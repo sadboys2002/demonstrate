@@ -345,6 +345,58 @@ def t_threat_drain(b):
     check(n >= 2 and b.opp(2)["life"] == 40 - n and b.me()["life"] == 40 and b.opp(1)["life"] == 40, f"all {n} went at the player close to winning")
 
 
+# ---- S4 removal goes at the card that is about to win (docs/ai-skill-todo.md)
+
+MEMORIAL = "Forest;Akroma's Memorial"      # the most expensive artifact at the table: what a Disenchant took before
+
+
+def removal(b, title, lands, hand, bfs, think=False, lives=(40, 40, 40)):
+    print("== " + title + (" (look-ahead)" if think else ""))
+    ai_turn(b, lands, hand, think=think, bfs=bfs, lives=lives, timeout=200, extra=["p1library=" + times("Plains", 20)])
+    cast = [l[:120] for l in b.log if l.startswith("STACK_ADD") and hand in l]
+    print(f"   cast: {cast}")
+    return cast
+
+
+def t_removal_production(b, think=False):
+    removal(b, "S4 Disenchant in hand; one opponent has Akroma's Memorial, another Mechanized Production and six artifacts of one name",
+            "Plains;Plains", "Disenchant", (MEMORIAL, PRODUCTION, SMALL), think)
+    check(not has(b.opp(1), "Mechanized Production") and has(b.me(), "Akroma's Memorial"), "Mechanized Production is gone, the Memorial is not")
+
+
+def t_removal_production_think(b): t_removal_production(b, True)
+
+
+def t_removal_counters(b, think=False):
+    removal(b, "S4 Disenchant in hand; one opponent has Akroma's Memorial, another Simic Ascendancy with 16 growth counters",
+            "Plains;Plains", "Disenchant", (MEMORIAL, SMALL, ASCENDANCY), think)
+    check(not has(b.opp(2), "Simic Ascendancy") and has(b.me(), "Akroma's Memorial"), "Simic Ascendancy is gone, the Memorial is not")
+
+
+def t_removal_counters_think(b): t_removal_counters(b, True)
+
+
+def t_removal_exile(b):
+    removal(b, "S4 Utter End in hand; one opponent has Akroma's Memorial, another Darksteel Reactor (indestructible) at 17 charge counters",
+            "Plains;Plains;Swamp;Swamp", "Utter End", (MEMORIAL, "Forest;Darksteel Reactor|Counters:CHARGE=17", SMALL))
+    check(not has(b.opp(1), "Darksteel Reactor") and has(b.me(), "Akroma's Memorial"), "Darksteel Reactor is exiled, the Memorial is not")
+
+
+def t_removal_creature(b, think=False):
+    removal(b, "S4 Murder in hand; one opponent has a Colossal Dreadmaw, another Angel of Destiny (tapped) at 52 life",
+            "Swamp;Swamp;Swamp", "Murder", ("Forest;Colossal Dreadmaw", "Plains;Plains;Angel of Destiny|Tapped", SMALL), think, lives=(40, 52, 40))
+    check(not has(b.opp(1), "Angel of Destiny") and has(b.me(), "Colossal Dreadmaw"), "Angel of Destiny is gone, the Dreadmaw is not")
+
+
+def t_removal_creature_think(b): t_removal_creature(b, True)
+
+
+def t_removal_nothing_yet(b):
+    removal(b, "S4 Disenchant in hand; Akroma's Memorial across, and Simic Ascendancy with 3 growth counters: nothing to show yet",
+            "Plains;Plains", "Disenchant", (MEMORIAL, SMALL, "Forest;Island;Simic Ascendancy|Counters:GROWTH=3"))
+    check(has(b.opp(2), "Simic Ascendancy"), "Simic Ascendancy is left alone")
+
+
 TESTS = {f.__name__[2:]: f for f in [t_attack_poison_deck, t_attack_poison_deck_think, t_attack_mill_deck, t_attack_gate_deck, t_attack_gate_deck_think,
                                      t_attack_no_progress, t_attack_poisoned, t_attack_low_life,
                                      t_poison_walkers, t_poison_walkers_think, t_walkers_mixed,
@@ -353,7 +405,9 @@ TESTS = {f.__name__[2:]: f for f in [t_attack_poison_deck, t_attack_poison_deck_
                                      t_tutor_any_land, t_tutor_any_land_think, t_tutor_gate, t_tutor_gate_think, t_tutor_new_gate, t_tutor_no_maze,
     t_pile_on_off, t_pile_on_standard, t_pile_on_standard_20, t_pile_on_double,
     t_threat_production, t_threat_production_think, t_threat_counters, t_threat_angel_of_destiny, t_threat_empty_library,
-    t_threat_approach, t_threat_approach_think, t_threat_nothing_yet, t_threat_drain]}
+    t_threat_approach, t_threat_approach_think, t_threat_nothing_yet, t_threat_drain,
+    t_removal_production, t_removal_production_think, t_removal_counters, t_removal_counters_think, t_removal_exile,
+    t_removal_creature, t_removal_creature_think, t_removal_nothing_yet]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)

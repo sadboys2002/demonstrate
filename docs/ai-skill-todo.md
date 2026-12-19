@@ -825,11 +825,62 @@ counter lands. Nothing got worse. Kept on the boards.
 
 **What's left.**
 - The wins listed above as not read.
-- Removal aimed at the win card itself. `TableRead` feeds whom to attack, drain and make discard; it does not tell the
-  removal rules that Mechanized Production or Simic Ascendancy is the permanent to destroy. That is where these wins
-  would be stopped.
+- Removal aimed at the win card itself: done on 2026-12-18, see "Removal at the win card" below.
 - Counterspells kept for Approach's second cast.
 - More games would be needed to see an effect: at 3 or 4 games in 60 with a reading, several hundred.
+
+#### Removal at the win card (2026-12-18)
+
+**Built and kept on the boards; not yet confirmed by Ethan. Two 60-game sets cannot show it: in the one game a
+permanent of this kind won, nobody held removal that could touch it.**
+
+`TableRead` told the AI whom to attack, drain and make discard, but not what to destroy. A removal spell took the
+biggest creature or the most expensive artifact, and the look-ahead valued an Aura at nothing, so Mechanized
+Production with six artifacts of one name was worth 0 to remove.
+
+**The rule.** `TableRead.winCardProgress` is how far along (0–100) the win is that one permanent carries for its
+controller: the win conditions written on it, old and S4's, or its controller's library for a card that wins on a
+draw from an empty one. From 40, an opponent's card gets 8 points for each point of progress
+(`TableRead.removalBonus`: 480 at 60, 800 at 100; Akroma's Memorial scores 260 plus a quarter of its controller's
+board) in three places:
+- `ComputerUtilCard.evaluateRemovalTargetPriority`, the one score behind destroy, exile, bounce and damage aimed at
+  a permanent (`forge-engine.patch` owns that file);
+- `GameStateEvaluator.evalCard`, what the look-ahead thinks an opponent's permanent is worth to them;
+- a creature of this kind is not dropped from the targets as harmless.
+At 60 or more (`TableRead.removeNow`) the spell is also not held back for a better moment (`useRemovalNow`).
+Approach of the Second Sun is not a permanent and is not touched by this.
+
+**The boards** (`bridge/table_test.py`, `removal_*`). One opponent has Akroma's Memorial (or a Colossal Dreadmaw),
+another the card close to its win: Disenchant against Mechanized Production with six artifacts of one name and
+against Simic Ascendancy at 16 counters (rules and look-ahead each), Utter End against Darksteel Reactor at 17
+(indestructible, so only exile works), Murder against Angel of Destiny at 52 life (rules and look-ahead). All seven
+failed on main: the spell took the Memorial or the Dreadmaw. A control with Simic Ascendancy at 3 counters still
+takes the Memorial. All 23 suites pass (four needed a second run without the other suites beside them).
+
+**The games.** The same 60 games as S4's sets (`build/deck_games/s4/run.sh`, jars `s4r`), two sets, against the
+five earlier ones; `s4b` is main before this change. `threat_stats.py` now also counts the plays of another player
+than the first seat that targeted a card with a win written on it.
+
+| A set of 60 games | Before S4 (3 sets) | S4 (`s4b`) | With this change (2 sets) |
+|---|---|---|---|
+| Games with such a threat at 60 or more | 4, 4, 4 | 3 | 5, 6 |
+| Attacks with it in sight and a choice: at that player | 4 of 7, 4 of 5, 6 of 11 | 5 of 7 | 12 of 16, 10 of 13 |
+| Plays of another player that targeted a win card | 1, 3, 1 | 1 | 5, 0 |
+| Wins by the cards S4 reads | 2, 4, 2 | 5 | 2, 4 |
+| Game length in turns | 45.2, 45.9, 46.6 | 47.4 | 48.3, 46.9 |
+
+The count of plays is loose: it takes a counterspell at the card, a reanimation of it from a graveyard and a
+steal with it. Of the 5 in the first set one is removal of a win card in play (Temporal Cleansing at Simic
+Ascendancy, T33); the second set has none. Most of the threats at 60 or more are Approach of the Second Sun
+(Elminster, 3 of the 5 and 3 of the 6 games), which no removal reaches. Simic Ascendancy won ezuri g101 in both sets,
+cast on T35 and won on T43: from T35 on, the three other players never held a card that destroys or exiles an
+enchantment (their hands in the `BOARD` lines: Unbreakable Formation, Pact of the Serpent, Taunt from the Rampart,
+Call for Aid, creatures and lands). No engine errors, no count that threw.
+
+**Verdict.** The rule fires on the boards and had nothing to fire with in the games: a permanent of this kind near
+its win, in front of a player holding removal for its type, did not come up in 120 games. Nothing else moved beyond
+the spread between earlier sets. Showing it in games would need a set built for it (decks with artifact and
+enchantment removal against these cards) or several hundred games.
 
 ### S5. Whether to go into a risky win at all
 
@@ -933,6 +984,7 @@ table in `open-bugs.md`.
 | Removal that gives life (Swords) not aimed at | an opponent at 16 life or less (of 40) | 5, `forge-ai-table` |
 | Approach of the Second Sun cast once, as a threat (0–100) | 60 while the card is deeper than seventh in its owner's library, 5 more for each card closer to the top (90 on top), 95 once it is back in hand; 0 in the graveyard or exile | S4, `forge-ai-table` |
 | A draw-from-an-empty-library win (Jace, Wielder of Mysteries) as a threat | the library below 30, in full, as for a milled player | S4, `forge-ai-table` |
+| An opponent's win card as a removal target, and as what the look-ahead thinks it is worth | nothing below 40 of 100 progress, then 8 a point (480 at 60, 800 at 100); at 60 the removal is not held back | S4, `forge-ai-table` (`TableRead`), `forge-engine` (`ComputerUtilCard`) |
 | Board wipe due | opposing power of 6 or more that would take half its life in a round, its own creatures worth less than half of theirs | 6, `forge-ai-resources` |
 | Kicker kept in hand for | a kicker costing 3 or more, at most 2 land drops away | 6, `forge-ai-resources` |
 | X spell with no target not cast | for X under 3, or under half the turn's mana (unless in danger or about to discard) | 6, `forge-ai-resources` |
