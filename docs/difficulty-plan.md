@@ -15,13 +15,13 @@ One-on-one games in the lab, Default profile, Forge's precons (almost all bracke
 | Normal vs Easy | 200 | Normal 52% | 46%–59% | Normal 0.7, Easy 0.2 |
 | NormalAttack vs Normal | 400 | 49% | 44%–54% | 0.69 against 0.58 |
 | NormalFull vs Normal | 400 | NormalFull 59% | 54%–63% | 0.79 against 0.57 |
-| NormalFull vs Hard | 400 (running) | 50% after 230 | 44%–56% | 0.88 against 1.99 |
+| NormalFull vs Hard | 400 | NormalFull 50% (201 to 199) | 45%–55% | 1.02 against 1.99 |
 
 - Easy and Normal can't be told apart; Hard is ahead of both.
 - NormalFull is today's Normal plus the two features Hard adds, at Normal's search size: the attack search
   (`FLAT_MC_ATTACK`) and broad discovery (`FLAT_MC_BROAD_DISCOVERY`). The attack search alone adds nothing
-  (NormalAttack), so the gain comes from broad discovery. So far NormalFull is level with Hard at under half its
-  thinking time.
+  (NormalAttack), so the gain comes from broad discovery. NormalFull is level with Hard at about half its
+  thinking time: on precons, Hard's larger search buys nothing.
 - Four-player games barely show play quality (about 500 games could not separate Easy from Hard), so one on one is
   where the lab measures.
 - Ethan's two games on 2026-12-19 (four players): an easy win against Easy (no damage until turn 15), out first
@@ -65,7 +65,19 @@ Real decks at each bracket come from the sites players build on. It is only list
 - **Archidekt and Moxfield** hold the actual decklists, with the owner's bracket and how often each deck is viewed or
   liked. For each chosen commander, take the most popular deck at the wanted bracket.
 
-**2a. Check the sources.** Before any script: each site's terms, and what it offers for automated access (a public
+**2a. Check the sources.** Done 2026-12-20, from each site's terms page and robots.txt (not a legal opinion):
+
+- **EDHREC** (edhrec.com/terms): the acceptable-use policy bars scripts that "generate automated searches, requests,
+  or queries to the Site", and bars copying or downloading parts of the site. No public API is documented.
+- **Archidekt** (archidekt.com/terms): the same acceptable-use language; use is limited to personal, noncommercial
+  use. No API is documented.
+- **Moxfield**: its terms page refused automated reading, so its terms are unknown; robots.txt does not block deck
+  pages. No API was found.
+
+So automated fetching is off the table for EDHREC and Archidekt, and Moxfield is unclear until its terms are read in
+a browser. What remains: Ethan exports lists by hand (each site's own export button; the importer reads Moxfield's
+and Archidekt's formats), or a site gives permission. A folder of exported lists, turned into checked `.dck` files by
+`lab/decks.py`, replaces the fetch script in 2b. Originally planned: each site's terms, and what it offers for automated access (a public
 API, an export link, the JSON its own pages read). A site that doesn't allow automated fetching is left out; Ethan
 can export a few lists from it by hand instead (the importer reads Moxfield's and Archidekt's export formats
 already). Bring Ethan what each site allows before fetching anything.
@@ -106,9 +118,9 @@ in the lab notes.
 Check: a one-deal experiment on each pool plays, its games name the decks, and a deck file that does not exist is
 refused when the experiment is made.
 
-**If fetching is blocked or slow:** a stopgap bracket 3 pool of what is here already (the 17 precons with one to
+**If fetching is blocked or slow** (it is, see 2a): a stopgap bracket 3 pool of what is here already (the 17 precons with one to
 three Game Changers, the nine B3 test decks, `Muad'Dib`: 27 decks) lets step 4 start, and the real pool replaces it
-when it is ready.
+when it is ready. Built 2026-12-20 in `lab/run/decks/b3`; `b2` holds the two B2 test decks and `b4` `Princess`.
 
 ### 3. Shake down the bracket 3 pool
 
