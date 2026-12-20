@@ -129,6 +129,13 @@ several games, and the deck table shows decks the AI can't pilot (far below 50% 
 out, engine errors). Such decks are noted and dropped from the pool, since a deck the AI can't play measures nothing
 about difficulty. About an hour.
 
+**Result (experiment 11, 2026-12-20, stopgap pool):** 200 games, all decided, no timeouts or engine errors; 20 turns
+and 47 seconds a game, about three times as long as a precon game. 200 games are only 6 to 26 per deck, so a
+deck's share is rough. Lowest: Ramirez Treasure won 0 of 6, Ezuri Simic Ascendancy 0 of 8 (both alternate-win test
+decks), then Abzan Armor, Ayli and Arcane Maelstrom at 12–14%. Highest: Ixhel Poison 90% of 20, Planeswalker Party
+88% of 16. Nothing dropped yet: before step 4, another 200 shakedown games (or the first step 4 games themselves) give
+each deck enough games to judge; a deck still near 0% then goes.
+
 ### 4. The difficulties on bracket 3 decks
 
 One on one, 400 games each, the bracket 3 pool:
