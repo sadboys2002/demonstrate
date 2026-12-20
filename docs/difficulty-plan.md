@@ -56,8 +56,12 @@ for step 5; step 4 repeats it on bracket 3 decks.
 Real decks at each bracket come from the sites players build on. It is only lists of cards:
 
 - **EDHREC** says which commanders are played most (by deck count, and by bracket where it offers that filter) and
-  publishes an average deck per commander. It picks *which* commanders a pool holds; an average deck is the fallback
-  list for a commander with no good real deck.
+  publishes an average deck per commander. It picks most of the commanders a pool holds; an average deck is the
+  fallback list for a commander with no good real deck.
+- **Ethan's table**: the commanders Ethan plays against (2026-12-20), all of them in Forge's card data:
+  Karazikar, the Eye Tyrant; Minn, Wily Illusionist; Xanathar, Guild Kingpin; Volo, Guide to Monsters; Miles Morales;
+  Fire Lord Zuko; Avatar Aang; The Wise Mothman; Ezio Auditore da Firenze; Atraxa, Praetors' Voice;
+  Pantlaza, Sun-Favored; Tyvar, the Pummeler; Sephiroth, Fabled SOLDIER.
 - **Archidekt and Moxfield** hold the actual decklists, with the owner's bracket and how often each deck is viewed or
   liked. For each chosen commander, take the most popular deck at the wanted bracket.
 
@@ -66,8 +70,8 @@ API, an export link, the JSON its own pages read). A site that doesn't allow aut
 can export a few lists from it by hand instead (the importer reads Moxfield's and Archidekt's export formats
 already). Bring Ethan what each site allows before fetching anything.
 
-**2b. The fetch script** (`lab/decks.py`, on `ai-lab`): from a bracket and a number of decks, it takes the commanders
-from EDHREC, finds one popular deck per commander, and writes each as a `.dck` with its source page and the date in a
+**2b. The fetch script** (`lab/decks.py`, on `ai-lab`): from a bracket and either a number of decks (commanders from
+EDHREC) or a list of commanders (Ethan's table), it finds one popular deck per commander at that bracket, and writes each as a `.dck` with its source page and the date in a
 comment at the top. It fetches slowly (a request every few seconds), caches every page on disk so nothing is fetched
 twice, and sends a generic client name, nothing about Ethan.
 
@@ -82,8 +86,10 @@ banned cards, Game Changers), plus checks of the lab's own:
 - **A spread of commanders.** Every deck a different commander, the colours spread, no more than a few decks of one
   archetype.
 
-**2d. The pools.** About 30 decks each for brackets 2, 3 and 4, bracket 3 first. The bracket 3 test decks and
-`Muad'Dib` join the bracket 3 pool, `Princess` the bracket 4 pool. They live in the lab's run folder
+**2d. The pools.** About 30 decks each for brackets 2, 3 and 4, bracket 3 first. Each pool holds a deck for each of
+Ethan's table commanders that has one at that bracket, and is filled up with EDHREC's most played. The bracket 3 test
+decks and `Muad'Dib` join the bracket 3 pool, `Princess` the bracket 4 pool. Every deck is marked by where its
+commander came from (table or EDHREC), so results can be read for both: the whole pool, and the table decks alone. They live in the lab's run folder
 (`lab/run/decks/b2`, `b3`, `b4`), not in the repository. A list of each pool (commander, source, Game Changers) goes
 in the lab notes.
 
@@ -93,7 +99,8 @@ in the lab notes.
   (`Main.loadDeck`); only `create_experiment` in `lab/server.py` refuses names it doesn't know. Accept existing
   `.dck` files, and show a deck's name without its folder in the dashboard.
 - The new-experiment form gets one-click pools: Bracket 2, Bracket 3, Bracket 4, All precons, or a choice of decks.
-- The Strength page's deck table already shows each deck's win share; it also shows the deck's bracket.
+- The Strength page's deck table already shows each deck's win share; it also shows the deck's bracket and whether
+  it is a table deck.
 
 Check: a one-deal experiment on each pool plays, its games name the decks, and a deck file that does not exist is
 refused when the experiment is made.
@@ -118,6 +125,9 @@ One on one, 400 games each, the bracket 3 pool:
 | NormalFull vs Normal | Does the stronger Normal hold on stronger decks? |
 | Normal vs Easy | Are Easy and Normal still alike on stronger decks? |
 | NormalFull vs Hard | Is NormalFull still level with Hard (experiment 9) on stronger decks? |
+
+Each result is read twice: over the whole pool, and over the games where both decks are table decks (a small sample,
+so a direction rather than a verdict).
 
 An hour to an hour and a half each with three workers, longer if bracket 3 games run longer than precon games.
 
@@ -170,6 +180,7 @@ An idea for `IDEAS.md`.
 ## Open questions for Ethan
 
 - After 2a: which sources to use, once their terms are known.
-- Commanders: EDHREC's most played at each bracket, or a list of Ethan's own (commanders he faces at his table)?
+- Which brackets Ethan's table plays at, so each table commander's deck is fetched at the right one. (Karazikar came
+  with "{3}": bracket 3?) Until told, a table deck is fetched at bracket 3, and at bracket 4 too where one exists.
 - If NormalFull and Hard come out even on bracket 3 decks, is "Hard = a bit stronger, much slower" acceptable for a
   while, or should Hard's search-size sweep come first?
