@@ -86,8 +86,9 @@ banned cards, Game Changers), plus checks of the lab's own:
 - **A spread of commanders.** Every deck a different commander, the colours spread, no more than a few decks of one
   archetype.
 
-**2d. The pools.** About 30 decks each for brackets 2, 3 and 4, bracket 3 first. Each pool holds a deck for each of
-Ethan's table commanders that has one at that bracket, and is filled up with EDHREC's most played. The bracket 3 test
+**2d. The pools.** About 30 decks each for brackets 2, 3 and 4, bracket 3 first. Ethan's table plays across
+brackets 2 to 4, so each table commander gets a deck at each of the three brackets where a popular one exists, and
+each pool holds the table decks at its bracket, and is filled up with EDHREC's most played. The bracket 3 test
 decks and `Muad'Dib` join the bracket 3 pool, `Princess` the bracket 4 pool. Every deck is marked by where its
 commander came from (table or EDHREC), so results can be read for both: the whole pool, and the table decks alone. They live in the lab's run folder
 (`lab/run/decks/b2`, `b3`, `b4`), not in the repository. A list of each pool (commander, source, Game Changers) goes
@@ -180,7 +181,5 @@ An idea for `IDEAS.md`.
 ## Open questions for Ethan
 
 - After 2a: which sources to use, once their terms are known.
-- Which brackets Ethan's table plays at, so each table commander's deck is fetched at the right one. (Karazikar came
-  with "{3}": bracket 3?) Until told, a table deck is fetched at bracket 3, and at bracket 4 too where one exists.
 - If NormalFull and Hard come out even on bracket 3 decks, is "Hard = a bit stronger, much slower" acceptable for a
   while, or should Hard's search-size sweep come first?
