@@ -48,27 +48,59 @@ swamp the difference being measured.
 
 When NormalFull vs Hard finishes, write its result into the lab notes and the table above. It decides step 5.
 
-### 2. Bracket labels and a bracket 3 pool in the lab (`ai-lab` branch)
+### 2. Bracket deck pools, built from real decklists
+
+Precons are almost all bracket 2, and labelling them by Game Changer count is rough. Real decks at each bracket
+come from the sites players build on; it is only lists of cards:
+
+- **EDHREC** says which commanders are played most (by deck count, and by bracket where it offers that filter) and
+  publishes an average deck per commander. That picks *which* commanders a pool should hold, and the average deck is
+  a fallback list for a commander.
+- **Archidekt and Moxfield** hold the actual decklists, with the owner's bracket and how often each deck is viewed or
+  liked. For each chosen commander, take a popular deck at the wanted bracket.
+
+How the lists are gathered:
+
+- Check each site's terms and what it offers for automated access first (a public API, an export link, the JSON its
+  own pages read). Where a site does not allow automated fetching, leave it out; Ethan can export a few lists by
+  hand instead, and the importer reads Moxfield's and Archidekt's export formats already.
+- Fetch slowly (a request every few seconds), cache every page on disk so nothing is fetched twice, and send a generic
+  client name, nothing about Ethan.
+- A small script in the lab (`lab/decks.py`) does it: from a list of commanders and a bracket, it fetches one deck per
+  commander and writes it as a `.dck` with its source page and date in a comment at the top.
+
+Each list goes through the app's importer (`DeckImport`: commander, 100 cards, colour identity, banned cards, Game
+Changers), plus two checks of the lab's own:
+
+- **Every card must be one Forge can play.** A deck with a card Forge can't play is dropped, not patched, so the AI
+  plays the deck as built.
+- **The bracket must fit the Game Changers.** The owner's label is self-reported: a "bracket 2" deck with a Game
+  Changer, or a "bracket 3" deck with four or more, is dropped. Real brackets also count extra turns, mass land denial
+  and two-card combos; those are not checked yet, so pools may hold a few decks that belong a bracket up.
+
+Pools: about 30 decks each for brackets 2, 3 and 4, every deck a different commander, the colours spread. Bracket 3
+first (it is what the next experiments need). The bracket 3 test decks and `Muad'Dib` join the bracket 3 pool,
+`Princess` the bracket 4 pool. The decks live in the lab's run folder (`lab/run/decks/b2`, `b3`, `b4`), not in the
+repository.
+
+In the lab:
 
 - Experiments accept deck files as well as precon names. The worker already loads a `.dck` by absolute path
-  (`Main.loadDeck`); only `create_experiment` in `lab/server.py` refuses names it doesn't know. Accept absolute paths
-  to existing `.dck` files, and show the file's name (without folder) in the dashboard.
-- A bracket for every precon, worked out from `res/lists/gamechangers.txt`: none means bracket 2, one to three means
-  bracket 3, four or more bracket 4. This is the Game Changer rule only; real brackets also count extra turns, mass
-  land denial and two-card combos, so a precon's label is approximate. Decks whose file name carries a label
-  (`[B2]`, `[B3]`) keep it.
-- Deck pools by bracket in the new-experiment form ("Bracket 2", "Bracket 3", "All precons", own choice), so a pool
-  is one click.
-- The bracket 3 pool: the 17 precons with one to three Game Changers, the nine B3 test decks and `Muad'Dib`, 27 decks.
-  One on one, a deal takes two decks, so that is plenty. `Princess` (bracket 4) stays out; there is no bracket 4 pool
-  yet.
+  (`Main.loadDeck`); only `create_experiment` in `lab/server.py` refuses names it doesn't know. Accept existing
+  `.dck` files, and show a deck's name without its folder in the dashboard.
+- The new-experiment form gets one-click pools: Bracket 2, Bracket 3, Bracket 4, All precons, or a choice of decks.
+- Precons keep a bracket by Game Changer count (none: 2, one to three: 3) so they can join a pool, marked as
+  approximate.
 
-Check: a one-deal experiment on the bracket 3 pool plays, its games name the decks, and a deck file that does not exist
-is refused when the experiment is made.
+Check: a one-deal experiment on each pool plays, its games name the decks, and a deck file that does not exist is
+refused when the experiment is made.
+
+Later, the same pools could give the app opponents by bracket (the lobby choosing "bracket 3 opponents" instead of
+precons): an idea for `IDEAS.md`, not part of this plan.
 
 ### 3. NormalFull on bracket 3 decks
 
-One on one, 400 games each, bracket 3 pool:
+One on one, 400 games each, the bracket 3 pool:
 
 | Experiment | What it answers |
 |---|---|
@@ -119,6 +151,6 @@ It won't separate the levels finely; it guards against a surprise.
 
 ## Open questions for Ethan
 
-- Bracket 4 (`Princess` and stronger): worth a pool later? It needs more bracket 4 decks than there are now.
+- Once the bracket 4 pool exists: run the difficulty comparisons there too, or is bracket 3 enough for now?
 - If NormalFull and Hard come out even, is "Hard = a bit stronger, much slower" acceptable for a while, or should
   Hard's search-size sweep come first?
