@@ -46,6 +46,12 @@ AIPROPS_JAVA = os.path.join(FORGE, "forge-ai", "src", "main", "java", "forge", "
 JAVA = os.path.join(ROOT, "tools", "jdk", "Contents", "Home", "bin", "java")
 CLASSPATH_FILE = os.path.join(ROOT, "bridge", "build", "run.classpath")
 DASHBOARD = os.path.join(LAB, "dashboard.html")
+# Deck pools by Commander bracket: lab/run/decks/b2, b3, b4 hold .dck files, sources.json says where each came from
+# ("table": a commander Ethan plays against, "edhrec": a most-played commander, "precon", "test", "own").
+DECKS_DIR = os.path.join(RUN, "decks")
+BRACKETS = ("b2", "b3", "b4")
+PRECON_DIR = os.path.join(FORGE, "forge-gui", "res", "quest", "commanderprecons")
+GAMECHANGERS = os.path.join(FORGE, "forge-gui", "res", "lists", "gamechangers.txt")
 
 SEARCH_MODES = {
     "max": "Desktop max: what the app uses on a Mac (every profile raised to Forge's largest look-ahead)",
@@ -141,6 +147,77 @@ def profile_meta(text):
         if m:
             meta[m.group(1)] = m.group(2).strip()
     return meta
+
+
+# ------------------------------------------------------------------------------------------------------------ decks
+
+_gc_cache = {}
+
+
+def game_changer_names():
+    if "names" not in _gc_cache:
+        try:
+            _gc_cache["names"] = {l.strip().lower() for l in open(GAMECHANGERS, encoding="utf-8") if l.strip() and not l.startswith("#")}
+        except OSError:
+            _gc_cache["names"] = set()
+    return _gc_cache["names"]
+
+
+def deck_file(d):
+    """The .dck file of a deck: a pool file by absolute path, or a precon by name."""
+    return d if os.path.isabs(d) else os.path.join(PRECON_DIR, d + ".dck")
+
+
+def deck_name(d):
+    return os.path.basename(d)[:-4] if os.path.isabs(d) and d.endswith(".dck") else d
+
+
+def game_changers(d):
+    """The Game Changers in a deck, from Forge's list (res/lists/gamechangers.txt)."""
+    key = ("gc", d)
+    if key not in _gc_cache:
+        names = game_changer_names()
+        found = []
+        try:
+            for line in open(deck_file(d), encoding="utf-8", errors="ignore"):
+                m = re.match(r"\s*\d+\s+([^|\[]+)", line)
+                if m and m.group(1).strip().lower() in names:
+                    found.append(m.group(1).strip())
+        except OSError:
+            pass
+        _gc_cache[key] = found
+    return _gc_cache[key]
+
+
+def deck_sources():
+    try:
+        return json.load(open(os.path.join(DECKS_DIR, "sources.json")))
+    except (OSError, ValueError):
+        return {}
+
+
+def deck_info(d, sources=None):
+    """Name, bracket and source of a deck. A pool deck's bracket is its folder (b2, b3, b4); a precon's comes from its
+    Game Changers alone (none: 2, one to three: 3, more: 4), which is only approximate."""
+    gc = game_changers(d)
+    info = {"deck": d, "name": deck_name(d), "gameChangers": len(gc)}
+    folder = os.path.basename(os.path.dirname(d)) if os.path.isabs(d) else None
+    if folder in BRACKETS:
+        info["bracket"], info["approx"] = int(folder[1]), False
+        info["source"] = (sources if sources is not None else deck_sources()).get(os.path.basename(d), "")
+    else:
+        info["bracket"], info["approx"] = (2 if not gc else 3 if len(gc) <= 3 else 4), True
+        info["source"] = "precon" if not os.path.isabs(d) else ""
+    return info
+
+
+def deck_pools():
+    """{"b3": [absolute paths of the .dck files in lab/run/decks/b3], ...}"""
+    out = {}
+    for b in BRACKETS:
+        folder = os.path.join(DECKS_DIR, b)
+        out[b] = sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".dck")) if os.path.isdir(folder) else []
+    return out
 
 
 def merge_profiles():
@@ -484,7 +561,9 @@ class Lab:
         decks = [d for d in (body.get("decks") or []) if d]
         if decks and len(decks) < len(lineup):
             raise ValueError("a deck pool needs at least one deck per seat")
-        unknown = [d for d in decks if self.decks and d not in self.decks]
+        # checked against the files themselves, so it holds before any worker has said which precons it knows
+        unknown = [d for d in decks if not (d.endswith(".dck") if os.path.isabs(d) else d not in ("", ".", "..") and "/" not in d)
+                   or not os.path.isfile(deck_file(d))]
         if unknown:
             raise ValueError(f"unknown decks: {', '.join(unknown[:3])}")
         seed = int(body.get("seed") or random.randrange(1, 2 ** 31))
@@ -533,6 +612,7 @@ class Lab:
         active = sum(1 for w in workers if w["state"] in ("playing", "idle", "booting"))
         avg_ms = (sum(r["ms"] or 0 for r in recent[:40]) / len(recent[:40])) if recent else None
         eta = remaining * avg_ms / 1000 / max(1, active) if (avg_ms and active) else None
+        pools, sources = deck_pools(), deck_sources()
         for e in exps:
             e["lineup"] = json.loads(e["lineup"])
             e["seats"] = len(e["lineup"])
@@ -543,6 +623,7 @@ class Lab:
             "experiments": exps, "gamesTotal": total, "gamesLastHour": len(recent), "avgGameSec": avg_ms / 1000 if avg_ms else None,
             "remaining": remaining, "etaSec": eta, "decks": self.decks, "profiles": self.profile_list(),
             "searchModes": SEARCH_MODES, "heapMb": self.heap_mb, "cores": os.cpu_count(),
+            "pools": pools, "poolInfo": {d: deck_info(d, sources) for b in pools.values() for d in b},
         }
 
     def profile_list(self):
@@ -847,6 +928,9 @@ def analyse(db, seats=4):
             e = deck.setdefault(d, {"deck": d, "games": 0, "wins": 0})
             e["games"] += 1
             e["wins"] += g["winner"] == seat
+    sources = deck_sources()
+    for e in deck.values():
+        e.update(deck_info(e["deck"], sources))
     decks = sorted(deck.values(), key=lambda e: (-(e["wins"] / e["games"]), -e["games"]))
 
     # how players lose and how games are won

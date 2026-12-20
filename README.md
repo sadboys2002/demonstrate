@@ -272,6 +272,11 @@ by feel.
   The verdict compares the first AI's share with 50%. The Strength page shows four-player or one-on-one results
   (the switch under the tiles); each kind of table has its own ratings, since strength in one says little about
   the other.
+- **Deck pools by bracket:** `lab/run/decks/b2`, `b3` and `b4` hold `.dck` files, and `lab/run/decks/sources.json`
+  says where each came from (`table`, `edhrec`, `precon`, `test`, `own`). The new-experiment form chooses a pool with
+  one click; an experiment may name any `.dck` file by absolute path besides precon names. A pool deck's bracket is
+  its folder; a precon's is worked out from its Game Changers alone (none: 2, one to three: 3), marked "≈" on the
+  Strength page's deck table because it is only approximate.
 - **Ratings** are a Plackett-Luce fit (multiplayer Elo, winner only) over every finished game, in points relative to
   the app's AI (Default profile, desktop max, newest build). "Table win" turns that into the share of games it would
   win against three copies of that AI.

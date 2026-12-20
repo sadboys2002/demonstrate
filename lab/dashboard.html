@@ -181,6 +181,7 @@
         </div>
         <label class="f" style="margin-top:8px">Why (notes)<input id="xNotes" placeholder="What you changed and what you expect"></label>
         <details><summary>Limit the deck pool (default: every precon)</summary>
+          <div class="row" id="poolButtons" style="margin-bottom:6px; flex-wrap:wrap"></div>
           <input id="deckFilter" placeholder="Filter decks" style="width:100%; margin-bottom:6px">
           <div class="decklist" id="deckList"></div>
           <div class="row" style="margin-top:6px"><button class="link" id="deckNone">Clear</button><span class="muted" id="deckCount"></span></div>
@@ -554,11 +555,23 @@ function estimate() {
 }
 function renderDeckList() {
   const f = $("#deckFilter").value.toLowerCase(), checked = new Set([...document.querySelectorAll("#deckList input:checked")].map(i => i.value));
-  $("#deckList").innerHTML = (S.decks || []).filter(d => d.toLowerCase().includes(f) || checked.has(d)).map(d => `<label><input type="checkbox" value="${esc(d)}"${checked.has(d) ? " checked" : ""}> ${esc(d)}</label>`).join("");
+  const poolDecks = Object.values(S.pools || {}).flat();
+  $("#poolButtons").innerHTML = Object.entries(S.pools || {}).map(([b, ds]) => `<button class="btn" data-pool="${b}"${ds.length ? "" : " disabled"}>Bracket ${b.slice(1)} (${ds.length})</button>`).join("");
+  $("#deckList").innerHTML = [...poolDecks, ...(S.decks || [])].filter(d => deckName(d).toLowerCase().includes(f) || checked.has(d)).map(d => `<label><input type="checkbox" value="${esc(d)}"${checked.has(d) ? " checked" : ""}> ${esc(deckName(d))}${S.poolInfo && S.poolInfo[d] ? ` <span class="faint">B${S.poolInfo[d].bracket}${S.poolInfo[d].source ? " · " + esc(S.poolInfo[d].source) : ""}</span>` : ""}</label>`).join("");
   deckCount();
 }
+// a pool deck is a .dck file by absolute path: shown by its file name
+const deckName = d => d.startsWith("/") ? d.split("/").pop().replace(/\.dck$/, "") : d;
 function deckCount() { const n = document.querySelectorAll("#deckList input:checked").length; $("#deckCount").textContent = n ? `${n} chosen` : `all ${S.decks.length} precons`; }
 $("#deckFilter").addEventListener("input", renderDeckList);
+// a pool button chooses exactly that bracket's decks
+$("#poolButtons").addEventListener("click", e => {
+  const b = e.target.closest("[data-pool]"); if (!b) return;
+  const want = new Set(S.pools[b.dataset.pool]);
+  $("#deckFilter").value = ""; renderDeckList();
+  document.querySelectorAll("#deckList input").forEach(i => i.checked = want.has(i.value));
+  deckCount();
+});
 $("#deckList").addEventListener("change", deckCount);
 $("#deckNone").onclick = () => { document.querySelectorAll("#deckList input").forEach(i => i.checked = false); deckCount(); };
 $("#xCreate").onclick = async () => {
@@ -609,7 +622,7 @@ function renderExperiment() {
       <p class="help">Seed ${x.seed} · ${x.decks.length ? x.decks.length + " chosen decks" : "all precons"} · timeout ${x.timeout} s</p></div></div>`;
   h += `<h2 style="margin-top:16px">Games</h2><p class="sub">Newest first. Click a game to read its log.</p><div style="max-height:420px; overflow:auto"><table><tr><th>#</th><th>Deal</th><th>Winner</th><th>Seats (deck · AI)</th><th class="num">Turns</th><th class="num">Min</th><th>Result</th></tr>
     ${d.games.map(g => {
-      const seats = g.decks.map((dk, i) => `<div${g.winner === i ? ' style="color:var(--ink); font-weight:600"' : ' class="muted"'}>${esc(dk)} · ${esc(specKey(g.seatSpecs[i]))}${g.seatInfo && g.seatInfo[i] && g.seatInfo[i].lossReason ? ` <span class="faint">(${esc(lossText(g.seatInfo[i].lossReason))}, turn ${g.seatInfo[i].lostTurn})</span>` : ""}</div>`).join("");
+      const seats = g.decks.map((dk, i) => `<div${g.winner === i ? ' style="color:var(--ink); font-weight:600"' : ' class="muted"'}>${esc(deckName(dk))} · ${esc(specKey(g.seatSpecs[i]))}${g.seatInfo && g.seatInfo[i] && g.seatInfo[i].lossReason ? ` <span class="faint">(${esc(lossText(g.seatInfo[i].lossReason))}, turn ${g.seatInfo[i].lostTurn})</span>` : ""}</div>`).join("");
       const res = g.status === "ok" ? (g.winCondition && g.winCondition !== "AllOpponentsLost" ? esc(g.winCondition) : "won") : `<span style="color:${g.status === "running" ? "var(--good)" : "var(--serious)"}">${esc(g.status)}</span>${g.error ? `<div class="faint">${esc(g.error.slice(0, 80))}</div>` : ""}`;
       return `<tr class="click" data-log="${g.id}"><td class="faint">${g.id}</td><td class="muted">${g.deal + 1}.${g.rot + 1}</td><td>${g.winner >= 0 ? esc(specKey(g.seatSpecs[g.winner])) : "–"}</td><td>${seats}</td><td class="num">${g.turns ?? "–"}</td><td class="num">${g.ms ? num(g.ms / 60000, 1) : "–"}</td><td>${res}</td></tr>`;
     }).join("")}</table></div></div>`;
@@ -738,7 +751,7 @@ function renderWorkers() {
     ${ws.length ? `<table><tr><th>Worker</th><th>State</th><th>Experiment</th><th>Seats</th><th class="num">Turn</th><th class="num">For</th><th>Build</th></tr>
     ${ws.map(w => `<tr><td>${w.idx}</td><td><span class="status"><i style="background:${w.state === "playing" ? "var(--good)" : w.state === "booting" ? "var(--warning)" : "var(--faint)"}"></i>${w.state}</span></td>
       <td>${w.meta ? esc(w.meta.expName) + ` <span class="faint">#${w.game}</span>` : "–"}</td>
-      <td class="muted">${w.meta ? w.meta.decks.map((d, i) => `${esc(d)} · ${esc(specKey(w.meta.seats[i]))}`).join("<br>") : ""}</td>
+      <td class="muted">${w.meta ? w.meta.decks.map((d, i) => `${esc(deckName(d))} · ${esc(specKey(w.meta.seats[i]))}`).join("<br>") : ""}</td>
       <td class="num">${w.state === "playing" ? w.turn : "–"}</td><td class="num">${dur(S.now - w.since)}</td><td class="mono faint">${esc((w.engine || "").slice(0, 7))}</td></tr>`).join("")}</table>`
     : `<div class="empty">No workers running.</div>`}`);
 }
@@ -754,8 +767,8 @@ function healthTables() {
       <div style="flex:1; height:12px"><div style="width:${n / max * 100}%; height:100%; background:var(--series-1); border-radius:0 4px 4px 0"></div></div><span class="num muted" style="width:70px; text-align:right">${n} · ${pct(n / total)}</span></div>`).join("")
     : `<div class="empty">No games yet.</div>`);
   const decks = A.decks.filter(d => d.games >= 4);
-  setHTML($("#deckTable"), decks.length ? `<div style="max-height:420px; overflow:auto"><table><tr><th>Deck</th><th class="num">Games</th><th class="num">Won</th><th class="num">Win share</th><th style="width:30%"></th></tr>
-    ${decks.map(d => `<tr><td>${esc(d.deck)}</td><td class="num">${d.games}</td><td class="num">${d.wins}</td><td class="num">${pct(d.wins / d.games)}</td>
+  setHTML($("#deckTable"), decks.length ? `<div style="max-height:420px; overflow:auto"><table><tr><th>Deck</th><th>Bracket</th><th>Source</th><th class="num">Games</th><th class="num">Won</th><th class="num">Win share</th><th style="width:30%"></th></tr>
+    ${decks.map(d => `<tr><td>${esc(d.name || deckName(d.deck))}</td><td>${d.bracket ? `B${d.bracket}${d.approx ? " ≈" : ""}` : ""}</td><td class="muted">${esc(d.source || "")}</td><td class="num">${d.games}</td><td class="num">${d.wins}</td><td class="num">${pct(d.wins / d.games)}</td>
       <td><div class="bar" style="background:var(--panel-2)"><div style="width:${d.wins / d.games * 100}%; background:var(--series-1)"></div></div></td></tr>`).join("")}</table></div>`
     : `<div class="empty">Decks show up after four games each.</div>`);
 }
