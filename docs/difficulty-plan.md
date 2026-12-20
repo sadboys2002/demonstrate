@@ -1,7 +1,8 @@
-# Difficulty plan: a stronger Normal, checked on bracket 3 decks
+# Difficulty plan: bracket deck pools, then a stronger Normal tested on them
 
-Written 2026-12-20, to start once experiment 9 (NormalFull vs Hard) has finished. The lab runs from the `ai-lab`
-worktree (`.worktrees/ai-lab`, `lab/lab.sh`), three workers; app changes go on `main` and stay local until tested.
+Written 2026-12-20, revised the same day for deck pools built from real decklists. It starts once experiment 9
+(NormalFull vs Hard) has finished. The lab runs from the `ai-lab` worktree (`.worktrees/ai-lab`, `lab/lab.sh`),
+three workers; app changes go on `main` and stay local until Ethan has tested them.
 
 ## Where we are
 
@@ -14,30 +15,31 @@ One-on-one games in the lab, Default profile, Forge's precons (almost all bracke
 | Normal vs Easy | 200 | Normal 52% | 46%–59% | Normal 0.7, Easy 0.2 |
 | NormalAttack vs Normal | 400 | 49% | 44%–54% | 0.69 against 0.58 |
 | NormalFull vs Normal | 400 | NormalFull 59% | 54%–63% | 0.79 against 0.57 |
-| NormalFull vs Hard | 400 (running) | 49% after 194 | 43%–57% | 0.90 against 2.04 |
+| NormalFull vs Hard | 400 (running) | 50% after 230 | 44%–56% | 0.88 against 1.99 |
 
 - Easy and Normal can't be told apart; Hard is ahead of both.
 - NormalFull is today's Normal plus the two features Hard adds, at Normal's search size: the attack search
   (`FLAT_MC_ATTACK`) and broad discovery (`FLAT_MC_BROAD_DISCOVERY`). The attack search alone adds nothing
-  (NormalAttack), so the gain comes from broad discovery.
+  (NormalAttack), so the gain comes from broad discovery. So far NormalFull is level with Hard at under half its
+  thinking time.
 - Four-player games barely show play quality (about 500 games could not separate Easy from Hard), so one on one is
   where the lab measures.
 - Ethan's two games on 2026-12-19 (four players): an easy win against Easy (no damage until turn 15), out first
   against Normal. Easy already plays easy, so the plan makes Normal stronger instead of making Easy weaker.
 
-## Why brackets now
+## Why deck pools by bracket
 
 Every lab game so far used precons. By the Game Changer rule, 167 of Forge's 184 precons hold none, 16 hold one and
-one holds two, so the lab has measured the AI on bracket 2 decks. The decks Ethan plays are stronger:
+one holds two: the lab has measured the AI on bracket 2 decks. The decks Ethan plays are stronger:
 
-- `Princess` holds four Game Changers (Consecrated Sphinx, Smothering Tithe, Rhystic Study, Orcish Bowmasters), which
-  makes it bracket 4.
-- `Muad'Dib` holds two (Cyclonic Rift, Seedborn Muse), bracket 3.
+- `Princess` holds four Game Changers (Consecrated Sphinx, Smothering Tithe, Rhystic Study, Orcish Bowmasters):
+  bracket 4.
+- `Muad'Dib` holds two (Cyclonic Rift, Seedborn Muse): bracket 3.
 - The AI-skill test decks in `~/Library/Application Support/Demonstrate/decks`: nine are marked B3, two B2.
 
-Stronger decks have more interaction, tutors and combo pieces, so the look-ahead may matter more, and NormalFull's
-gain may grow. Or the deck may decide more on its own and the gain shrink. Before NormalFull becomes the app's Normal,
-it should hold on the decks that matter.
+Stronger decks have more interaction, tutors and combo pieces, so the look-ahead may matter more and NormalFull's
+gain may grow. Or the deck may decide more on its own and the gain shrink. Every decision below is therefore taken on
+decks of the bracket it is for, starting with bracket 3, not on precons.
 
 Tables stay matched by bracket: a deck one bracket up beats a weaker one regardless of who plays it, which would
 swamp the difference being measured.
@@ -46,59 +48,68 @@ swamp the difference being measured.
 
 ### 1. Record experiment 9
 
-When NormalFull vs Hard finishes, write its result into the lab notes and the table above. It decides step 5.
+When NormalFull vs Hard finishes, write its result into the lab notes and the table above. It is the precon answer
+for step 5; step 4 repeats it on bracket 3 decks.
 
-### 2. Bracket deck pools, built from real decklists
+### 2. Bracket deck pools from real decklists
 
-Precons are almost all bracket 2, and labelling them by Game Changer count is rough. Real decks at each bracket
-come from the sites players build on; it is only lists of cards:
+Real decks at each bracket come from the sites players build on. It is only lists of cards:
 
 - **EDHREC** says which commanders are played most (by deck count, and by bracket where it offers that filter) and
-  publishes an average deck per commander. That picks *which* commanders a pool should hold, and the average deck is
-  a fallback list for a commander.
+  publishes an average deck per commander. It picks *which* commanders a pool holds; an average deck is the fallback
+  list for a commander with no good real deck.
 - **Archidekt and Moxfield** hold the actual decklists, with the owner's bracket and how often each deck is viewed or
-  liked. For each chosen commander, take a popular deck at the wanted bracket.
+  liked. For each chosen commander, take the most popular deck at the wanted bracket.
 
-How the lists are gathered:
+**2a. Check the sources.** Before any script: each site's terms, and what it offers for automated access (a public
+API, an export link, the JSON its own pages read). A site that doesn't allow automated fetching is left out; Ethan
+can export a few lists from it by hand instead (the importer reads Moxfield's and Archidekt's export formats
+already). Bring Ethan what each site allows before fetching anything.
 
-- Check each site's terms and what it offers for automated access first (a public API, an export link, the JSON its
-  own pages read). Where a site does not allow automated fetching, leave it out; Ethan can export a few lists by
-  hand instead, and the importer reads Moxfield's and Archidekt's export formats already.
-- Fetch slowly (a request every few seconds), cache every page on disk so nothing is fetched twice, and send a generic
-  client name, nothing about Ethan.
-- A small script in the lab (`lab/decks.py`) does it: from a list of commanders and a bracket, it fetches one deck per
-  commander and writes it as a `.dck` with its source page and date in a comment at the top.
+**2b. The fetch script** (`lab/decks.py`, on `ai-lab`): from a bracket and a number of decks, it takes the commanders
+from EDHREC, finds one popular deck per commander, and writes each as a `.dck` with its source page and the date in a
+comment at the top. It fetches slowly (a request every few seconds), caches every page on disk so nothing is fetched
+twice, and sends a generic client name, nothing about Ethan.
 
-Each list goes through the app's importer (`DeckImport`: commander, 100 cards, colour identity, banned cards, Game
-Changers), plus two checks of the lab's own:
+**2c. The checks.** Each list goes through the app's importer (`DeckImport`: commander, 100 cards, colour identity,
+banned cards, Game Changers), plus checks of the lab's own:
 
-- **Every card must be one Forge can play.** A deck with a card Forge can't play is dropped, not patched, so the AI
-  plays the deck as built.
-- **The bracket must fit the Game Changers.** The owner's label is self-reported: a "bracket 2" deck with a Game
-  Changer, or a "bracket 3" deck with four or more, is dropped. Real brackets also count extra turns, mass land denial
-  and two-card combos; those are not checked yet, so pools may hold a few decks that belong a bracket up.
+- **Every card is one Forge can play.** A deck with a card Forge can't play is dropped, not patched, so the AI plays
+  the deck as built.
+- **The bracket fits the Game Changers.** The owner's label is self-reported: a "bracket 2" deck with a Game Changer,
+  or a "bracket 3" deck with four or more, is dropped. Extra turns, mass land denial and two-card combos also decide
+  a bracket and aren't checked yet, so a few decks may belong a bracket up.
+- **A spread of commanders.** Every deck a different commander, the colours spread, no more than a few decks of one
+  archetype.
 
-Pools: about 30 decks each for brackets 2, 3 and 4, every deck a different commander, the colours spread. Bracket 3
-first (it is what the next experiments need). The bracket 3 test decks and `Muad'Dib` join the bracket 3 pool,
-`Princess` the bracket 4 pool. The decks live in the lab's run folder (`lab/run/decks/b2`, `b3`, `b4`), not in the
-repository.
+**2d. The pools.** About 30 decks each for brackets 2, 3 and 4, bracket 3 first. The bracket 3 test decks and
+`Muad'Dib` join the bracket 3 pool, `Princess` the bracket 4 pool. They live in the lab's run folder
+(`lab/run/decks/b2`, `b3`, `b4`), not in the repository. A list of each pool (commander, source, Game Changers) goes
+in the lab notes.
 
-In the lab:
+**2e. The lab takes them.**
 
 - Experiments accept deck files as well as precon names. The worker already loads a `.dck` by absolute path
   (`Main.loadDeck`); only `create_experiment` in `lab/server.py` refuses names it doesn't know. Accept existing
   `.dck` files, and show a deck's name without its folder in the dashboard.
 - The new-experiment form gets one-click pools: Bracket 2, Bracket 3, Bracket 4, All precons, or a choice of decks.
-- Precons keep a bracket by Game Changer count (none: 2, one to three: 3) so they can join a pool, marked as
-  approximate.
+- The Strength page's deck table already shows each deck's win share; it also shows the deck's bracket.
 
 Check: a one-deal experiment on each pool plays, its games name the decks, and a deck file that does not exist is
 refused when the experiment is made.
 
-Later, the same pools could give the app opponents by bracket (the lobby choosing "bracket 3 opponents" instead of
-precons): an idea for `IDEAS.md`, not part of this plan.
+**If fetching is blocked or slow:** a stopgap bracket 3 pool of what is here already (the 17 precons with one to
+three Game Changers, the nine B3 test decks, `Muad'Dib`: 27 decks) lets step 4 start, and the real pool replaces it
+when it is ready.
 
-### 3. NormalFull on bracket 3 decks
+### 3. Shake down the bracket 3 pool
+
+Before the pool decides anything: Hard against Hard, one on one, 200 games on the bracket 3 pool. Every deck plays
+several games, and the deck table shows decks the AI can't pilot (far below 50% whoever plays them, games that time
+out, engine errors). Such decks are noted and dropped from the pool, since a deck the AI can't play measures nothing
+about difficulty. About an hour.
+
+### 4. The difficulties on bracket 3 decks
 
 One on one, 400 games each, the bracket 3 pool:
 
@@ -106,14 +117,15 @@ One on one, 400 games each, the bracket 3 pool:
 |---|---|
 | NormalFull vs Normal | Does the stronger Normal hold on stronger decks? |
 | Normal vs Easy | Are Easy and Normal still alike on stronger decks? |
+| NormalFull vs Hard | Is NormalFull still level with Hard (experiment 9) on stronger decks? |
 
-About an hour each with three workers (more if bracket 3 games run longer).
+An hour to an hour and a half each with three workers, longer if bracket 3 games run longer than precon games.
 
-Decision rule: NormalFull becomes the app's Normal if it beats Normal on bracket 3 decks too (the low end of its
-95% range above 50%) and stays under about one second per own turn. If it beats Normal only on precons, bring the
-numbers back to Ethan before changing the app.
+Decision rule: NormalFull becomes the app's Normal if it beats Normal on bracket 3 decks (the low end of its 95% range
+above 50%) and stays under about one second per own turn. If it beats Normal only on precons, bring the numbers back
+to Ethan before changing the app.
 
-### 4. NormalFull becomes the app's Normal (`main`)
+### 5. NormalFull becomes the app's Normal (`main`)
 
 - The bridge's difficulty `normal` (`Main.java`, where the difficulty becomes look-ahead settings) keeps the profile
   look-ahead and adds the attack search and broad discovery for each AI.
@@ -121,36 +133,43 @@ numbers back to Ethan before changing the app.
   discovery has none. Add `setFlatMonteCarloBroadDiscoveryOverride` beside it, read where `FLAT_MC_BROAD_DISCOVERY`
   is read today. `AiController.java` belongs to `patches/forge-ai-lookahead.patch`: regenerate that patch and verify
   the patches (each applies alone, together they equal the `vendor/forge` diff, no file in two).
-- Lab check: the lab's own "Normal" (search `profile`) is unchanged, so measure the bridge's new Normal by running
-  NormalFull's settings through the difficulty path: a short one-on-one set (100 games) of the new Normal against
-  NormalFull should come out even.
+- Lab check: run the bridge's new Normal through the difficulty path against the lab's NormalFull, one on one, 100
+  games on the bracket 3 pool. It should come out even.
 - Board suites: the full set, one or two at a time.
 - `README.md` (the difficulty paragraph) and the comment in `Main.java` say what Normal now is and why.
 - Rebuild the app, reinstall it in `~/Applications`, and Ethan plays Normal against Easy again.
 
-### 5. Hard, depending on experiment 9
+### 6. Hard, from experiment 9 and step 4
 
-- **Hard clearly ahead of NormalFull:** the three levels are in order. Nothing to do.
+- **Hard clearly ahead of NormalFull on bracket 3 decks:** the three levels are in order. Nothing to do.
 - **Even:** Hard's larger search buys almost nothing over Normal's, so Hard would be the new Normal, only slower.
-  Then:
-  1. A search-size sweep in the lab: lab profiles with larger sizes than desktop maximum (candidates, rollouts,
-     decision and turn budgets), against NormalFull, one on one. If no size beats NormalFull, search size is spent.
-  2. Hard's edge then has to come from better decisions: the open items in `docs/ai-skill-todo.md`, now measured one
-     on one, where a change shows in a couple of hours instead of overnight sets that can't show it.
+  Then, on the bracket 3 pool:
+  1. A search-size sweep: lab profiles with larger sizes than desktop maximum (candidates, rollouts, decision and
+     turn budgets), against NormalFull, one on one. If no size beats NormalFull, search size is spent.
+  2. Hard's edge then has to come from better decisions: the open items in `docs/ai-skill-todo.md`, measured one on
+     one, where a change shows in a couple of hours instead of overnight sets that can't show it.
   Until then Hard stays as it is: never weaker than Normal.
 
-### 6. Easy
+### 7. Easy
 
 Unchanged. The resource handicap (Easy opponents at lower life) is not needed once Normal pulls away from Easy;
 revisit only if Ethan's games say Easy is still too hard.
 
-### 7. A four-player check at the end
+### 8. Other brackets and a full table
 
-One four-player ladder experiment (Easy, new Normal, Hard, Hard), 400 games, to see nothing got worse at a full table.
-It won't separate the levels finely; it guards against a surprise.
+- Brackets 2 and 4: NormalFull vs Normal, 400 games each, once their pools are shaken down like step 3. Bracket 2 says
+  whether the real bracket 2 decks agree with the precons; bracket 4 is where `Princess` plays.
+- One four-player ladder experiment (Easy, new Normal, Hard, Hard) on the bracket 3 pool, 400 games, to see nothing
+  got worse at a full table. It won't separate the levels finely; it guards against a surprise.
+
+## Later, not in this plan
+
+The same pools could give the app opponents by bracket: the lobby choosing "bracket 3 opponents" instead of precons.
+An idea for `IDEAS.md`.
 
 ## Open questions for Ethan
 
-- Once the bracket 4 pool exists: run the difficulty comparisons there too, or is bracket 3 enough for now?
-- If NormalFull and Hard come out even, is "Hard = a bit stronger, much slower" acceptable for a while, or should
-  Hard's search-size sweep come first?
+- After 2a: which sources to use, once their terms are known.
+- Commanders: EDHREC's most played at each bracket, or a list of Ethan's own (commanders he faces at his table)?
+- If NormalFull and Hard come out even on bracket 3 decks, is "Hard = a bit stronger, much slower" acceptable for a
+  while, or should Hard's search-size sweep come first?
