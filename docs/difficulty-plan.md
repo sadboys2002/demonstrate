@@ -197,8 +197,15 @@ revisit only if Ethan's games say Easy is still too hard.
 The same pools could give the app opponents by bracket: the lobby choosing "bracket 3 opponents" instead of precons.
 An idea for `IDEAS.md`.
 
-## Open questions for Ethan
+## Decided (Ethan, 2026-12-20)
 
-- After 2a: which sources to use, once their terms are known.
-- If NormalFull and Hard come out even on bracket 3 decks, is "Hard = a bit stronger, much slower" acceptable for a
-  while, or should Hard's search-size sweep come first?
+- **Decklists:** Ethan exports them by hand into `~/Documents/Demonstrate decklists/b2`, `b3`, `b4`, starting with
+  the bracket 3 decks of his table commanders; `lab/decks.py` (on `ai-lab`) checks them and adds them to the pools.
+- **When the lab runs:** overnight or while Ethan is away, three workers, and it shuts itself down when the queued
+  experiments finish.
+- **Step 4 on the stopgap pool now**; when real decks arrive, only NormalFull vs Normal is repeated on them. Step 4's
+  games also settle whether Ramirez and Ezuri stay in the pool.
+- **Hard:** if NormalFull is level with Hard on bracket 3 decks too, NormalFull becomes the app's Normal first, and
+  Hard's own edge is looked for after.
+
+Step 4 started 2026-12-20 at 23:15 (experiments 12–14, 400 games each on the stopgap bracket 3 pool).
