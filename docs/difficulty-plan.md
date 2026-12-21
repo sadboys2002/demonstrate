@@ -208,4 +208,25 @@ An idea for `IDEAS.md`.
 - **Hard:** if NormalFull is level with Hard on bracket 3 decks too, NormalFull becomes the app's Normal first, and
   Hard's own edge is looked for after.
 
-Step 4 started 2026-12-20 at 23:15 (experiments 12–14, 400 games each on the stopgap bracket 3 pool).
+Step 4 ran 2026-12-20 23:15 to 2026-12-21 01:28 (experiments 12–14, 400 games each on the stopgap bracket 3 pool),
+and the lab shut itself down after.
+
+## Step 4 results (bracket 3, stopgap pool)
+
+| Experiment | Games | Result | 95% range | Seconds per own turn |
+|---|---|---|---|---|
+| NormalFull vs Normal | 399 (1 timeout) | NormalFull 54% (215) | 49%–59% | 0.86 against 0.64 |
+| Normal vs Easy | 399 (1 draw) | **Normal 56% (225)** | 51%–61% | 0.58 against 0.20 |
+| NormalFull vs Hard | 400 | NormalFull 48.5% (194) | 44%–53% | 0.98 against 2.09 |
+
+- **On bracket 3 decks Normal already beats Easy**, unlike on precons (52%, not distinguishable). The look-ahead
+  counts for more when the decks hold more to get right.
+- **NormalFull's gain over Normal shrinks** from 59% on precons to 54%, and its range just reaches 50%: by the decision
+  rule it does not yet qualify. About 630 games at this rate would settle it.
+- **NormalFull is still level with Hard**, at under half Hard's thinking time.
+- Ramirez Treasure (42 of 90) and Ezuri Simic Ascendancy (48 of 114) came back from the shakedown's zeros: both
+  stay. The weakest deck over all 1,400 bracket 3 games is Arcane Maelstrom (22 of 98, 22%): kept, it plays without
+  errors and is just weak.
+
+**Next lab step, parked while Ethan works on the app (2026-12-21):** 400 more NormalFull vs Normal games on the
+bracket 3 pool, to settle whether NormalFull should become Normal. Step 5 waits for that answer.
