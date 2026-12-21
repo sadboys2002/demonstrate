@@ -277,6 +277,10 @@ by feel.
   one click; an experiment may name any `.dck` file by absolute path besides precon names. A pool deck's bracket is
   its folder; a precon's is worked out from its Game Changers alone (none: 2, one to three: 3), marked "≈" on the
   Strength page's deck table because it is only approximate.
+- **Decklists exported by hand** become pool decks with `lab/decks.py`: lists saved in
+  `~/Documents/Demonstrate decklists/b2`, `b3` and `b4` go through the app's importer; a list with an error, a warning
+  other than Game Changers, or more Game Changers than its bracket allows is refused, never patched. EDHREC's and
+  Archidekt's terms bar scripted fetching, so nothing fetches.
 - **Ratings** are a Plackett-Luce fit (multiplayer Elo, winner only) over every finished game, in points relative to
   the app's AI (Default profile, desktop max, newest build). "Table win" turns that into the share of games it would
   win against three copies of that AI.
