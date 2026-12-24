@@ -289,9 +289,13 @@ recorded per player.) Cloud and Mac results are not added up.
 | The same on the Mac (experiment 19) | 400 | Hard 66% (262) | 61%–70% | 15.6 |
 | Easy, Normal, Hard, Hard, four players, random decks | 40 | Easy 12, Normal 10, the two Hards 16 | | 13.4 |
 
-- **The match with the Mac is not settled.** Hard is clearly ahead of Easy on both and thinks as much, but 59% against
-  66% is a gap chance gives about one time in sixteen. The deals differ and the cloud pool lacks `Muad'Dib`. Next: the Mac's
-  own deals on GitHub, before any close result from there decides something.
+- **GitHub matches the Mac.** 59% against 66% looked like a gap, but the deals differed. Experiment 19's own deals
+  played again on GitHub (380 games, all but those with `Muad'Dib`): Hard won 249, on the Mac 247. 358 of the 380
+  games had the same winner; the difference is 0.5 points, 95% range -1.9 to +2.9. So the 1.75 stands, and cloud
+  results can decide things. They are still rated apart, and compared on the same deals.
+- **Compare on the same deals.** Which deals are drawn moved Hard's share by 6 points; playing the same deals again
+  moved it by half a point. A change to the AI is therefore best judged against its old self on the same deals
+  (`"deals"` in a request, or the same seed, shards and pool), game by game.
 - **Two of the 40 four-player games ended in a draw** (shard 2 and shard 4, fourth game). The Mac's one four-player
   draw was "IntentionalDraw", what Forge calls a loop nobody ends; these two are probably the same, not confirmed. One
   replay of each seed ended normally. The cloud runs now print the end of the log of every game without a winner.
