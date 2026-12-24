@@ -20,6 +20,7 @@ for suite in "$@"; do
   if [ $code != 0 ]; then
     bad=1
     grep -A3 -E 'FAIL|Error|TIMEOUT' "build/suites/$suite.log" | head -40
+    echo "--- the end of its output"; tail -40 "build/suites/$suite.log" | cut -c1-300
     echo "::error title=$suite::$(grep -E 'FAIL|Error|TIMEOUT' "build/suites/$suite.log" | head -5 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
   fi
 done
