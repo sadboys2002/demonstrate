@@ -1,6 +1,5 @@
 {
  "experiments": [
-  {"name": "hard-easy", "lineup": ["Default:max", "Default:off"], "games": 400, "shards": 20, "pool": "b3", "seed": 1901, "timeScale": 1.75},
-  {"name": "crash-hunt", "lineup": ["Default:off", "Default:broad", "Default:max", "Default:max"], "games": 40, "shards": 5, "pool": "all", "seed": 2024, "timeScale": 1.75, "timeout": 1200}
+  {"name": "mac-19-again", "lineup": ["Default:max", "Default:off"], "games": 380, "shards": 19, "deals": "mac-19.json", "timeScale": 1.75}
  ]
 }

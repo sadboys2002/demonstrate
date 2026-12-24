@@ -10,7 +10,8 @@ A request is {"experiments": [{"name", "lineup": ["Default:broad", "Default:max"
 can be rebuilt from this repository: the B3 decks in decks/ and the precons with one to three Game Changers), "precons"
 or "all". Each shard has its own seed and plays whole deals, one game at a time: the AI's look-ahead is limited by the
 clock, so games that share a machine think less. "timeScale" multiplies those limits, to give a slower machine as many
-look-ahead samples a turn as the Mac. Results of different time scales or machines are not added up."""
+look-ahead samples a turn as the Mac. "deals" names a file in lab/cloud/deals with the decks and seed of every deal, to
+play an earlier experiment's deals again; the shards share them out in order. Results of different time scales or machines are not added up."""
 import argparse, glob, json, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -44,11 +45,27 @@ def pool(name):
     raise SystemExit(f"unknown pool {name}")
 
 
+class DealtLab(server.Lab):
+    """Plays the deals it is given instead of drawing them."""
+    dealt = None
+
+    def deal(self, exp, deal, n):
+        if self.dealt is None:
+            return super().deal(exp, deal, n)
+        d = self.dealt[deal]
+        local = os.path.join(server.ROOT, "decks", "{}.dck")
+        return [local.format(x) if os.path.exists(local.format(x)) else x for x in d["decks"]], d["seed"]
+
+
 def play(e, shard, out):
     os.makedirs(server.RUN, exist_ok=True)
-    lab = server.Lab(server.DB(os.path.join(server.RUN, f"cloud-{e['name']}-{shard}.db")), 2560, float(e["timeScale"]))
+    lab = DealtLab(server.DB(os.path.join(server.RUN, f"cloud-{e['name']}-{shard}.db")), 2560, float(e["timeScale"]))
     lineup = [dict(zip(("profile", "search"), s.split(":"))) for s in e["lineup"]]
     deals = e["games"] // len(lineup) // e["shards"]
+    if "deals" in e:
+        lab.dealt = json.load(open(os.path.join(server.LAB, "cloud", "deals", e["deals"])))[shard * deals:(shard + 1) * deals]
+        if len(lab.dealt) != deals:
+            raise SystemExit(f"{e['deals']} has too few deals for {e['games']} games")
     if not lab.db.one("SELECT id FROM experiments"):   # else carry on where a stopped run left off
         lab.create_experiment({"name": e["name"], "lineup": lineup, "deals": deals, "seed": e["seed"] * 1000 + shard,
                                "timeout": e["timeout"], "decks": pool(e["pool"])})

@@ -523,9 +523,7 @@ class Lab:
             return self.dispatch(w)
         n = len(lineup)
         deal, rot = divmod(slot, n)
-        pool = json.loads(exp["decks"] or "[]") or self.decks
-        decks = random.Random(f"{exp['seed']}:{deal}").sample(pool, n)
-        seed = (exp["seed"] * 1000003 + deal) % (2 ** 31)
+        decks, seed = self.deal(exp, deal, n)
         specs = [lineup[(s + rot) % n] for s in range(n)]
         agents = [self.agent_id(sp["profile"], w.profiles.get(sp["profile"], "?"), sp["search"], w.engine) for sp in specs]
         gid = self.db.x("INSERT INTO games(exp,slot,deal,rot,seed,decks,agents,status,started,worker) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -538,6 +536,11 @@ class Lab:
                 "timeScale": self.time_scale,
                 "seats": [{"deck": d, "profile": s["profile"] if self.time_scale == 1 else scaled_name(s["profile"], s["search"]),
                            "search": s["search"]} for d, s in zip(decks, specs)]})
+
+    def deal(self, exp, deal, n):
+        """The decks of a deal, first seat first, and the seed of its games."""
+        pool = json.loads(exp["decks"] or "[]") or self.decks
+        return random.Random(f"{exp['seed']}:{deal}").sample(pool, n), (exp["seed"] * 1000003 + deal) % (2 ** 31)
 
     def next_game(self):
         for exp in self.db.q("SELECT * FROM experiments WHERE status='queued' ORDER BY id"):
