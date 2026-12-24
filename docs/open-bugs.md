@@ -12,7 +12,7 @@ Three kinds:
 Strategy findings and other items that are not bugs (2026-12-09) were moved to `docs/ai-skill-todo.md`, the to-do list for
 the AI skill work.
 
-## Open now
+## Found after phase 9
 
 - **A17. A game ends in an error at declare attackers after Eon Frolicker. Fixed in `forge-engine.patch`** (found and fixed 2026-12-24).
   Seen once in the lab's 185 four-player games: game 5935 (experiment 22, seed 2068116671, turn 37, bracket 3 decks
