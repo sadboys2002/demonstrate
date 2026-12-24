@@ -64,6 +64,10 @@ def play(e, shard, out):
                 rows = write(e, shard, games, out)
                 for r in rows[said:]:   # the whole result in the log too, where it can be read without the artifact
                     print("RESULT " + json.dumps({"exp": e["name"], **r}), flush=True)
+                    if r["status"] != "ok":   # how it ended, to look into: a rerun of the seed plays differently
+                        log = os.path.join(server.LOG_DIR, f"{next(g['id'] for g in games if g['slot'] == r['slot'])}.log")
+                        if os.path.exists(log):
+                            print("".join(open(log, encoding="utf-8").readlines()[-60:]), flush=True)
                 said = len(games)
             if lab.db.one("SELECT id FROM experiments WHERE status='done'"):
                 print(report([os.path.join(out, f"{e['name']}-{shard}.json")]), flush=True)
