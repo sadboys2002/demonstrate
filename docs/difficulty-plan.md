@@ -253,7 +253,7 @@ Experiments 17 to 22, 02:00 to 10:00, three workers, the same engine build as st
 - **Four players** (Easy, NormalFull, Hard, Hard), stopped by the clock at 185 of 400 games, 181 decided: Easy won 18%,
   NormalFull 30%, the two Hard seats 26% each. Nothing says NormalFull is worse at a full table; too few games to rank
   the levels. Two timeouts, and one game (5935) ended in a Forge error at declare attackers: "Card.getController()"
-  on a null card. Not looked into yet.
+  on a null card: A17 in `docs/open-bugs.md`, open.
 
 ## Step 5 done, 2026-12-24
 

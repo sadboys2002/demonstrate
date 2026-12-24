@@ -12,6 +12,24 @@ Three kinds:
 Strategy findings and other items that are not bugs (2026-12-09) were moved to `docs/ai-skill-todo.md`, the to-do list for
 the AI skill work.
 
+## Open now
+
+- **A17. A game ends in an error at declare attackers after Eon Frolicker. OPEN, to investigate** (found 2026-12-24).
+  Seen once in the lab's 185 four-player games: game 5935 (experiment 22, seed 2068116671, turn 37, bracket 3 decks
+  Deadly Disguise, Sneak Attack, Planeswalker Party, Arcane Maelstrom). The game stopped with
+  `NullPointerException: Cannot invoke "Card.getController()" because "card" is null`.
+  - **What happened:** Kalamax's player cast Eon Frolicker on Kaust's player ("you and planeswalkers you control gain
+    protection from that player"). On the next turn Anowon's player, not the one named, declared attackers.
+  - **Likely cause, from the stack trace and the code, not yet reproduced:** `AiAttackController.isDamageProtected`
+    asks whether each attacker matches the protection and passes no source card. "Protection from a player" is
+    `ControlledBy Player...`; for an attacker of any other player `CardProperty` goes on to
+    `AbilityUtils.getDefinedPlayers(source, ...)`, which reads `card.getController()` on that null. These lines are
+    upstream Forge's, not a patch's.
+  - **Reach:** an AI choosing attacks, so real games can hit it too when a card gives a player protection from one
+    player. One on one it should not show, since the only attacker is the named player.
+  - **Next:** a fixed board in `bridge/engine_test.py` (three opponents, Eon Frolicker's protection from one, another
+    attacks), then the fix in `forge-engine.patch`, which owns `AiAttackController.java`.
+
 ## Status after phase 1 (2026-12-08)
 
 Fixed: A1, A2, A3, A5 and the main causes of A4 in `3f22deb` (`forge-engine.patch`, `bridge/engine_test.py`); A7, A8 and
