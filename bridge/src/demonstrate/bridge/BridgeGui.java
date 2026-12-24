@@ -1659,11 +1659,23 @@ final class BridgeGui extends AbstractGuiGame {
         touch();
     }
 
-    /** The opponents' look-ahead from the lobby's difficulty: "off", "profile", "max", or null to leave Forge's setting. */
+    /** The opponents' look-ahead from the lobby's difficulty: "off", "broad", "max", or null to leave Forge's setting. */
     private volatile String aiSearch;
 
     void setAiSearch(String search) {
         aiSearch = search;
+    }
+
+    /**
+     * Sets one AI's look-ahead: "off" = Forge's rules of thumb alone, "broad" = the profile's search sizes with the
+     * two features maximum strength adds (the attack search and broad discovery), "max" = Forge's desktop maximum.
+     */
+    static void setLookAhead(forge.ai.AiController ai, String search) {
+        Boolean broad = "broad".equals(search) ? Boolean.TRUE : null; // null follows the profile, or the maximum
+        ai.setFlatMonteCarloOverride(!"off".equals(search));
+        ai.setFlatMonteCarloMaxOverride("max".equals(search));
+        ai.setFlatMonteCarloAttackOverride(broad);
+        ai.setFlatMonteCarloBroadDiscoveryOverride(broad);
     }
 
     /** Experiment switches, read from the environment: DEMONSTRATE_AI_SEARCH=max|standard|lite, DEMONSTRATE_AI_TIMEOUT=seconds. */
@@ -1678,11 +1690,10 @@ final class BridgeGui extends AbstractGuiGame {
             game.AI_FLAT_MONTE_CARLO_MAX = "max".equals(search);
             game.AI_FLAT_MONTE_CARLO_LITE = "lite".equals(search);
         } else if (aiSearch != null) {
-            // The lobby's difficulty, set on each AI opponent: "off", "profile" or "max" (see Main.start)
+            // The lobby's difficulty, set on each AI opponent: "off", "broad" or "max" (see Main.start)
             for (forge.game.player.Player p : game.getPlayers()) {
                 if (p.getController() instanceof forge.ai.PlayerControllerAi pc) {
-                    pc.getAi().setFlatMonteCarloOverride(!"off".equals(aiSearch));
-                    pc.getAi().setFlatMonteCarloMaxOverride("max".equals(aiSearch));
+                    setLookAhead(pc.getAi(), aiSearch);
                 }
             }
         }

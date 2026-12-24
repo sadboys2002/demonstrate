@@ -298,14 +298,16 @@ public final class Main {
 
             // How hard the opponents play. Forge's profiles (Default, Hard, Hardest) made no measurable difference in
             // AI-only games (the lab's difficulty ladder), the look-ahead did, so the difficulty sets that instead:
-            // easy = the heuristic AI alone, normal = the look-ahead sized by the Default profile,
+            // easy = the heuristic AI alone, normal = the look-ahead sized by the Default profile, plus the
+            // attack search and broad discovery (one on one on bracket 3 decks: 54% against the same without them, level
+            // with hard at under half its time a turn; docs/difficulty-plan.md),
             // hard = Forge's desktop maximum (what every game got before). Without a difficulty nothing is overridden.
             String search = null;
             if (cmd.has("difficulty")) {
                 String difficulty = cmd.get("difficulty").getAsString();
                 search = switch (difficulty) {
                     case "easy" -> "off";
-                    case "normal" -> "profile";
+                    case "normal" -> "broad";
                     case "hard" -> "max";
                     default -> {
                         System.err.println("[bridge] unknown AI difficulty " + difficulty + ", using hard");
