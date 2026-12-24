@@ -294,6 +294,21 @@ by feel.
 - Results are in `lab/run/lab.db` (SQLite), game logs in `lab/run/logs/`, worker logs in `lab/run/workers/`.
   `lab/run/` is not in the repository.
 
+### The lab in the cloud
+
+The lab and the test suites that need no Mac app also run on GitHub's machines (GitHub Actions, free because the
+repository is public; so are the logs and results).
+
+- **Experiments** (`.github/workflows/lab.yml`): write them in `lab/cloud/request.json` and push. The format is at the
+  top of `lab/cloud/run.py`. The games are split over up to 20 machines that play one game each at a time, and the
+  report is on the run's page. The `b3` pool there is the stopgap pool less `Muad'Dib`, rebuilt from this repository.
+- **Thinking time:** the look-ahead is limited by the clock, so on a slow or busy machine the AI looks at fewer
+  samples and plays weaker. Results name the samples an own turn beside the seconds, and `timeScale` multiplies the
+  look-ahead's time limits. Results from different machines or time scales are not added up.
+- **Test suites** (`.github/workflows/suites.yml`): after each push that changes the bridge, the patches or the test
+  decks, `lab/cloud/suites.sh` runs all but the parts that drive the app.
+- `lab/cloud/setup.sh` builds everything on a fresh Linux machine, in about two minutes.
+
 ## The look
 
 Clean and modern on dark: one accent color, calm surfaces lit from above, the system typeface at a wide range of

@@ -22,7 +22,8 @@ jobs:
           - {name: play, suites: "play_test lifegain_test manapool_test remaining_test"}
           - {name: decks, suites: "import_test draft_test planechase_test"}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out   # not actions/checkout: v4 cannot fetch from a repository with SHA-256 commits, like this one
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q "$GITHUB_SHA"
       - uses: ./.github/actions/forge
       - run: lab/cloud/suites.sh ${{ matrix.suites }}
       - if: always()

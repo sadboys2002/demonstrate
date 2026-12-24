@@ -16,7 +16,8 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out   # not actions/checkout: v4 cannot fetch from a repository with SHA-256 commits, like this one
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q "$GITHUB_SHA"
       - uses: ./.github/actions/forge
       - id: plan
         run: echo "matrix=$(python3 lab/cloud/run.py plan lab/cloud/request.json)" >> "$GITHUB_OUTPUT"
@@ -28,7 +29,8 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.build.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out   # not actions/checkout: v4 cannot fetch from a repository with SHA-256 commits, like this one
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q "$GITHUB_SHA"
       - uses: ./.github/actions/forge
       - run: python3 lab/cloud/run.py play lab/cloud/request.json "${{ matrix.name }}" "${{ matrix.shard }}" -o out
       - if: always()
@@ -45,7 +47,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out   # not actions/checkout: v4 cannot fetch from a repository with SHA-256 commits, like this one
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q "$GITHUB_SHA"
       - uses: actions/download-artifact@v4
         with:
           pattern: games-*
