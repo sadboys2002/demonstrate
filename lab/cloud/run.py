@@ -64,6 +64,7 @@ def play(e, shard, out):
                 said = len(games)
                 write(e, shard, games, out)
             if lab.db.one("SELECT id FROM experiments WHERE status='done'"):
+                print(report([os.path.join(out, f"{e['name']}-{shard}.json")]), flush=True)
                 return
             if lab.alert:
                 raise SystemExit(lab.alert)
@@ -102,7 +103,8 @@ def report(files):
         ok = [g for g in games if g["status"] == "ok"]
         lines.append(f"{name}: {len(games)} of {e['games']} games, " + ", ".join(f"{n} {s}" for s, n in count.items() if n)
                      + f"; time scale {e['timeScale']}, engine {engine}"
-                     + (f"; {sum(g['turns'] for g in ok) / len(ok):.0f} turns, {sum(g['ms'] for g in ok) / len(ok) / 1000:.0f} s a game" if ok else ""))
+                     + (f"; {sum(g['turns'] for g in ok) / len(ok):.0f} turns, {sum(g['ms'] for g in ok) / len(ok) / 1000:.0f} s a game, "
+                        f"{sum(x['rollouts'] for g in ok for x in g['seats']) / sum(g['turns'] for g in ok):.1f} samples a turn" if ok else ""))
         for spec in dict.fromkeys(e["lineup"]):
             seats = [(g, i) for g in ok for i, s in enumerate(g["specs"]) if s == spec]
             wins = sum(g["winner"] == i for g, i in seats)

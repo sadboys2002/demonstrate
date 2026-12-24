@@ -1,48 +1,6 @@
 {
  "experiments": [
-  {
-   "name": "scale-1",
-   "lineup": [
-    "Default:broad",
-    "Default:max"
-   ],
-   "games": 40,
-   "shards": 5,
-   "seed": 77,
-   "timeScale": 1
-  },
-  {
-   "name": "scale-1-5",
-   "lineup": [
-    "Default:broad",
-    "Default:max"
-   ],
-   "games": 40,
-   "shards": 5,
-   "seed": 77,
-   "timeScale": 1.5
-  },
-  {
-   "name": "scale-2",
-   "lineup": [
-    "Default:broad",
-    "Default:max"
-   ],
-   "games": 40,
-   "shards": 5,
-   "seed": 77,
-   "timeScale": 2
-  },
-  {
-   "name": "scale-3",
-   "lineup": [
-    "Default:broad",
-    "Default:max"
-   ],
-   "games": 40,
-   "shards": 5,
-   "seed": 77,
-   "timeScale": 3
-  }
+  {"name": "hard-easy", "lineup": ["Default:max", "Default:off"], "games": 400, "shards": 20, "pool": "b3", "seed": 1901, "timeScale": 1.75},
+  {"name": "crash-hunt", "lineup": ["Default:off", "Default:broad", "Default:max", "Default:max"], "games": 40, "shards": 5, "pool": "all", "seed": 2024, "timeScale": 1.75, "timeout": 1200}
  ]
 }

@@ -261,3 +261,28 @@ NormalFull's features are the app's Normal (`BridgeGui.setLookAhead`, with the p
 `setFlatMonteCarloBroadDiscoveryOverride` in `forge-ai-lookahead.patch`). All 15 board suites pass. Lab check
 (experiment 23, 100 games): the app's Normal 51, the NormalFull profile 49, no errors, 0.85 s a turn against 0.84.
 Installed in `~/Applications`. Next: Ethan plays Normal against Easy again, then step 6.2 (Hard).
+
+## The lab in the cloud, 2026-12-24
+
+Agreed with Ethan on 2026-12-24: long strength runs and crash hunts go to GitHub Actions, so they need neither the Mac
+nor a night (how: "The lab in the cloud" in `README.md`).
+
+**Fair thinking time first.** The look-ahead stops on the clock, so a slower machine plays a weaker AI. Normal against
+Hard, one on one, bracket 3 pool, 40 games on the same deals at each time scale:
+
+| Where | Time scale | Samples an own turn, Normal | Hard | Samples a turn, both |
+|---|---|---|---|---|
+| The Mac, experiments 11 and 14 | 1 | about 22 | 29.7 | 25.8 |
+| GitHub | 1 | 17.9 | 21.5 | 19.7 |
+| GitHub | 1.5 | 21.1 | 25.7 | 23.4 |
+| GitHub | 2 | 25.2 | 31.7 | 28.5 |
+| GitHub | 3 | 27.5 | 35.2 | 31.4 |
+
+So cloud runs use a time scale of **1.75**. (The Mac's Normal is worked out from the other two numbers: it was not
+recorded per player.) Cloud and Mac results are not added up.
+
+**Three kinds of testing:** the suites after each push that can change them; four-player games on random decks to find
+crashes, stuck games and engine errors; and strength experiments when there is a question, by the rules above.
+
+**Next:** step 6.2 (better decisions for Hard), step 8 (brackets 2 and 4, once their decklists are exported), then
+one-on-one games with drafted decks, which nothing measures yet.

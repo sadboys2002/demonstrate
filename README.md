@@ -300,11 +300,11 @@ The lab and the test suites that need no Mac app also run on GitHub's machines (
 repository is public; so are the logs and results).
 
 - **Experiments** (`.github/workflows/lab.yml`): write them in `lab/cloud/request.json` and push. The format is at the
-  top of `lab/cloud/run.py`. The games are split over up to 20 machines that play one game each at a time, and the
-  report is on the run's page. The `b3` pool there is the stopgap pool less `Muad'Dib`, rebuilt from this repository.
+  top of `lab/cloud/run.py`. The games are split over machines that play one game each at a time (GitHub
+  allows 20 at once; about five ran together on 2026-12-24), and the report is on the run's page. The `b3` pool there is the stopgap pool less `Muad'Dib`, rebuilt from this repository.
 - **Thinking time:** the look-ahead is limited by the clock, so on a slow or busy machine the AI looks at fewer
   samples and plays weaker. Results name the samples an own turn beside the seconds, and `timeScale` multiplies the
-  look-ahead's time limits. Results from different machines or time scales are not added up.
+  look-ahead's time limits; 1.75 gives GitHub's machines the Mac's samples a turn (`docs/difficulty-plan.md`). Results from different machines or time scales are not added up.
 - **Test suites** (`.github/workflows/suites.yml`): after each push that changes the bridge, the patches or the test
   decks, `lab/cloud/suites.sh` runs all but the parts that drive the app.
 - `lab/cloud/setup.sh` builds everything on a fresh Linux machine, in about two minutes.
