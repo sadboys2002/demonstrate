@@ -262,7 +262,7 @@ const num = (v, d = 0) => v == null ? "–" : Number(v).toFixed(d);
 const signed = v => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(0);
 const dur = s => s == null ? "–" : s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)"];
-const SEARCH_LABEL = { max: "desktop max", profile: "profile search", off: "no look-ahead" };
+const SEARCH_LABEL = { max: "desktop max", broad: "app Normal", profile: "profile search", off: "no look-ahead" };
 const specName = s => `${s.profile} · ${SEARCH_LABEL[s.search] || s.search}`;
 const specKey = k => { const [p, s] = k.split("·"); return `${p} · ${SEARCH_LABEL[s] || s}`; };
 
@@ -486,8 +486,8 @@ function boardTable(board) {
 const PRESETS = {
   challenge: { label: "Challenge", help: "One candidate AI against three copies of a field AI. The verdict says whether it wins more than the 25% an equal AI would.",
     seats: [["Hard", "max"], ["Default", "max"], ["Default", "max"], ["Default", "max"]], linked: true },
-  ladder: { label: "Difficulty ladder", help: "The app's three difficulties at one table: Easy (no look-ahead), Normal (the profile's look-ahead) and Hard (the desktop maximum), with a second Hard in the fourth seat.",
-    seats: [["Default", "off"], ["Default", "profile"], ["Default", "max"], ["Default", "max"]] },
+  ladder: { label: "Difficulty ladder", help: "The app's three difficulties at one table: Easy (no look-ahead), Normal (broad search) and Hard (the desktop maximum), with a second Hard in the fourth seat.",
+    seats: [["Default", "off"], ["Default", "broad"], ["Default", "max"], ["Default", "max"]] },
   profiles: { label: "Profiles", help: "Forge's three stock profiles with the same look-ahead, plus the plain rule-of-thumb AI: whether the profile settings matter.",
     seats: [["Default", "max"], ["Hard", "max"], ["Hardest", "max"], ["Default", "off"]] },
   custom: { label: "Custom", help: "Any four seats. Results are reported per profile and search mode.", seats: null },

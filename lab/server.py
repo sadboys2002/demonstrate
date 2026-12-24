@@ -55,7 +55,8 @@ GAMECHANGERS = os.path.join(FORGE, "forge-gui", "res", "lists", "gamechangers.tx
 
 SEARCH_MODES = {
     "max": "Desktop max: what the app uses on a Mac (every profile raised to Forge's largest look-ahead)",
-    "profile": "The look-ahead sizes written in the profile",
+    "broad": "The app's Normal: the profile's look-ahead sizes, plus the attack search and broad discovery",
+    "profile": "The look-ahead sizes written in the profile (the app's Normal until 2026-12-24)",
     "off": "No look-ahead: Forge's plain rule-of-thumb AI",
 }
 ANCHOR = ("Default", "max")  # rating 0 = the AI the app ships with

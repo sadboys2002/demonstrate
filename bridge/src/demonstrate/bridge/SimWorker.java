@@ -45,7 +45,7 @@ import forge.util.MyRandom;
  * "play" command and answers with the result. Every seat is a Forge AI with its own profile and search mode.
  *
  *   lab -> worker: {"t":"play","id":N,"seed":S,"timeout":secs,"log":"<file>",
- *                   "seats":[{"deck":"<precon or .dck path>","profile":"Default","search":"max"|"profile"|"off"} x4]}
+ *                   "seats":[{"deck":"<precon or .dck path>","profile":"Default","search":"max"|"broad"|"profile"|"off"} x4]}
  *                  {"t":"quit"}
  *   worker -> lab: {"t":"ready","decks":[...],"profiles":[...]}
  *                  {"t":"progress","id":N,"turn":T}
@@ -53,7 +53,8 @@ import forge.util.MyRandom;
  *                   "seats":[{"lossReason":..,"lostTurn":..,"life":..,"ownTurns":..,"turnMs":..,"mulligans":..}],...}
  *
  * Search modes: "max" is what the app does on a desktop (every profile raised to Forge's maximum look-ahead),
- * "profile" uses the look-ahead sizes written in the profile, "off" is the plain heuristic AI.
+ * "broad" is the app's Normal (the profile's sizes plus the attack search and broad discovery), "profile" uses the
+ * look-ahead sizes written in the profile, "off" is the plain heuristic AI.
  * After a timeout the game thread cannot be stopped, so the worker reports and exits; the lab starts a new one.
  */
 public final class SimWorker {
@@ -216,8 +217,7 @@ public final class SimWorker {
             for (int i = 0; i < bySeat.size(); i++) {
                 String search = seats.get(i).getAsJsonObject().get("search").getAsString();
                 AiController ai = ((PlayerControllerAi) bySeat.get(i).getController()).getAi();
-                ai.setFlatMonteCarloOverride(!"off".equals(search));
-                ai.setFlatMonteCarloMaxOverride("max".equals(search));
+                BridgeGui.setLookAhead(ai, search); // the same switches the app's difficulty sets
             }
             tracker = new Tracker(id, game, bySeat);
             game.subscribeToEvents(tracker);
