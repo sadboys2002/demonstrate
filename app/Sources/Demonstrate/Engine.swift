@@ -89,6 +89,12 @@ final class Engine: ObservableObject {
     @Published var toast: String?
     /// Popovers and confirmations open above the table; while any is, the prompt's Return/Escape shortcuts are off.
     @Published var popovers = 0
+    /// The card of my hand the arrow keys have walked to (GameKeys); Return plays it.
+    @Published var handCursor: Int?
+    /// A test's stand-in for the pointer resting on a card (script step "hover").
+    @Published var debugHover: Int?
+    /// The list of keys is up (?).
+    @Published var showingKeys = false
     @Published var confirmingConcede = false
     /// "Report a problem" (GameJournal.swift): its sheet is up; the window's picture taken as it opened; the last report saved.
     @Published var reporting = false
@@ -428,6 +434,7 @@ final class Engine: ObservableObject {
     // MARK: outgoing
 
     func send(_ message: [String: Any]) {
+        if let t = message["t"] as? String, Recap.actions.contains(t) { Recap.shared.acted() }
         guard let stdinHandle, var data = try? JSONSerialization.data(withJSONObject: message) else { return }
         data.append(0x0A)
         try? stdinHandle.write(contentsOf: data)
@@ -486,6 +493,8 @@ final class Engine: ObservableObject {
     func click(stack: Int) { send(["t": "stack", "id": stack]) }
     func pay(mana: String) { send(["t": "mana", "color": mana]) }
     func undo() { send(["t": "undo"]) }
+    /// Every creature that can attack does, at whoever the attack is aimed at (Forge's Alpha Strike).
+    func attackAll() { send(["t": "attackAll"]) }
     // MARK: my decks
 
     /// Asks the engine to read a decklist and check it. commanders: the user's pick when the list names none.

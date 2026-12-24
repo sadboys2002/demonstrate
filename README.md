@@ -461,10 +461,27 @@ with given choices, written there with `defaults write <name> lobby.human ...`).
   default, off in a run with a test hook) passes priority for you, at a stop or with something on the stack, when
   nothing you could play or activate is lit: Forge's own "auto-pass if no actions", the scan behind the highlights.
   Mana abilities do not count. Declaring attackers and blockers is asked only when you have a creature that can.
-- **Reading cards:** a click shows a card in the side pane (hovering does not, so the pane holds still while the
-  pointer crosses the table); a lit card is played, tapped or chosen by the same click. "Show in side pane" on a
-  card's right-click menu shows it without using it. In your hand, the card under the pointer is shown whole above
-  the hand, so it can be read without clicking it.
+- **Reading cards:** rest the pointer on any card for a moment and the whole card shows beside it, with its power,
+  toughness, counters and damage as they are now; in your hand it shows at once, above the hand, and with Shift held
+  it shows at once anywhere (`CardPreview.swift`; Settings > Cards turns it off). A click shows a card in the side pane;
+  a lit card is played, tapped or chosen by the same click. "Show in side pane" on a card's right-click menu shows it
+  without using it.
+- **Keys** (`GameKeys.swift`): Return or Space is OK, Escape is Cancel, Shift-Return passes until the end of the turn,
+  Z undoes, A attacks with everything while you declare attackers, the left and right arrows walk your hand (Return
+  plays the card, Escape lets go), 1 to 9 pick a row in a list of choices, and ? lists them.
+- **Piles** (`Piles.swift`): permanents that are the same in every way that shows (name, tapped, counters, combat, how
+  the prompt lights them, nothing attached) are one pile with a count, "×12". A click uses the top one. Settings >
+  Table turns it off.
+- **Dialogs:** hold Option, or press the eye in the dialog's corner, and it fades so the table shows; with Option held
+  the pointer reaches the cards under it. A list of more than ten cards (a library search) is sorted by kind, cost
+  and name and has a filter field.
+- **Between your turns** (`Recap.swift`): when the turn comes back to you, a strip above your hand says what changed
+  since your turn ended (what each opponent cast and put on the table, life totals, what you lost); it goes at your
+  first action. An opponent the game is waiting for has a pulsing dot, and "thinking…" after three seconds. With
+  the app in the background, the Dock icon gets a mark and bounces once when the game waits for you.
+- **The log** sets each turn off with a rule, marks the lines about you, and shows a card the table knows when the
+  pointer rests on a line that names it; "Everything / About me" above it filters. Graveyard and exile lists are
+  newest first, and their count lights up when a card arrives.
 
 ## Tests
 
