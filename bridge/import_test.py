@@ -176,6 +176,7 @@ def play(b, human, ai, expect_mine, seat=0):
     b.state = None
     b.send({"t": "start", "human": human, "ai": ai, "seed": 7})
     def going(s):
+        if not any(p["id"] == s["me"] for p in s["players"]): return False   # the first snapshot can come before the players
         p = b.me() if seat == 0 else b.opp(seat - 1)
         return s["turn"] >= 1 and {c["name"] for c in p["commanders"]} == expect_mine
     try:

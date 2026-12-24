@@ -1,0 +1,48 @@
+{
+ "experiments": [
+  {
+   "name": "scale-1",
+   "lineup": [
+    "Default:broad",
+    "Default:max"
+   ],
+   "games": 40,
+   "shards": 5,
+   "seed": 77,
+   "timeScale": 1
+  },
+  {
+   "name": "scale-1-5",
+   "lineup": [
+    "Default:broad",
+    "Default:max"
+   ],
+   "games": 40,
+   "shards": 5,
+   "seed": 77,
+   "timeScale": 1.5
+  },
+  {
+   "name": "scale-2",
+   "lineup": [
+    "Default:broad",
+    "Default:max"
+   ],
+   "games": 40,
+   "shards": 5,
+   "seed": 77,
+   "timeScale": 2
+  },
+  {
+   "name": "scale-3",
+   "lineup": [
+    "Default:broad",
+    "Default:max"
+   ],
+   "games": 40,
+   "shards": 5,
+   "seed": 77,
+   "timeScale": 3
+  }
+ ]
+}

@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""The AI lab without its dashboard, for machines that come and go (GitHub Actions, a cloud container).
+
+    run.py plan REQUEST.json                    the shards of a request, as a GitHub Actions matrix
+    run.py play REQUEST.json NAME SHARD -o DIR  play one shard; writes DIR/NAME-SHARD.json
+    run.py report FILE.json ...                 add the shards up
+
+A request is {"experiments": [{"name", "lineup": ["Default:broad", "Default:max"], "games", "shards", "pool", "seed",
+"timeScale", "timeout"}]}. Two seats play one on one, four a full table. "pool" is "b3" (the stopgap bracket 3 pool that
+can be rebuilt from this repository: the B3 decks in decks/ and the precons with one to three Game Changers), "precons"
+or "all". Each shard has its own seed and plays whole deals, one game at a time: the AI's look-ahead is limited by the
+clock, so games that share a machine think less. "timeScale" multiplies those limits, to give a slower machine as many
+look-ahead samples a turn as the Mac. Results of different time scales or machines are not added up."""
+import argparse, glob, json, os, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import server
+
+ENDED = ("ok", "draw", "timeout", "error", "crash")
+
+
+def experiments(path):
+    out = {}
+    for e in json.load(open(path))["experiments"]:
+        e = {"shards": 1, "pool": "b3", "seed": 1, "timeScale": 1, "timeout": 900, **e}
+        if e["name"] in out or not e["name"].replace("-", "").isalnum():
+            raise SystemExit(f"experiment names are unique, letters, digits and -: {e['name']}")
+        seats = len(e["lineup"])
+        if e["games"] % (seats * e["shards"]):
+            raise SystemExit(f"{e['name']}: games must divide into whole deals of {seats} in {e['shards']} shards")
+        out[e["name"]] = e
+    return out
+
+
+def pool(name):
+    precons = sorted(f[:-4] for f in os.listdir(server.PRECON_DIR) if f.endswith(".dck"))
+    b3 = sorted(glob.glob(os.path.join(server.ROOT, "decks", "*[[]B3[]].dck")))
+    if name == "b3":
+        return b3 + [p for p in precons if 1 <= len(server.game_changers(p)) <= 3]
+    if name == "precons":
+        return precons
+    if name == "all":
+        return sorted(glob.glob(os.path.join(server.ROOT, "decks", "*.dck"))) + precons
+    raise SystemExit(f"unknown pool {name}")
+
+
+def play(e, shard, out):
+    os.makedirs(server.RUN, exist_ok=True)
+    lab = server.Lab(server.DB(os.path.join(server.RUN, f"cloud-{e['name']}-{shard}.db")), 2560, float(e["timeScale"]))
+    lineup = [dict(zip(("profile", "search"), s.split(":"))) for s in e["lineup"]]
+    deals = e["games"] // len(lineup) // e["shards"]
+    if not lab.db.one("SELECT id FROM experiments"):   # else carry on where a stopped run left off
+        lab.create_experiment({"name": e["name"], "lineup": lineup, "deals": deals, "seed": e["seed"] * 1000 + shard,
+                               "timeout": e["timeout"], "decks": pool(e["pool"])})
+    lab.set_target(1)
+    said = 0
+    try:
+        while True:
+            time.sleep(2)
+            games = lab.db.q("SELECT * FROM games WHERE status!='running' ORDER BY slot")
+            for g in games[said:]:
+                print(f"game {len(games)}/{deals * len(lineup)}: {g['status']}, {g['turns']} turns, {(g['ms'] or 0) / 1000:.0f} s", flush=True)
+            if len(games) != said:
+                said = len(games)
+                write(e, shard, games, out)
+            if lab.db.one("SELECT id FROM experiments WHERE status='done'"):
+                return
+            if lab.alert:
+                raise SystemExit(lab.alert)
+    finally:
+        with lab.lock:
+            for w in lab.workers.values():
+                w.retire = True
+                w.kill()
+
+
+def write(e, shard, games, out):
+    rows = []
+    for g in games:
+        d = json.loads(g["detail"] or "{}")
+        n = len(e["lineup"])
+        specs = [e["lineup"][(s + g["rot"]) % n] for s in range(n)]
+        rows.append({"shard": shard, "slot": g["slot"], "seed": g["seed"], "decks": [server.deck_name(x) for x in json.loads(g["decks"])],
+                     "specs": specs, "status": g["status"], "winner": g["winner"], "turns": g["turns"], "ms": g["ms"],
+                     "error": d.get("error"), "mcFailures": d.get("mcFailures"), "seats": d.get("seats") or []})
+    os.makedirs(out, exist_ok=True)
+    tmp = os.path.join(out, "part.tmp")
+    with open(tmp, "w") as f:
+        json.dump({"experiment": e, "shard": shard, "engine": server.engine_fingerprint(), "games": rows}, f)
+    os.replace(tmp, os.path.join(out, f"{e['name']}-{shard}.json"))
+
+
+def report(files):
+    """One line per experiment and AI, then every game that did not end normally."""
+    groups = {}
+    for f in files:
+        d = json.load(open(f))
+        groups.setdefault((d["experiment"]["name"], d["engine"]), (d["experiment"], []))[1].extend(d["games"])
+    lines = []
+    for (name, engine), (e, games) in sorted(groups.items()):
+        count = {s: sum(g["status"] == s for g in games) for s in ENDED}
+        ok = [g for g in games if g["status"] == "ok"]
+        lines.append(f"{name}: {len(games)} of {e['games']} games, " + ", ".join(f"{n} {s}" for s, n in count.items() if n)
+                     + f"; time scale {e['timeScale']}, engine {engine}"
+                     + (f"; {sum(g['turns'] for g in ok) / len(ok):.0f} turns, {sum(g['ms'] for g in ok) / len(ok) / 1000:.0f} s a game" if ok else ""))
+        for spec in dict.fromkeys(e["lineup"]):
+            seats = [(g, i) for g in ok for i, s in enumerate(g["specs"]) if s == spec]
+            wins = sum(g["winner"] == i for g, i in seats)
+            own = sum(g["seats"][i]["ownTurns"] for g, i in seats)
+            if not own:
+                continue
+            lo, hi = server.wilson(wins, len(seats))
+            lines.append(f"  {spec}: won {wins} of {len(seats)} ({wins / len(seats):.0%}, 95% range {lo:.0%} to {hi:.0%}; even is {1 / len(e['lineup']):.0%}), "
+                         f"{sum(g['seats'][i]['turnMs'] for g, i in seats) / own / 1000:.2f} s and "
+                         f"{sum(g['seats'][i]['rollouts'] for g, i in seats) / own:.1f} samples an own turn")
+        for g in games:
+            if g["status"] not in ("ok", "draw"):
+                lines.append(f"  {g['status'].upper()} shard {g['shard']} game {g['slot']} seed {g['seed']}, turn {g['turns']}, {' / '.join(g['decks'])}: {g['error'] or ''}")
+        failures = sum(g["mcFailures"] or 0 for g in games)
+        if failures:
+            lines.append(f"  look-ahead errors: {failures}")
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("plan").add_argument("request")
+    p = sub.add_parser("play")
+    p.add_argument("request"); p.add_argument("name"); p.add_argument("shard", type=int); p.add_argument("-o", "--out", default=os.path.join(server.RUN, "cloud"))
+    sub.add_parser("report").add_argument("files", nargs="+")
+    a = ap.parse_args()
+    if a.cmd == "plan":
+        print(json.dumps({"include": [{"name": e["name"], "shard": s} for e in experiments(a.request).values() for s in range(e["shards"])]}))
+    elif a.cmd == "play":
+        play(experiments(a.request)[a.name], a.shard, a.out)
+    else:
+        print(report(a.files))
+
+
+if __name__ == "__main__":
+    main()

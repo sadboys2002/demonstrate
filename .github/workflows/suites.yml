@@ -1,0 +1,32 @@
+# The test suites that need no Mac app (see "Tests" in README.md), after a push that can change what they check.
+name: Test suites
+on:
+  push:
+    paths: ["bridge/**", "patches/**", "decks/**", "lab/cloud/setup.sh", ".github/workflows/suites.yml", ".github/actions/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: suites-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  suites:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: rules, suites: "setup_test combat_test engine_test altwin_test energy_test cantlose_test losses_test"}
+          - {name: ai, suites: "wins_test defence_test skill_test table_test resources_test"}
+          - {name: play, suites: "play_test lifegain_test manapool_test remaining_test"}
+          - {name: decks, suites: "import_test draft_test planechase_test"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/forge
+      - run: lab/cloud/suites.sh ${{ matrix.suites }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: suites-${{ matrix.name }}
+          path: build/suites/

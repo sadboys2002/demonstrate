@@ -44,7 +44,7 @@ import forge.util.MyRandom;
  * AI-only games for the AI lab (lab/server.py): boots Forge once, then plays one four-player Commander game per
  * "play" command and answers with the result. Every seat is a Forge AI with its own profile and search mode.
  *
- *   lab -> worker: {"t":"play","id":N,"seed":S,"timeout":secs,"log":"<file>",
+ *   lab -> worker: {"t":"play","id":N,"seed":S,"timeout":secs,"log":"<file>","timeScale":1.0,
  *                   "seats":[{"deck":"<precon or .dck path>","profile":"Default","search":"max"|"broad"|"profile"|"off"} x4]}
  *                  {"t":"quit"}
  *   worker -> lab: {"t":"ready","decks":[...],"profiles":[...]}
@@ -55,6 +55,8 @@ import forge.util.MyRandom;
  * Search modes: "max" is what the app does on a desktop (every profile raised to Forge's maximum look-ahead),
  * "broad" is the app's Normal (the profile's sizes plus the attack search and broad discovery), "profile" uses the
  * look-ahead sizes written in the profile, "off" is the plain heuristic AI.
+ * "timeScale" multiplies the AI timeout; the lab multiplies the look-ahead's own limits in the profiles it hands over.
+ * A seat's "rollouts" are the look-ahead samples played during its own turns (whoever decided them).
  * After a timeout the game thread cannot be stopped, so the worker reports and exits; the lab starts a new one.
  */
 public final class SimWorker {
@@ -126,6 +128,8 @@ public final class SimWorker {
         final long[] turnNanos;
         final int[] ownTurns;
         final int[] lostTurn;
+        final int[] rollouts;
+        int rolloutMark;
         volatile int turn;
         int current = -1;
         long turnStart;
@@ -137,6 +141,7 @@ public final class SimWorker {
             turnNanos = new long[seats.size()];
             ownTurns = new int[seats.size()];
             lostTurn = new int[seats.size()];
+            rollouts = new int[seats.size()];
         }
 
         @Subscribe
@@ -148,6 +153,7 @@ public final class SimWorker {
             closeTurn(now);
             current = seats.indexOf(game.getPlayer(tb.turnOwner()));
             turnStart = now;
+            rolloutMark = FlatMonteCarloPicker.getTotalRollouts();
             if (current >= 0) {
                 ownTurns[current]++;
             }
@@ -163,6 +169,7 @@ public final class SimWorker {
         void closeTurn(long now) {
             if (current >= 0) {
                 turnNanos[current] += now - turnStart;
+                rollouts[current] += FlatMonteCarloPicker.getTotalRollouts() - rolloutMark;
                 current = -1;
             }
         }
@@ -205,7 +212,8 @@ public final class SimWorker {
             Match match = new Match(rules, regs, "AI lab");
             game = match.createGame();
             game.setNoGUIUser();
-            game.AI_TIMEOUT = FModel.getPreferences().getPrefInt(FPref.MATCH_AI_TIMEOUT);
+            double timeScale = cmd.has("timeScale") ? cmd.get("timeScale").getAsDouble() : 1;
+            game.AI_TIMEOUT = (int) Math.ceil(FModel.getPreferences().getPrefInt(FPref.MATCH_AI_TIMEOUT) * timeScale);
             game.AI_FLAT_MONTE_CARLO = true;
             game.AI_FLAT_MONTE_CARLO_MAX = false;
             game.AI_FLAT_MONTE_CARLO_LITE = false;
@@ -274,6 +282,7 @@ public final class SimWorker {
                 o.addProperty("life", p.getLife());
                 o.addProperty("ownTurns", tracker.ownTurns[i]);
                 o.addProperty("turnMs", tracker.turnNanos[i] / 1_000_000L);
+                o.addProperty("rollouts", tracker.rollouts[i]);
                 o.addProperty("mulligans", p.getStats().getMulliganCount());
                 out.add(o);
             }
