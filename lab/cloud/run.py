@@ -61,8 +61,10 @@ def play(e, shard, out):
             for g in games[said:]:
                 print(f"game {len(games)}/{deals * len(lineup)}: {g['status']}, {g['turns']} turns, {(g['ms'] or 0) / 1000:.0f} s", flush=True)
             if len(games) != said:
+                rows = write(e, shard, games, out)
+                for r in rows[said:]:   # the whole result in the log too, where it can be read without the artifact
+                    print("RESULT " + json.dumps({"exp": e["name"], **r}), flush=True)
                 said = len(games)
-                write(e, shard, games, out)
             if lab.db.one("SELECT id FROM experiments WHERE status='done'"):
                 print(report([os.path.join(out, f"{e['name']}-{shard}.json")]), flush=True)
                 return
@@ -89,6 +91,7 @@ def write(e, shard, games, out):
     with open(tmp, "w") as f:
         json.dump({"experiment": e, "shard": shard, "engine": server.engine_fingerprint(), "games": rows}, f)
     os.replace(tmp, os.path.join(out, f"{e['name']}-{shard}.json"))
+    return rows
 
 
 def report(files):
