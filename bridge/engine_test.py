@@ -3,7 +3,7 @@
 opponent takes one turn and I only pass: two "you may" triggers that answer each other (A1), Guardian Archon's
 "protection from the chosen player" in the AI's pump check (A2), a token copy of Sewer Nemesis in the look-ahead's copy
 of the game (A3), goaded creatures in the AI's attack (A4), a board full of Slivers with their triggers on the stack
-(A5) and Mind Grind's "X can't be 0" (A6). Besides the board, each test reads what the engine wrote to its log during
+(A5), Mind Grind's "X can't be 0" (A6) and Eon Frolicker's protection from one player while another attacks (A17). Besides the board, each test reads what the engine wrote to its log during
 the turn. usage: engine_test.py [name ...]   (no names = all)"""
 import os, re, sys, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -180,8 +180,45 @@ def t_mind_grind(b):
         if bf == lands: check(cast, "with eight lands it was cast")
 
 
+def t_player_protection(b):
+    print("== A17: Eon Frolicker gives me protection from opponent 1; the other opponents attack")
+    for think in (False, True):
+        my_main(b)
+        lines = ["turn=5", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true",
+                 "p0life=40", "p1life=40", "p2life=40", "p3life=40",
+                 "p0battlefield=Island;Island;Island;Island", "p0hand=Eon Frolicker",
+                 "p1battlefield=Forest;Hill Giant", "p1hand=", "p2battlefield=Forest;Craw Wurm;Hill Giant", "p2hand=",
+                 "p3battlefield=Forest;Craw Wurm", "p3hand="] + [f"p{i}library={LIB}" for i in range(4)]
+        cmd = {"t": "setup", "lines": lines}
+        if not think: cmd["ai"] = "rules"
+        b.send(cmd)
+        b.wait(lambda s: any(c["name"] == "Eon Frolicker" for c in b.me()["hand"]) and s["prompt"]["okEnabled"], "the board", 20)
+        b.settle(0.4)
+        b.log.clear(); mark = err_mark(); crashes = check.failed
+        me, one, two = b.state["me"], b.opp(0)["id"], b.opp(1)["id"]
+        click(b, hand(b, "Eon Frolicker")); pay(b, auto=True)
+        b.wait(lambda s: one in s["prompt"]["selectablePlayers"], "the trigger's target", 20, idle_ok=True)
+        b.send({"t": "player", "id": one}); b.settle(0.5)
+        pass_until_empty(b)
+        check(len(named(b.me(), "Eon Frolicker")) == 1, "Eon Frolicker is in play, its trigger aimed at opponent 1")
+        b.send({"t": "endTurn"})
+        turns = []   # whose turns were played, in order
+        def back(s):
+            if not turns or turns[-1] != (s["turn"], s["activePlayer"]): turns.append((s["turn"], s["activePlayer"]))
+            return s["gameOver"] or check.failed > crashes or (s["activePlayer"] == me and s["turn"] > 5)
+        b.wait(back, "my next turn", 120, idle_ok=True)
+        b.settle(0.5)
+        bad = [l for l in err_since(mark).splitlines() if "NullPointerException" in l]
+        order = [p for _, p in turns if p != me]
+        attacks = [l for l in b.log if l.startswith("COMBAT") and "to attack" in l]
+        print(f"   {'look-ahead' if think else 'fixed rules'}:", *(l[:120] for l in attacks), sep="\n      ")
+        check(not bad, f"no error in the engine log ({len(bad)}{': ' + bad[0][:150] if bad else ''})")
+        check(order.count(one) == 2 and two in order and b.state["activePlayer"] == me, "opponent 1 had the extra turn, and the round came back to me")
+        check(any(l.startswith(f"COMBAT: {b.opp(1)['name']} ") for l in attacks), "opponent 2, who is not the one named, attacked")
+
+
 TESTS = {f.__name__[2:]: f for f in [t_optional_loop, t_optional_loop_thinking, t_guardian_archon, t_sewer_nemesis_copy, t_forced_attackers,
-                                     t_mind_grind, t_sliver_turn]}
+                                     t_mind_grind, t_player_protection, t_sliver_turn]}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
