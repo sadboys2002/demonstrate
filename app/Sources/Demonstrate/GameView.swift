@@ -25,6 +25,7 @@ struct GameView: View {
                     MyBoard(state: state, me: me)
                         .frame(maxHeight: .infinity)
                     OffBoardSelectables(state: state)
+                    RecapStrip()
                     HandView(me: me)
                 }
             }
@@ -82,6 +83,12 @@ struct PlayerHeader: View {
     private var canBeAttacked: Bool { state.declaringAttackers && player.id != state.me && !player.lost }
     private var incoming: Int { state.combat.filter { $0.defenderPlayer == player.id }.count }
     private var edge: Color { attackTarget ? Theme.danger : picked ? Theme.chosen : selectable || canBeAttacked ? Theme.selectable : .clear }
+    /// The game is asking me something: no opponent is "thinking", whatever the priority flags say.
+    private var waitingForMe: Bool {
+        let p = state.prompt
+        return !engine.asks.isEmpty || state.mePlayer?.hasPriority == true || !p.selectableCards.isEmpty || !p.selectablePlayers.isEmpty
+            || !p.selectableStack.isEmpty || state.declaringAttackers || state.declaringBlockers
+    }
     /// Commander damage this player has taken, one entry per dealing commander.
     private var commanderDamageToMe: [CommanderDamage] { state.commanderDamage(to: player) }
 
@@ -118,7 +125,11 @@ struct PlayerHeader: View {
                             .background(Capsule().fill(Theme.accent))
                     }
                     if player.hasPriority {
-                        Circle().fill(Theme.selectable).frame(width: Metric.size("seat.priorityDot", 7), height: Metric.size("seat.priorityDot", 7)).help("Has priority")
+                        if player.ai, !player.lost, !state.gameOver, !waitingForMe {
+                            ThinkingMark()
+                        } else {
+                            Circle().fill(Theme.selectable).frame(width: Metric.size("seat.priorityDot", 7), height: Metric.size("seat.priorityDot", 7)).help("Has priority")
+                        }
                     }
                     if player.lost && state.lossLabel(player) == nil {
                         Text("OUT").font(.system(size: Metric.font("seat.badge", 10), weight: .heavy)).foregroundStyle(Theme.danger)
@@ -223,6 +234,38 @@ struct PlayerHeader: View {
         .contentShape(Rectangle())
         .onTapGesture { engine.click(player: player.id) }
         .accessibilityLabel(Text("\(player.name), \(player.life) life"))
+    }
+}
+
+/// The priority dot of an opponent the game is waiting for: it pulses, and after a few seconds says "thinking…", so a
+/// pause has a reason. It starts over each time priority comes to that player.
+struct ThinkingMark: View {
+    @ObservedObject private var anim = Animations.shared
+    @State private var dim = false
+    @State private var long = false
+
+    var body: some View {
+        HStack(spacing: Metric.space("seat.thinking", 4)) {
+            Circle().fill(Theme.selectable)
+                .frame(width: Metric.size("seat.priorityDot", 7), height: Metric.size("seat.priorityDot", 7))
+                .opacity(dim ? 0.3 : 1)
+            if long {
+                Text("thinking…").font(.system(size: Metric.font("seat.thinking", 11), weight: .medium)).foregroundStyle(Theme.selectable)
+                    .lineLimit(1).fixedSize()
+                    .transition(.opacity)
+            }
+        }
+        .help("Has priority")
+        .accessibilityLabel(Text(long ? "Thinking" : "Has priority"))
+        .onAppear {
+            if anim.enabled {
+                withAnimation(.easeInOut(duration: Metric.time("seat.thinking.pulse", 0.7)).repeatForever(autoreverses: true)) { dim = true }
+            }
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: UInt64(Metric.time("seat.thinking.after", 3) * 1_000_000_000))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { long = true } }
+        }
     }
 }
 
@@ -427,6 +470,7 @@ struct ZoneButton: View {
     let icon: String
     let cards: [Card]
     @State private var open = false
+    @State private var arrived = false
     @EnvironmentObject var engine: Engine
 
     var body: some View {
@@ -434,19 +478,31 @@ struct ZoneButton: View {
             open.toggle()
         } label: {
             Label("\(cards.count)", systemImage: icon)
+                // a card has just arrived: the count lights up for a moment
+                .foregroundStyle(arrived ? Theme.accentInk : Theme.ink.opacity(0.8))
+                .scaleEffect(arrived ? 1.25 : 1)
         }
         .buttonStyle(.plain)
         .disabled(cards.isEmpty)
-        .help(title)
+        .help("\(title), newest first")
+        .onChange(of: cards.count) { was, now in
+            guard now > was else { return }
+            withAnimation(.spring(response: Metric.time("zone.arrive.response", 0.25), dampingFraction: 0.5)) { arrived = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Metric.time("zone.arrive.hold", 0.9)) {
+                withAnimation(.easeOut(duration: 0.3)) { arrived = false }
+            }
+        }
         .popover(isPresented: $open) {
             ScrollView {
                 FlowLayout(spacing: Metric.space("zone.cards", 6)) {
-                    ForEach(cards) { CardTile(card: $0) }
+                    // the engine lists a zone oldest first; what just went there is what is looked for
+                    ForEach(cards.reversed()) { CardTile(card: $0) }
                 }
                 .padding(Metric.space("zone.inset", 10))
             }
             .frame(width: Metric.size("zone.width", 420), height: Metric.size("zone.height", 260))
             .background(Theme.panel)
+            .environment(\.previewSpace, nil)   // a popover is its own small window: no room for a whole card
             .onAppear { engine.popovers += 1 }
             .onDisappear { engine.popovers -= 1 }
             .onExitCommand { open = false }
@@ -459,6 +515,7 @@ struct ZoneButton: View {
 struct Battlefield: View {
     @EnvironmentObject var engine: Engine
     @ObservedObject private var tiles = TileSettings.shared
+    @AppStorage("pilePermanents") private var pile = true
     let cards: [Card]
     /// Keep all three rows at card height even when empty (my own board), so cards do not jump between rows' places.
     var fixedRows = false
@@ -473,7 +530,14 @@ struct Battlefield: View {
                             Rectangle().fill(Theme.panelEdge.opacity(0.6)).frame(height: Metric.size("board.divider", 1))
                         }
                         FlowLayout(spacing: Metric.space("board.cards", 5)) {
-                            ForEach(rows[i]) { CardStack(card: $0, attached: attached[$0.id] ?? []) }
+                            // the same permanent many times over is one pile with a count (Piles)
+                            ForEach(pile ? Piles.group(rows[i], attached: attached, state: engine.state) : rows[i].map { [$0] }, id: \.first!.id) { cards in
+                                if cards.count > 1 {
+                                    PileView(cards: cards)
+                                } else {
+                                    CardStack(card: cards[0], attached: attached[cards[0].id] ?? [])
+                                }
+                            }
                         }
                         .frame(maxWidth: .infinity, minHeight: fixedRows ? tiles.style.size(large: false).height : 0, alignment: .topLeading)
                     }
@@ -584,40 +648,27 @@ struct MyBoard: View {
 }
 
 struct HandView: View {
+    @EnvironmentObject var engine: Engine
     @ObservedObject private var tiles = TileSettings.shared
     let me: PlayerState
-    /// The card the pointer is on: shown whole above the hand.
-    @State private var hovered: Int?
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Metric.space("hand.cards", 6)) {
-                ForEach(me.hand) { card in
-                    CardTile(card: card, large: true)
-                        .onHover { inside in
-                            if inside { hovered = card.id } else if hovered == card.id { hovered = nil }
-                        }
-                        .anchorPreference(key: HandHoverKey.self, value: .bounds) { hovered == card.id ? $0 : nil }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: Metric.space("hand.cards", 6)) {
+                    // the card under the pointer is shown whole above the hand, at once (CardPreview)
+                    ForEach(me.hand) { CardTile(card: $0, large: true, preview: .instant).id($0.id) }
                 }
+                .padding(.horizontal, Metric.space("hand.x", 4))
+                .padding(.vertical, Metric.space("hand.y", 6))
             }
-            .padding(.horizontal, Metric.space("hand.x", 4))
-            .padding(.vertical, Metric.space("hand.y", 6))
+            // the arrow keys walk the hand (GameKeys): keep the card they are on in view
+            .onChange(of: engine.handCursor) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
         }
         .frame(height: tiles.style.size(large: true).height + Metric.size("hand.chrome", 18))
         .background(RoundedRectangle(cornerRadius: Metric.radius("hand.corner", 10)).fill(Theme.shade(.soft)))
-        // drawn outside the scroll view, which would cut it off; kept inside the hand's width so the sidebar does not cover it
-        .overlayPreferenceValue(HandHoverKey.self) { anchor in
-            GeometryReader { geo in
-                if let anchor, let card = me.hand.first(where: { $0.id == hovered }) {
-                    let r = geo[anchor]
-                    let half = HandPreview.width / 2
-                    HandPreview(card: card)
-                        .position(x: min(max(r.midX, half), max(geo.size.width - half, half)),
-                                  y: r.minY - HandPreview.height / 2 - Metric.size("handPreview.gap", 8))
-                }
-            }
-            .allowsHitTesting(false)
-        }
     }
 }
 
@@ -745,6 +796,7 @@ struct Sidebar: View {
                 }
             }
             SideCard(title: "Log") { LogView() }
+                .overlay(alignment: .topTrailing) { LogFilterButton().padding(Metric.space("sidebar.cardInset", 12)) }
                 .frame(maxHeight: .infinity)
         }
         .padding(Metric.space("sidebar.inset", 10))
@@ -1018,8 +1070,9 @@ struct PromptView: View {
                         if (prompt.autoAnswers ?? 0) > 0 {
                             Button("Ask about optional abilities again") { engine.askAgain() }
                         }
-                        Button("Pass until end of turn") { engine.endTurn() }
-                        Button("Undo last action") { engine.undo() }
+                        Button("Pass until end of turn  (⇧ Return)") { engine.endTurn() }
+                        Button("Undo last action  (Z)") { engine.undo() }
+                        Button("Keys  (?)") { engine.showingKeys = true }
                         Button("Report a problem…") { engine.reportProblem() }
                         Button("Concede game…", role: .destructive) { engine.confirmingConcede = true }
                     } label: {
@@ -1057,25 +1110,93 @@ extension PromptView {
 
 struct LogView: View {
     @EnvironmentObject var engine: Engine
+    @AppStorage("log.onlyMine") private var onlyMine = false
 
     var body: some View {
+        // the cards the table shows, longest name first: a line that names one shows it under the pointer
+        let known = Self.known(engine.state)
+        let entries = engine.log.filter { $0.type != "PHASE" && $0.type != "MANA" && (!onlyMine || $0.type == "TURN" || Self.touchesMe($0.text)) }
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metric.space("log.rows", 3)) {
-                    ForEach(engine.log.filter { $0.type != "PHASE" && $0.type != "MANA" }) { entry in
-                        Text(Card.plain(entry.text))
-                            .font(.system(size: Metric.font("log.entry", 11)))
-                            .foregroundStyle(entry.type == "TURN" ? Theme.accentInk : Theme.dim)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .id(entry.id)
+                    ForEach(entries) { entry in
+                        LogRow(entry: entry, first: entry.id == entries.first?.id, known: known).id(entry.id)
                     }
                 }
             }
             .onChange(of: engine.log.count) { _, _ in
-                if let last = engine.log.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                if let last = entries.last { proxy.scrollTo(last.id, anchor: .bottom) }
             }
         }
         .frame(maxHeight: .infinity)
+    }
+
+    /// "You", "Your", "you" or "your" as a word: the line is about me or something of mine.
+    static func touchesMe(_ text: String) -> Bool {
+        text.range(of: #"\b[Yy]ou(r|rs)?\b"#, options: .regularExpression) != nil
+    }
+
+    static func known(_ state: GameState?) -> [Card] {
+        guard let state else { return [] }
+        var byName: [String: Card] = [:]
+        for p in state.players {
+            for zone in [p.battlefield, p.command, p.hand, p.graveyard, p.exile] {
+                for c in zone where !c.faceDown && c.name.count > 2 && byName[c.name] == nil { byName[c.name] = c }
+            }
+        }
+        return byName.values.sorted { $0.name.count > $1.name.count }
+    }
+}
+
+/// One line of the log. A turn's first line is set off by a rule; a line about me has a mark in the accent and is
+/// brighter; a line that names a card the table shows gives that card when the pointer rests on it.
+private struct LogRow: View {
+    let entry: LogEntry
+    let first: Bool
+    let known: [Card]
+
+    var body: some View {
+        let text = Card.plain(entry.text)
+        if entry.type == "TURN" {
+            VStack(alignment: .leading, spacing: Metric.space("log.turn", 4)) {
+                if !first { Rectangle().fill(Theme.wash(.soft)).frame(height: Metric.border("panelEdge", 1)) }
+                Text(text).font(.system(size: Metric.font("log.entry", 11), weight: .bold)).foregroundStyle(Theme.accentInk)
+            }
+            .padding(.top, first ? 0 : Metric.space("log.turnTop", 5))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            let mine = LogView.touchesMe(text)
+            let card = known.first { text.contains($0.name) }
+            HStack(alignment: .top, spacing: Metric.space("log.mark", 5)) {
+                Capsule().fill(mine ? Theme.accentInk : Color.clear).frame(width: Metric.size("log.mark", 2))
+                Text(text)
+                    .font(.system(size: Metric.font("log.entry", 11)))
+                    .foregroundStyle(mine ? Theme.ink.opacity(0.9) : Theme.dim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .contentShape(Rectangle())
+            .modifier(PreviewOnHover(card: card ?? LogRow.none, mode: card == nil ? .none : .rest))
+        }
+    }
+
+    /// Stands in where a line names no card (the modifier is told not to show it).
+    private static let none = Card(id: -1, name: "", type: "", cost: "", text: "", faceDown: true, tapped: false, sick: false, token: false,
+                                   commander: false, attacking: false, blocking: false, damage: 0, counters: [:])
+}
+
+/// Above the log: all of it, or only the lines about me.
+struct LogFilterButton: View {
+    @AppStorage("log.onlyMine") private var onlyMine = false
+
+    var body: some View {
+        Button { onlyMine.toggle() } label: {
+            Text(onlyMine ? "About me" : "Everything")
+                .font(.system(size: Metric.font("log.filter", 11), weight: .medium))
+                .foregroundStyle(onlyMine ? Theme.accentInk : Theme.dim)
+        }
+        .buttonStyle(.plain)
+        .help(onlyMine ? "The log shows only lines about you and yours. Click for everything." : "The log shows everything. Click for only the lines about you and yours.")
     }
 }
 

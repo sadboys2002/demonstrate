@@ -59,6 +59,9 @@ struct DemonstrateApp: App {
                     DebugPilot.shared.attach(engine)
                     Emotes.shared.attach(engine)
                     Animations.shared.attach(engine)
+                    GameKeys.shared.attach(engine)
+                    Recap.shared.attach(engine)
+                    Attention.shared.attach(engine)
                     GameStats.shared.attach(engine)
                     GameSummaryTracker.shared.attach(engine)
                 }
@@ -71,6 +74,8 @@ struct DemonstrateApp: App {
                     .disabled(!engine.canAct)
                 Button("Undo Last Action") { engine.undo() }
                     .disabled(!engine.canAct)
+                Button("Keyboard Shortcuts") { engine.showingKeys = true }
+                    .disabled(engine.status != .playing)
                 Divider()
                 Button("Concede Game…") { engine.confirmingConcede = true }
                     .disabled(!engine.canAct)
@@ -154,8 +159,12 @@ struct RootView: View {
             } else if engine.status == .playing, engine.state?.mePlayer?.lost == true, !engine.watching {
                 EliminatedOverlay()
             }
+            if engine.showingKeys, engine.status == .playing { KeysOverlay() }
             TokenNotice()
+            CardPreviewLayer()
         }
+        .coordinateSpace(name: "root")
+        .environment(\.previewSpace, "root")
         .onAppear {
             let env = ProcessInfo.processInfo.environment
             if env["DEMONSTRATE_TUNE"] != nil { openWindow(id: "tuning") }
@@ -877,6 +886,23 @@ final class DebugPilot {
         } else if let path = step["emotes"] as? String {
             let list = Emotes.shared.history.map { [$0.player, $0.emoji] as [Any] }
             if let data = try? JSONSerialization.data(withJSONObject: list) { try? data.write(to: URL(fileURLWithPath: path)) }
+        } else if let key = step["key"] as? String {
+            // a key of the game, as if pressed (GameKeys): "space", "right", "shift-return", "z", "a", "?"...
+            GameKeys.press(key, engine)
+        } else if let name = step["hover"] as? String {
+            // as if the pointer rested on that card: its preview shows (CardPreview); "" lets go
+            engine.debugHover = owner(step["of"] as? Int ?? 0).map { $0.battlefield + $0.hand + $0.command }?.first { $0.name == name }?.id
+        } else if let path = step["piles"] as? String, let s {
+            // each player's battlefield as the table piles it, and the keys' state: [["Forest ×3", "Island"], ...]
+            let fields = s.players.map { p -> [String] in
+                let attached = Dictionary(grouping: s.players.flatMap(\.battlefield).filter { $0.attachedTo != nil }, by: { $0.attachedTo! })
+                let free = p.battlefield.filter { $0.attachedTo == nil }
+                return Piles.group(free, attached: attached, state: s).map { "\($0[0].name)\($0[0].tapped ? " (tapped)" : "")\($0.count > 1 ? " ×\($0.count)" : "")" }
+            }
+            let out: [String: Any] = ["piles": fields, "cursor": s.mePlayer?.hand.first { $0.id == engine.handCursor }?.name ?? "",
+                                      "preview": CardPreview.shared.showing?.card.name ?? "", "keys": engine.showingKeys,
+                                      "recap": Recap.shared.parts.map { "\($0.who): \($0.text)" }, "recaps": Recap.shared.history]
+            if let data = try? JSONSerialization.data(withJSONObject: out) { try? data.write(to: URL(fileURLWithPath: path)) }
         } else if let name = step["inspect"] as? String {
             engine.inspected = owner(step["of"] as? Int ?? 0)?.battlefield.first { $0.name == name }
         } else if let name = (step["card"] ?? step["remove"]) as? String {

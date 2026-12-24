@@ -201,8 +201,12 @@ struct CardTile: View {
     var interactive = true
     /// Lines the name may take; a card under another one shows only a strip, where a second line would be cut off.
     var nameLines = 2
+    /// Whether resting the pointer on the tile shows the whole card (CardPreview): after a moment, or at once in my hand.
+    var preview = PreviewOnHover.Mode.rest
 
     private var style: TileStyle { tiles.style }
+    /// The arrow keys are on this card of my hand.
+    private var walkedTo: Bool { preview == .instant && engine.handCursor == card.id }
     private var size: CGSize { style.size(large: large) }
 
     /// The picture this style draws the card from, if any and if pictures are wanted.
@@ -313,7 +317,14 @@ struct CardTile: View {
                 Button("Remove from combat") { engine.removeFromCombat(card) }
             }
         }
-        .help(card.name)
+        .overlay {
+            // the card of my hand the arrow keys are on
+            if walkedTo {
+                RoundedRectangle(cornerRadius: style.corner).strokeBorder(Theme.ink, lineWidth: Metric.border("tile.cursor", 2))
+            }
+        }
+        .offset(y: walkedTo ? -Metric.size("hand.cursorLift", 5) : 0)
+        .modifier(PreviewOnHover(card: card, mode: preview, focused: walkedTo || (interactive && engine.debugHover == card.id)))
         .accessibilityLabel(Text("\(card.name)\(card.tapped ? ", tapped" : "")"))
         .task(id: "\(card.name)|\(style.rawValue)|\(card.faceDown)|\(showImages)") {
             if let picture { images.load(card, picture) }
@@ -791,6 +802,8 @@ struct SettingsView: View {
     @ObservedObject private var tiles = TileSettings.shared
     @AppStorage("showCardImages") private var showImages = true
     @AppStorage("showKeywordIcons") private var showIcons = true
+    @AppStorage("hoverPreview") private var hoverPreview = true
+    @AppStorage("pilePermanents") private var pilePermanents = true
     @ObservedObject private var mats = PlaymatSettings.shared
     @ObservedObject private var emotes = Emotes.shared
     @ObservedObject private var anim = Animations.shared
@@ -807,12 +820,22 @@ struct SettingsView: View {
                     Toggle("Card pictures from Scryfall", isOn: $showImages).toggleStyle(SwitchToggleStyle())
                 }
                 RowDivider()
+                SettingRow(title: "Show a card when the pointer rests on it",
+                           help: "The whole card beside the one under the pointer, after a moment; at once in your hand, or with Shift held. Off: click a card to read it in the side pane.") {
+                    Toggle("Show a card when the pointer rests on it", isOn: $hoverPreview).toggleStyle(SwitchToggleStyle())
+                }
+                RowDivider()
                 SettingRow(title: "Keyword icons on permanents",
                            help: "Flying, trample, deathtouch, protection and the rest as small icons on the table; hover one for its name. The side pane lists them in words.") {
                     Toggle("Keyword icons on permanents", isOn: $showIcons).toggleStyle(SwitchToggleStyle())
                 }
             }
             GroupCard(title: "Table") {
+                SettingRow(title: "Pile up identical permanents",
+                           help: "Twelve Forests or thirty of the same token are one pile with a count. A click uses the top one. Off: every permanent has a tile of its own.") {
+                    Toggle("Pile up identical permanents", isOn: $pilePermanents).toggleStyle(SwitchToggleStyle())
+                }
+                RowDivider()
                 SettingRow(title: "Playmat", help: "The picture under your side of the table, and under the opponents'.", stacked: true) { PlaymatPicker() }
                 RowDivider()
                 SettingRow(title: "Playmat strength", help: "How much of the mats shows through under the cards.") {
@@ -885,8 +908,8 @@ struct CardInspector: View {
     }
 }
 
-/// The full card shown above a card in my hand while the pointer is on it, so a card can be read without clicking it
-/// (a click plays it).
+/// The whole card, as CardPreview shows it for the card under the pointer: the scan, or the card in words when there
+/// is no picture.
 struct HandPreview: View {
     static var width: CGFloat { Metric.size("handPreview.width", 250) }
     /// Room kept for it: a scan's height at that width (63:88). The text version is drawn bottom-aligned in it.
@@ -915,10 +938,4 @@ struct HandPreview: View {
         .frame(width: Self.width, height: Self.height, alignment: .bottom)
         .task(id: "\(card.name)|\(showImages)") { if showImages { images.load(card) } }
     }
-}
-
-/// Where the card the pointer is on in my hand is drawn, for HandPreview.
-struct HandHoverKey: PreferenceKey {
-    static var defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }

@@ -3,14 +3,31 @@ import SwiftUI
 /// A blocking question from the engine, drawn over the board so the table stays visible behind it.
 struct AskOverlay: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var held = HeldKeys.shared
+    /// The eye in the dialog's corner is being pressed.
+    @State private var pressed = false
     let ask: Ask
+
+    /// The dialog steps aside so the table under it can be looked at: Option held, or the eye pressed.
+    private var peeking: Bool { held.option || pressed }
 
     var body: some View {
         ZStack {
-            Theme.shade(.medium).ignoresSafeArea()
+            Theme.shade(.medium).ignoresSafeArea().opacity(peeking ? 0 : 1)
             VStack(alignment: .leading, spacing: Metric.space("dialog.stack", 12)) {
-                if let title = ask.title, !title.isEmpty {
-                    Text(Card.plain(title)).font(.system(size: Metric.font("dialog.title", 15), weight: .semibold)).foregroundStyle(Theme.ink)
+                HStack(alignment: .top) {
+                    if let title = ask.title, !title.isEmpty {
+                        Text(Card.plain(title)).font(.system(size: Metric.font("dialog.title", 15), weight: .semibold)).foregroundStyle(Theme.ink)
+                    }
+                    Spacer(minLength: 0)
+                    Label("Hold ⌥", systemImage: "eye")
+                        .font(.system(size: Metric.font("help", 11), weight: .medium)).foregroundStyle(Theme.dim)
+                        .padding(.horizontal, Metric.space("dialog.peekX", 6)).padding(.vertical, Metric.space("dialog.peekY", 2))
+                        .background(Capsule().fill(Theme.wash(.faint)))
+                        .contentShape(Capsule())
+                        .onLongPressGesture(minimumDuration: 60, perform: {}, onPressingChanged: { pressed = $0 })
+                        .help("Hold Option, or press here, to see the table under this question")
+                        .accessibilityLabel("Show the table under this question")
                 }
                 if let card = ask.card {
                     CardTile(card: card, large: true, interactive: false)
@@ -22,7 +39,11 @@ struct AskOverlay: View {
             .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.corner", 14)).fill(Theme.panel))
             .overlay(RoundedRectangle(cornerRadius: Metric.radius("dialog.corner", 14)).strokeBorder(Theme.panelEdge))
             .shadow(radius: Metric.size("dialog.shadow", 30))
+            .opacity(peeking ? Metric.size("dialog.peekOpacity", 0.12) : 1)
         }
+        .animation(.easeOut(duration: Metric.time("dialog.peek", 0.12)), value: peeking)
+        // with Option held the pointer reaches the table, so a card there can be read (CardPreview)
+        .allowsHitTesting(!held.option)
         .id(ask.id)
     }
 
@@ -119,6 +140,35 @@ struct ChooseAsk: View {
     private var minCount: Int { max(0, ask.min ?? 0) }
     private var maxCount: Int { (ask.max ?? -1) < 0 ? items.count : ask.max! }
     private var single: Bool { maxCount == 1 }
+    @State private var filter = ""
+
+    /// Long enough to want a filter: a library, a graveyard.
+    private var long: Bool { items.count > Self.longFrom }
+    static let longFrom = 10
+
+    /// The items shown, by their place in the question (the answer is given in those). A long list of cards to pick
+    /// from is sorted by kind, then cost, then name, and narrowed by the filter; anything else is as the engine sent it.
+    private var shown: [Int] { Self.shown(items, filter: filter, sorted: long && !informational) }
+
+    static func shown(_ items: [AskItem], filter: String, sorted: Bool) -> [Int] {
+        var order = Array(items.indices)
+        if sorted, items.allSatisfy({ $0.card != nil }) {
+            let kinds = ["Creature", "Planeswalker", "Battle", "Instant", "Sorcery", "Artifact", "Enchantment", "Land"]
+            func key(_ i: Int) -> (Int, Int, String) {
+                let c = items[i].card!
+                let kind = kinds.firstIndex { c.type.contains($0) } ?? kinds.count
+                let cost = c.costSymbols.reduce(0) { $0 + (Int($1) ?? ($1 == "X" ? 0 : 1)) }
+                return (kind, cost, c.name)
+            }
+            order.sort { key($0) < key($1) }
+        }
+        let want = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !want.isEmpty else { return order }
+        return order.filter { i in
+            let item = items[i]
+            return item.label.lowercased().contains(want) || (item.card.map { "\($0.name) \($0.type) \($0.text)".lowercased().contains(want) } ?? false)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metric.space("dialog.sections", 10)) {
@@ -126,11 +176,31 @@ struct ChooseAsk: View {
                 Text(minCount == maxCount ? "Choose \(minCount)" : "Choose \(minCount) to \(maxCount)")
                     .font(.system(size: Metric.font("help", 11))).foregroundStyle(Theme.dim)
             }
+            if long {
+                // a library or a graveyard to pick from: type a part of a name, a type or a rule to narrow it
+                HStack(spacing: Metric.space("dialog.filter", 8)) {
+                    TextField("Filter by name, type or text", text: $filter).textFieldStyle(DemoFieldStyle())
+                    Text(shown.count == items.count ? "\(items.count)" : "\(shown.count) of \(items.count)")
+                        .font(.system(size: Metric.font("help", 11)).monospacedDigit()).foregroundStyle(Theme.dim)
+                }
+            }
             ScrollView {
                 VStack(spacing: Metric.space("dialog.listRows", 4)) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                    ForEach(Array(shown.enumerated()), id: \.element) { place, i in
+                        let item = items[i]
                         let on = picked.contains(i)
-                        ItemRow(item: item)
+                        HStack(spacing: Metric.space("dialog.itemInline", 8)) {
+                            if place < 9, !informational, item.enabled != false {
+                                // the row's number key picks it
+                                KeyCap("\(place + 1)")
+                                    .background {
+                                        Button("") { toggle(i, item) }
+                                            .keyboardShortcut(KeyEquivalent(Character("\(place + 1)")), modifiers: [])
+                                            .buttonStyle(.plain).opacity(0).accessibilityHidden(true)
+                                    }
+                            }
+                            ItemRow(item: item)
+                        }
                             .padding(Metric.space("dialog.row", 6))
                             .background(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).fill(on ? Theme.chosen.opacity(0.28) : Theme.wash(.faint)))
                             .overlay(RoundedRectangle(cornerRadius: Metric.radius("dialog.row", 6)).strokeBorder(on ? Theme.chosen : .clear, lineWidth: Metric.border("dialog.chosen", 1.5)))
@@ -139,7 +209,7 @@ struct ChooseAsk: View {
                     }
                 }
             }
-            .frame(height: listHeight(items))
+            .frame(height: listHeight(shown.map { items[$0] }))
             HStack {
                 Spacer()
                 if informational {
