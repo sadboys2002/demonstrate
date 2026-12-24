@@ -254,3 +254,10 @@ Experiments 17 to 22, 02:00 to 10:00, three workers, the same engine build as st
   NormalFull 30%, the two Hard seats 26% each. Nothing says NormalFull is worse at a full table; too few games to rank
   the levels. Two timeouts, and one game (5935) ended in a Forge error at declare attackers: "Card.getController()"
   on a null card. Not looked into yet.
+
+## Step 5 done, 2026-12-24
+
+NormalFull's features are the app's Normal (`BridgeGui.setLookAhead`, with the per-player switch
+`setFlatMonteCarloBroadDiscoveryOverride` in `forge-ai-lookahead.patch`). All 15 board suites pass. Lab check
+(experiment 23, 100 games): the app's Normal 51, the NormalFull profile 49, no errors, 0.85 s a turn against 0.84.
+Installed in `~/Applications`. Next: Ethan plays Normal against Easy again, then step 6.2 (Hard).
