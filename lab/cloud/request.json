@@ -1,5 +1,5 @@
 {
  "experiments": [
-  {"name": "mac-19-again", "lineup": ["Default:max", "Default:off"], "games": 380, "shards": 19, "deals": "mac-19.json", "timeScale": 1.75}
+  {"name": "crash-hunt-2", "lineup": ["Default:off", "Default:broad", "Default:max", "Default:max"], "games": 200, "shards": 25, "pool": "all", "seed": 2025, "timeScale": 1.75, "timeout": 1200}
  ]
 }
