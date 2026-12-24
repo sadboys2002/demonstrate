@@ -110,10 +110,12 @@ and **Precons** (Forge's bundled Commander precons). Any deck can go in any seat
 Two settings under the seats apply to all three opponents and are remembered between launches:
 
 - **Difficulty** sets how far the opponents look ahead. **Easy** plays by Forge's rules of thumb alone, **Normal**
-  tries out its main options (the look-ahead sized by Forge's Default profile), **Hard** tries out the most lines,
-  your next turn included (Forge's desktop maximum, what every game had before the picker). In AI-only games Easy won
-  about 21% against about 26% for the others, and took a second a turn instead of four; Forge's own profiles
-  (Default, Hard, Hardest) made no measurable difference, so the picker does not use them.
+  tries out its main options (the look-ahead sized by Forge's Default profile, plus the search over attacks and the
+  broad search for abilities to use that Hard has), **Hard** tries out the most lines, your next turn included
+  (Forge's desktop maximum, what every game had before the picker). In one-on-one AI games on bracket 3 decks, Normal
+  won 62% against Easy and Hard 66%; Normal and Hard came out level with each other, Normal at under half the time a
+  turn (`docs/difficulty-plan.md`). Forge's own profiles (Default, Hard, Hardest) made no measurable difference, so
+  the picker does not use them.
 - **Pile-on** sets how strongly attacks lean toward the player closest to losing, you included, from Off to Double
   (100% is standard). It weighs `TableRead`'s reach term (`docs/ai-skill-todo.md`, S3a). In ordinary precon games
   the standard sends about two attacks in three at the player closest to losing, against about half with it off.

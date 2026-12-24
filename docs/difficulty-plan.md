@@ -228,5 +228,29 @@ and the lab shut itself down after.
   stay. The weakest deck over all 1,400 bracket 3 games is Arcane Maelstrom (22 of 98, 22%): kept, it plays without
   errors and is just weak.
 
-**Next lab step, parked while Ethan works on the app (2026-12-21):** 400 more NormalFull vs Normal games on the
-bracket 3 pool, to settle whether NormalFull should become Normal. Step 5 waits for that answer.
+**Next, set on 2026-12-21:** 400 more NormalFull vs Normal games on the bracket 3 pool, to settle whether NormalFull
+should become Normal. Played 2026-12-24, below.
+
+## Overnight run, 2026-12-24 (bracket 3, stopgap pool)
+
+Experiments 17 to 22, 02:00 to 10:00, three workers, the same engine build as step 4.
+
+| Experiment | Games | Result | 95% range | Seconds per own turn |
+|---|---|---|---|---|
+| NormalFull vs Normal, second 400 | 399 (1 timeout) | NormalFull 55% (219) | 50%–60% | 0.90 against 0.66 |
+| **NormalFull vs Normal, both sets** | 798 | **NormalFull 54% (434)** | 51%–58% | |
+| NormalFull vs Easy | 400 | **NormalFull 62% (248)** | 57%–67% | 0.83 against 0.27 |
+| Hard vs Easy | 400 | **Hard 66% (262)** | 61%–70% | 2.04 against 0.30 |
+| Hard2x vs NormalFull | 400 | Hard2x 55% (219) | 49.9%–60% | 2.98 against 1.03 |
+| Hard4x vs NormalFull | 400 | Hard4x 51% (205) | 46%–56% | 3.10 against 1.11 |
+
+- **NormalFull qualifies** by step 4's rule: the low end over both sets is above 50%, and it takes about 0.9 s a turn
+  (1.1 when the one stuck game of the set is counted). Ethan said to make it Normal on 2026-12-24.
+- **More search has not been shown to help Hard** (step 6.1). Hard2x and Hard4x are lab profiles run at desktop
+  maximum with larger limits, but Forge caps the candidates and samples, and the 5 s AI timeout holds a decision to
+  2.5 s, so they used only about 1.5 times Hard's time, not 2 and 4 times. Hard2x's lead is not settled and Hard4x's
+  longer search did no better. Hard's edge is more likely to come from better decisions (step 6.2).
+- **Four players** (Easy, NormalFull, Hard, Hard), stopped by the clock at 185 of 400 games, 181 decided: Easy won 18%,
+  NormalFull 30%, the two Hard seats 26% each. Nothing says NormalFull is worse at a full table; too few games to rank
+  the levels. Two timeouts, and one game (5935) ended in a Forge error at declare attackers: "Card.getController()"
+  on a null card. Not looked into yet.

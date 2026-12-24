@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
-index a7222403..4215c960 100644
+index a7222403..4a1257ac 100644
 --- a/forge-ai/src/main/java/forge/ai/AiController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiController.java
 @@ -671,6 +671,25 @@ public class AiController {
@@ -210,7 +210,32 @@ index a7222403..4215c960 100644
          }
          // Card draw and selection only make sense in response to a spell or at the end step; during combat only
          // interaction is worth an instant.
-@@ -3249,6 +3364,16 @@ public class AiController {
+@@ -3054,6 +3169,7 @@ public class AiController {
+     }
+ 
+     private Boolean flatMcAttackOverride;
++    private Boolean flatMcBroadDiscoveryOverride;
+ 
+     /** Mulligans and bottoms cards by the deck plan: asked for in the profile, or part of maximum strength. */
+     public boolean useSmartMulligan() {
+@@ -3076,6 +3192,16 @@ public class AiController {
+         flatMcAttackOverride = enabled;
+     }
+ 
++    /** Forces broad discovery on or off for this player; null follows the profile (FLAT_MC_BROAD_DISCOVERY) or maximum strength. */
++    public void setFlatMonteCarloBroadDiscoveryOverride(final Boolean enabled) {
++        flatMcBroadDiscoveryOverride = enabled;
++    }
++
++    private boolean usesBroadDiscovery() {
++        return flatMcBroadDiscoveryOverride != null ? flatMcBroadDiscoveryOverride
++                : getBoolProperty(AiProps.FLAT_MC_BROAD_DISCOVERY) || isFlatMonteCarloMax();
++    }
++
+     /** Forces maximum strength on or off for this player; null follows the game (on for desktop matches). */
+     public void setFlatMonteCarloMaxOverride(final Boolean enabled) {
+         flatMcMaxOverride = enabled;
+@@ -3249,6 +3375,16 @@ public class AiController {
              return false; // an exile or removal on entering with nothing worth aiming at: the heuristics found no target
          }
  
@@ -227,7 +252,7 @@ index a7222403..4215c960 100644
          if (forge.ai.ability.ChangeZoneAi.onlyReturnsCreaturesThatDie(player, sa)) {
              return false; // Persist with nothing but 1/1s to return: the rollouts like the trigger, the card is still wasted
          }
-@@ -3275,6 +3400,13 @@ public class AiController {
+@@ -3275,6 +3411,13 @@ public class AiController {
              default:
                  break;
          }
@@ -241,7 +266,16 @@ index a7222403..4215c960 100644
          if (TimedAbilityGuard.isTimed(sa) && !opinion.willingToPlay()) {
              // a manland, crew, saddle or station is only worth its cost at one moment of the turn, and the heuristics
              // know which: their "not now" is final, and the rollouts cannot see the waste (nothing in the score)
-@@ -3438,6 +3570,9 @@ public class AiController {
+@@ -3300,7 +3443,7 @@ public class AiController {
+         final ComboPlan combos = deckPlan(player).combos;
+         final PhaseHandler discoveryPhase = game.getPhaseHandler();
+         final boolean afterBlocks = discoveryPhase.is(PhaseType.COMBAT_DECLARE_BLOCKERS);
+-        if (!FlatMonteCarloPicker.isDiscoverable(sa, getBoolProperty(AiProps.FLAT_MC_BROAD_DISCOVERY) || isFlatMonteCarloMax())
++        if (!FlatMonteCarloPicker.isDiscoverable(sa, usesBroadDiscovery())
+                 && !(afterBlocks && FlatMonteCarloPicker.isCombatTrick(sa))
+                 && !FlatMonteCarloPicker.enablesGoodBlock(player, sa)
+                 && !FlatMonteCarloPicker.enablesEvasion(player, sa)
+@@ -3438,6 +3581,9 @@ public class AiController {
                      }
  
                      sa.setActivatingPlayer(player);
@@ -251,7 +285,7 @@ index a7222403..4215c960 100644
                      SpellAbility root = sa.getRootAbility();
  
                      // a Living End style deck plays its cycling, fuel and cascade by its own rules, see ComboPlan
-@@ -3678,6 +3813,11 @@ public class AiController {
+@@ -3678,6 +3824,11 @@ public class AiController {
  
      public int chooseNumber(SpellAbility sa, String title, int min, int max) {
          final Card source = sa.getHostCard();
