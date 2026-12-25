@@ -1,5 +1,10 @@
 {
  "experiments": [
-  {"name": "crash-hunt-2", "lineup": ["Default:off", "Default:broad", "Default:max", "Default:max"], "games": 200, "shards": 25, "pool": "all", "seed": 2025, "timeScale": 1.75, "timeout": 1200}
+  {"name": "try-HardFree", "lineup": ["HardFree:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
+  {"name": "try-HardFirm", "lineup": ["HardFirm:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
+  {"name": "try-HardNoRisk", "lineup": ["HardNoRisk:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
+  {"name": "try-HardFuture", "lineup": ["HardFuture:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
+  {"name": "try-HardCards", "lineup": ["HardCards:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
+  {"name": "try-HardSpend", "lineup": ["HardSpend:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900}
  ]
 }
