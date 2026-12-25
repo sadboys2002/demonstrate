@@ -358,10 +358,29 @@ threw a win away: with Faceless Menace against Vampiric Bloodlust (seed 48875718
 won on turn 17. The look-ahead's score explains it: a point of life is worth 2 and a small creature about 150, so six
 damage never pays for a creature until it kills.
 
-Running, on GitHub:
+**Which parts of Hard's look-ahead earn their keep** (seed 64, 400 games each against the whole Hard):
 
-- *Which parts of Hard's look-ahead earn their keep* (seed 64, 400 games each): Hard without the attack search, without
-  thinking on other players' turns, without the land choice, without replies in the playouts, without the deck plan, and
-  without the strategic points.
-- *What a life is worth* (seed 65, 400 games each): lost life counts 5 points at first, rising to 15 for the last, for
-  the opponents only (HardHit) or for both sides (HardLife), at 100% and 250%.
+| Hard without | Won | Deals won twice / lost twice, of 200 | 95% range, by deal |
+|---|---|---|---|
+| reading its deck's plan | 52% | 21 / 12 | 49%–55% |
+| thinking on other players' turns | 51% | 18 / 14 | 48%–54% |
+| the strategic points (cards, answers, threats) | 51% | 23 / 19 | 48%–54% |
+| replies by the opponent in the playouts | 50% | 12 / 11 | 48%–53% |
+| choosing its land | 49.5% | 22 / 24 | 46%–53% |
+| the attack search | 48% | 9 / 18 | 45%–50% |
+
+No part is shown to matter by itself. The attack search is the only one that looks useful, and it is not settled. One
+draw (Farewell exiled the cards that kept both players alive at 0 life: legal) and one timeout (Ayli's lock again).
+
+**What a life is worth** (seed 65, 400 games each): lost life counts 5 points at first, rising to 15 for the last.
+
+| Profile | Won | Deals won twice / lost twice, of 200 | 95% range, by deal |
+|---|---|---|---|
+| HardLife100: both sides' life | 52.5% | 13 / 3 | 50.6%–54.4% |
+| HardLife250: the same, two and a half times | 52% | 18 / 11 | 49%–54% |
+| HardHit100: the opponents' life only | 50% | 9 / 8 | 48%–52% |
+| HardHit250: the same, two and a half times | 48% | 7 / 15 | 46%–50% |
+
+Valuing damage alone does nothing or hurts, so timid attacks were not the whole story; valuing both sides' life leads. It is
+the best of four tries, so it has to repeat itself. Running: HardLife100 (1,600 games) and Hard without the deck plan (800)
+on fresh deals (seed 66), by the same rule as before.
