@@ -4,7 +4,7 @@ opponent takes one turn and I only pass: two "you may" triggers that answer each
 card (A18), Guardian Archon's "protection from the chosen player" in the AI's pump check (A2), a token copy of Sewer
 Nemesis in the look-ahead's copy of the game (A3), goaded creatures in the AI's attack (A4), a board full of Slivers
 with their triggers on the stack (A5), Mind Grind's "X can't be 0" (A6) and Eon Frolicker's protection from one player
-while another attacks (A17). Besides the board, each test reads what the engine wrote to its log during the turn.
+while another attacks (A17), and combats paid for without end (A19). Besides the board, each test reads what the engine wrote to its log during the turn.
 usage: engine_test.py [name ...] (no names = all)"""
 import os, re, sys, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -84,6 +84,18 @@ def t_token_loop(b):
         print(f"   opponent 1's turn took {secs:.0f} s; Spiritdancers in play: {n}")
         check(not b.state["gameOver"], "the game goes on (no draw)")
         check(2 <= n <= 25, f"the loop was used and ended after a few rounds ({n})")
+
+
+def t_combat_loop(b):
+    print("== A19: Lightning Runner pays for one more combat for ever while nobody can lose the game")
+    # the Runner and three Miners make the eight energy again in every combat; the Angels are tapped, so nothing blocks
+    angel = "Platinum Angel|Tapped"
+    o, secs, err = ai_turn(b, ";".join(["Lightning Runner"] + ["Aethergeode Miner"] * 3), p0bf=f"Forest;{angel}", others=angel,
+                           extra=["p1counters=ENERGY=8"], timeout=240, pass_all=True)
+    lives = [p["life"] for p in b.state["players"]]
+    print(f"   opponent 1's turn took {secs:.0f} s; life totals {lives}")
+    check(not b.state["gameOver"], "the turn ended and the game goes on")
+    check(min(lives) < 0, "the loop was used: someone is far below 0")
 
 
 def t_guardian_archon(b):
@@ -231,7 +243,7 @@ def t_player_protection(b):
         check(any(l.startswith(f"COMBAT: {b.opp(1)['name']} ") for l in attacks), "opponent 2, who is not the one named, attacked")
 
 
-TESTS = {f.__name__[2:]: f for f in [t_optional_loop, t_optional_loop_thinking, t_token_loop, t_guardian_archon, t_sewer_nemesis_copy, t_forced_attackers,
+TESTS = {f.__name__[2:]: f for f in [t_optional_loop, t_optional_loop_thinking, t_token_loop, t_combat_loop, t_guardian_archon, t_sewer_nemesis_copy, t_forced_attackers,
                                      t_mind_grind, t_player_protection, t_sliver_turn]}
 
 if __name__ == "__main__":

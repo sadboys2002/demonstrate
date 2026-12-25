@@ -742,7 +742,7 @@ index 43a128be..140a4854 100644
  
      public static boolean hasActiveUndyingOrPersist(final Card c) {
 diff --git a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
-index e290ccc8..70fcf407 100644
+index e290ccc8..32eea996 100644
 --- a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
 +++ b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
 @@ -504,6 +504,11 @@ public class PlayerControllerAi extends PlayerController {
@@ -777,6 +777,33 @@ index e290ccc8..70fcf407 100644
          final boolean played = ComputerUtil.handlePlayingSpellAbility(player, sa, chooseTargets);
  
          if (!sa.isCopied() && !sa.isTrigger() && game.getStack().getIllegalAdditionCount(sa.getHostCard()) > failedBefore) {
+@@ -1534,8 +1552,26 @@ public class PlayerControllerAi extends PlayerController {
+         return new AiCostDecision(player, ability, effect);
+     }
+ 
++    /**
++     * How many combats of one turn the AI goes on paying for. Lightning Runner and enough energy make endless combats,
++     * which win the game, unless the players attacked can't lose it: then nothing ends the turn but the AI's own "no".
++     */
++    private static final int MAX_COMBATS_PAID_FOR = 20;
++
++    private static boolean buysACombat(final SpellAbility sa) {
++        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
++            if (s.getApi() == ApiType.AddPhase && s.getParamOrDefault("ExtraPhase", "").contains("Combat")) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     @Override
+     public boolean payCostToPreventEffect(Cost cost, SpellAbility sa, boolean alreadyPaid, FCollectionView<Player> allPayers) {
++        if (getGame().getPhaseHandler().getNumCombat() >= MAX_COMBATS_PAID_FOR && buysACombat(sa)) {
++            return false;
++        }
+         if (SpellApiToAi.Converter.get(sa).willPayUnlessCost(player, sa, cost, alreadyPaid, allPayers)) {
+             if (!ComputerUtilCost.canPayCost(cost, sa, player, true)) {
+                 return false;
 diff --git a/forge-ai/src/main/java/forge/ai/ability/PlayAi.java b/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
 index 875a082e..2d81873d 100644
 --- a/forge-ai/src/main/java/forge/ai/ability/PlayAi.java

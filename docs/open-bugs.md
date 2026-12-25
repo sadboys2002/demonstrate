@@ -14,6 +14,15 @@ the AI skill work.
 
 ## Found after phase 9
 
+- **A19. The AI pays for one more combat for ever. Fixed in `forge-engine.patch`** (found and fixed 2026-12-25). Three
+  lab games with the same decks and seed (1586688595, turn 29, Creative Energy against Ayli's "can't lose" deck) ran into
+  the 15-minute limit. Lightning Runner ("you may pay eight {E}: untap your creatures, one more combat") had enough
+  energy coming in to pay every time. Endless combats win the game, but not against a player who can't lose it. The AI now
+  pays for no more than 20 combats a turn. `engine_test.py combat_loop` (three players with Platinum Angel): never ended
+  before, now 53 seconds.
+- **Transcendence beside "you can't lose the game" still came up once** (seed 1587688600, Timeless Wisdom against Ayli):
+  its trigger repeated and Forge called the game a draw. The AI should refuse that pair (`forge-ai-wins.patch`); how both
+  came into play was not looked into.
 - **A18. A trigger that copies its own card loops for ever. Fixed in `forge-ai-lookahead.patch`** (found and fixed 2026-12-25).
   Seen once in the cloud lab's 200 four-player games: seed 2079478593, turn 49, stopped at the 20-minute limit
   (Miracle Worker, Undead Unleashed, Revival Trance, Living Energy). Ondu Spiritdancer ("whenever an enchantment you

@@ -382,5 +382,18 @@ draw (Farewell exiled the cards that kept both players alive at 0 life: legal) a
 | HardHit250: the same, two and a half times | 48% | 7 / 15 | 46%–50% |
 
 Valuing damage alone does nothing or hurts, so timid attacks were not the whole story; valuing both sides' life leads. It is
-the best of four tries, so it has to repeat itself. Running: HardLife100 (1,600 games) and Hard without the deck plan (800)
-on fresh deals (seed 66), by the same rule as before.
+the best of four tries, so it had to repeat itself on fresh deals (seed 66):
+
+| Profile | Won | Deals won twice / lost twice | 95% range, by deal |
+|---|---|---|---|
+| HardLife100 | 51% (812 of 1,599) | 50 / 38 of 799 | 49.6%–51.9% |
+| HardNoPlan | 48% (383 of 797) | 32 / 47 of 398 | 46%–50% |
+
+**Neither qualifies.** If HardLife100 is better at all, it is by about one game in a hundred, which nobody would notice. No
+four-player run was needed. Three timeouts were one real endless loop (A19 in `open-bugs.md`, fixed); one draw was
+Transcendence's.
+
+**Where step 6.2 stands, after 10,000 games:** more search, other weights, leaving parts out and valuing life all leave Hard where it is.
+The deck decides most games: with Hard on both sides the same deck won both games of 89% of the deals, and in Hard against Easy
+still 61% (115 of 190). So what the opponents play matters more than how they play it, and stronger decks for Hard are the
+larger lever ("Later" above).
