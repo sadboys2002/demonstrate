@@ -313,5 +313,27 @@ turns and 192 s a game, 14.8 samples a turn): 198 finished, none in an error or 
 **Three kinds of testing:** the suites after each push that can change them; four-player games on random decks to find
 crashes, stuck games and engine errors; and strength experiments when there is a question, by the rules above.
 
-**Next:** step 6.2 (better decisions for Hard), step 8 (brackets 2 and 4, once their decklists are exported), then
+**Next:** step 6.2 (better decisions for Hard, begun below), step 8 (brackets 2 and 4, once their decklists are exported), then
 one-on-one games with drafted decks, which nothing measures yet.
+
+## Step 6.2: how Hard weighs its look-ahead, 2026-12-25
+
+More search did not help Hard (step 6.1). Hard also only raises the amount of search: how it judges what it finds still
+uses Normal's settings, which nobody had measured. So each of six lab profiles changes one of those settings and plays
+today's Hard, one on one, bracket 3 pool, on GitHub at 1.75: the same 100 deals for all six, each deal twice with the
+seats swapped.
+
+| Profile | What it changes | Won of 200 | Deals won twice / lost twice | 95% range, by deal |
+|---|---|---|---|---|
+| HardSpend | no points for holding up instants (`HOLD_MANA_WEIGHT` 0, not 100) | 53.5% | 8 / 1 | 51%–56% |
+| HardFirm | leaves the fixed rules' first choice only for a large gain (`HEURISTIC_BONUS` 160, not 80) | 53.5% | 16 / 9 | 49%–58% |
+| HardNoRisk | no penalty for a dangerous counter-attack (`RISK_WEIGHT` 0, not 100) | 51% | 6 / 4 | 48%–54% |
+| HardFuture | judges mostly by the position after the opponent's turn (`OPPONENT_LOOKAHEAD` 80, not 50) | 49% | 8 / 10 | 45%–53% |
+| HardFree | leaves the fixed rules' first choice for a smaller gain (`HEURISTIC_BONUS` 30) | 47.5% | 5 / 10 | 44%–51% |
+| HardCards | card advantage, answers and threats count double (`STRATEGIC_WEIGHT` 200) | 47% | 10 / 16 | 42%–52% |
+
+- In 75 to 91 of the 100 deals the same deck won both games, whoever played it. Only the other deals say anything about the
+  players, so the range is worked out by deal.
+- **Nothing is decided by this.** The best of six tries looks good by luck alone; it only picks what to test again.
+- To confirm: HardSpend, HardFirm and both together, 800 games each on fresh deals (seed 63). One becomes Hard only if the low
+  end of its range there is above 50% and a four-player run shows nothing worse.

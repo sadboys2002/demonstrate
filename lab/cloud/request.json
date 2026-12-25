@@ -1,10 +1,7 @@
 {
  "experiments": [
-  {"name": "try-HardFree", "lineup": ["HardFree:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
-  {"name": "try-HardFirm", "lineup": ["HardFirm:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
-  {"name": "try-HardNoRisk", "lineup": ["HardNoRisk:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
-  {"name": "try-HardFuture", "lineup": ["HardFuture:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
-  {"name": "try-HardCards", "lineup": ["HardCards:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900},
-  {"name": "try-HardSpend", "lineup": ["HardSpend:max", "Default:max"], "games": 200, "shards": 10, "pool": "b3", "seed": 62, "timeScale": 1.75, "timeout": 900}
+  {"name": "confirm-HardFirm", "lineup": ["HardFirm:max", "Default:max"], "games": 800, "shards": 20, "pool": "b3", "seed": 63, "timeScale": 1.75, "timeout": 900},
+  {"name": "confirm-HardSpend", "lineup": ["HardSpend:max", "Default:max"], "games": 800, "shards": 20, "pool": "b3", "seed": 63, "timeScale": 1.75, "timeout": 900},
+  {"name": "confirm-HardFirmSpend", "lineup": ["HardFirmSpend:max", "Default:max"], "games": 800, "shards": 20, "pool": "b3", "seed": 63, "timeScale": 1.75, "timeout": 900}
  ]
 }
