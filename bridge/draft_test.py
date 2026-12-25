@@ -327,7 +327,8 @@ def tournament_game(b, name, expect, human_ai=False, win=False):
     msg = {"t": "start", "draft": {"name": name, "tournament": True}, "seed": 5}
     if human_ai: msg["humanAi"] = True
     b.send(msg)
-    b.wait(lambda s: s["turn"] >= 1 and len(s["players"]) == 2, "the tournament game to begin", 90, idle_ok=True)
+    b.wait(lambda s: s["turn"] >= 1 and len(s["players"]) == 2, "the tournament game to begin", 90,
+           idle_ok=not human_ai)   # in a game only watched, OK is the Pause button
     players = [p["name"] for p in b.state["players"]]
     check(expect in players, f"   my opponent is the one paired with me ({' vs '.join(players)})")
     if win: win_now(b)
