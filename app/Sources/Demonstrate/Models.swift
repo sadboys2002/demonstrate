@@ -510,6 +510,8 @@ struct Envelope: Decodable {
 
 struct ReadyMessage: Decodable {
     var decks: [String]
+    /// The strongest precons by the lab's games, best first (bridge/data/strong-precons.txt).
+    var strong: [String]?
     /// Precon name -> its commanders.
     var commanders: [String: [String]]?
     var ours: [OurDeck]?

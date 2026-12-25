@@ -11,7 +11,9 @@ can be rebuilt from this repository: the B3 decks in decks/ and the precons with
 or "all". Each shard has its own seed and plays whole deals, one game at a time: the AI's look-ahead is limited by the
 clock, so games that share a machine think less. "timeScale" multiplies those limits, to give a slower machine as many
 look-ahead samples a turn as the Mac. "deals" names a file in lab/cloud/deals with the decks and seed of every deal, to
-play an earlier experiment's deals again; the shards share them out in order. Results of different time scales or machines are not added up."""
+play an earlier experiment's deals again; the shards share them out in order. With "dealPerGame": true every game has a deal of
+its own there instead of one deal for each rotation: for a lineup of the same AI in every seat, where the decks are compared.
+A deal's "test" is the seat whose deck is followed; the report counts its wins. Results of different time scales or machines are not added up."""
 import argparse, glob, json, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -45,14 +47,26 @@ def pool(name):
     raise SystemExit(f"unknown pool {name}")
 
 
+def listed(e):
+    return json.load(open(os.path.join(server.LAB, "cloud", "deals", e["deals"])))
+
+
 class DealtLab(server.Lab):
     """Plays the deals it is given instead of drawing them."""
     dealt = None
+    per_game = False
+    slot = 0
+
+    def next_game(self):
+        g = super().next_game()
+        if g:
+            self.slot = g[1]
+        return g
 
     def deal(self, exp, deal, n):
         if self.dealt is None:
             return super().deal(exp, deal, n)
-        d = self.dealt[deal]
+        d = self.dealt[self.slot if self.per_game else deal]
         local = os.path.join(server.ROOT, "decks", "{}.dck")
         return [local.format(x) if os.path.exists(local.format(x)) else x for x in d["decks"]], d["seed"]
 
@@ -63,8 +77,10 @@ def play(e, shard, out):
     lineup = [dict(zip(("profile", "search"), s.split(":"))) for s in e["lineup"]]
     deals = e["games"] // len(lineup) // e["shards"]
     if "deals" in e:
-        lab.dealt = json.load(open(os.path.join(server.LAB, "cloud", "deals", e["deals"])))[shard * deals:(shard + 1) * deals]
-        if len(lab.dealt) != deals:
+        lab.per_game = bool(e.get("dealPerGame"))
+        n = deals * len(lineup) if lab.per_game else deals
+        lab.dealt = listed(e)[shard * n:(shard + 1) * n]
+        if len(lab.dealt) != n:
             raise SystemExit(f"{e['deals']} has too few deals for {e['games']} games")
     if not lab.db.one("SELECT id FROM experiments"):   # else carry on where a stopped run left off
         lab.create_experiment({"name": e["name"], "lineup": lineup, "deals": deals, "seed": e["seed"] * 1000 + shard,
@@ -139,6 +155,12 @@ def report(files):
             lines.append(f"  {spec}: won {wins} of {len(seats)} ({wins / len(seats):.0%}, 95% range {lo:.0%} to {hi:.0%}; even is {1 / len(e['lineup']):.0%}), "
                          f"{sum(g['seats'][i]['turnMs'] for g, i in seats) / own / 1000:.2f} s and "
                          f"{sum(g['seats'][i]['rollouts'] for g, i in seats) / own:.1f} samples an own turn")
+        tested = {d["seed"]: d["test"] for d in listed(e) if "test" in d} if "deals" in e else {}
+        followed = [g for g in ok if g["seed"] in tested]
+        if followed:
+            wins = sum(g["winner"] == tested[g["seed"]] for g in followed)
+            lo, hi = server.wilson(wins, len(followed))
+            lines.append(f"  the deck followed: won {wins} of {len(followed)} ({wins / len(followed):.0%}, 95% range {lo:.0%} to {hi:.0%})")
         for g in games:
             if g["status"] not in ("ok", "draw"):
                 lines.append(f"  {g['status'].upper()} shard {g['shard']} game {g['slot']} seed {g['seed']}, turn {g['turns']}, {' / '.join(g['decks'])}: {g['error'] or ''}")

@@ -218,11 +218,11 @@ struct MainMenuView: View {
 
     private func count(_ n: Int, _ what: String) -> String { n == 1 ? "1 \(what)" : "\(n) \(what)s" }
 
-    /// A random precon in every seat, at the difficulty and pile-on last set on the Commander page.
+    /// A random precon in every seat (for Hard opponents, one of the strongest), at the difficulty and pile-on last set on the Commander page.
     private func quickCommander() {
-        let decks = engine.decks.shuffled()
-        guard decks.count >= 4 else { return }
-        engine.startGame(human: decks[0], ai: Array(decks[1...3]), difficulty: engine.aiLevel,
+        guard engine.decks.count >= 4 else { return }
+        let seats = RandomDecks.fill(human: nil, ai: [nil, nil, nil], precons: engine.decks, strong: engine.strongDecks, hard: engine.aiLevel == "hard")
+        engine.startGame(human: seats.human, ai: seats.ai, difficulty: engine.aiLevel,
                          pileOn: Int((Prefs.store.object(forKey: "lobby.pileOn") as? Double ?? 100).rounded()))
     }
 

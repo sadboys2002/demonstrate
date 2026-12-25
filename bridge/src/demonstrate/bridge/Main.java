@@ -7,6 +7,7 @@ import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -48,7 +49,7 @@ import forge.util.MyRandom;
  *                  {"t":"ok"|"cancel"|"card"|"player"|"stack"|"mana"|"undo"|"attackAll"|"concede", ...}
  *                  {"t":"endTurn"|"resolveStack"|"alwaysYes"|"askAgain"}   (see BridgeGui.act)
  *                  {"t":"answer","id":N,"value":...}   {"t":"stops","mine":[...],"theirs":[...]}
- *   engine -> app: {"t":"ready","decks":[...],"commanders":{"<precon>":["<card>",...]},"ours":[{"path","name","commanders","cards","tags","combos"},...],"mine":[...]}
+ *   engine -> app: {"t":"ready","decks":[...],"strong":[<the strongest precons, best first>],"commanders":{"<precon>":["<card>",...]},"ours":[{"path","name","commanders","cards","tags","combos"},...],"mine":[...]}
  *                  ("ours": the test decks in decks/; "mine": decks the user imported, see DeckImport)
  *                   {"t":"state",...}  {"t":"ask","id":N,...}
  *                  {"t":"notice",...}  {"t":"gameOver","winner":"..."}  {"t":"error","message":"..."}
@@ -167,6 +168,7 @@ public final class Main {
             decks.add(name);
         }
         ready.add("decks", decks);
+        ready.add("strong", strongPrecons());
         ready.add("commanders", preconCommanders());
         Classifier.loadCombos(new File(root, "bridge/data/combos.txt"));
         ready.add("ours", ourDecks());
@@ -625,6 +627,22 @@ public final class Main {
             }
         }
         return names;
+    }
+
+    /** The strongest precons by the lab's games (lab/precon_strength.py), those bundled here; Hard opponents draw from them. */
+    static JsonArray strongPrecons() {
+        JsonArray out = new JsonArray();
+        List<String> bundled = preconNames();
+        try {
+            for (String line : Files.readAllLines(new File(root, "bridge/data/strong-precons.txt").toPath(), StandardCharsets.UTF_8)) {
+                if (!line.startsWith("#") && bundled.contains(line.strip())) {
+                    out.add(line.strip());
+                }
+            }
+        } catch (java.io.IOException e) {
+            System.err.println("no list of strong precons, Hard opponents draw from all: " + e);
+        }
+        return out;
     }
 
     /** A deck is either the name of a bundled Commander precon or an absolute path to a .dck file. */

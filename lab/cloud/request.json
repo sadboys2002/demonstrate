@@ -1,6 +1,6 @@
 {
  "experiments": [
-  {"name": "confirm-HardLife100", "lineup": ["HardLife100:max", "Default:max"], "games": 1600, "shards": 40, "pool": "b3", "seed": 66, "timeScale": 1.75, "timeout": 900},
-  {"name": "confirm-HardNoPlan", "lineup": ["HardNoPlan:max", "Default:max"], "games": 800, "shards": 20, "pool": "b3", "seed": 66, "timeScale": 1.75, "timeout": 900}
+  {"name": "hard-strong", "lineup": ["Default:max", "Default:max", "Default:max", "Default:max"], "games": 400, "shards": 20, "pool": "precons", "seed": 67, "deals": "hard-strong.json", "dealPerGame": true, "timeScale": 1.75, "timeout": 1500},
+  {"name": "hard-random", "lineup": ["Default:max", "Default:max", "Default:max", "Default:max"], "games": 400, "shards": 20, "pool": "precons", "seed": 67, "deals": "hard-random.json", "dealPerGame": true, "timeScale": 1.75, "timeout": 1500}
  ]
 }

@@ -397,3 +397,16 @@ Transcendence's.
 The deck decides most games: with Hard on both sides the same deck won both games of 89% of the deals, and in Hard against Easy
 still 61% (115 of 190). So what the opponents play matters more than how they play it, and stronger decks for Hard are the
 larger lever ("Later" above).
+
+### Step 6.3: stronger decks for Hard
+
+Ethan chose this on 2026-12-25. On Hard, an opponent left on a random precon now draws from the strongest quarter of the
+precons (46 of 184); decks picked by hand, the player's own random deck, Easy and Normal are as before.
+
+- **The rating** (`lab/precon_strength.py`, `bridge/data/strong-precons.txt`): Bradley-Terry over the 1,999 one-on-one precon
+  games in the Mac's lab.db. Rated on half of the deals, the top quarter won 67% of the others against the rest.
+- **At four players**, in 693 older games that had no part in the rating (476 of them with both kinds at the table), a
+  top-quarter deck won 35% a seat and any other deck 20%.
+- **What the player will notice** (seed 67): 400 tables with a random precon in the followed seat and three top-quarter
+  decks against it, and the same 400 seats, decks and seeds against three random precons. Hard plays every seat, so this
+  measures the decks alone. Results: running.

@@ -16,7 +16,7 @@ The app opens on its **main menu**: the game's name on the left, and on the righ
 up again. The engine takes 10–15 seconds to load the card pool, and the rows that need it wait for that.
 
 - **Play:** **Commander Quickplay** starts a game at once with a random precon in every seat, at the difficulty and
-  pile-on last set. **Draft Quickplay** starts a booster draft of a random set, among those Forge has pick rankings
+  pile-on last set (Hard opponents get one of the strongest precons, see "Difficulty"). **Draft Quickplay** starts a booster draft of a random set, among those Forge has pick rankings
   for. **Commander** and **Draft** open a page to set the game up first.
 - **Stats:** games played and won, by mode, by the AI's difficulty, by your Commander decks and by the AI's
   commanders, how your losses came, and the latest games (see "Stats").
@@ -116,6 +116,9 @@ Two settings under the seats apply to all three opponents and are remembered bet
   won 62% against Easy and Hard 66%; Normal and Hard came out level with each other, Normal at under half the time a
   turn (`docs/difficulty-plan.md`). Forge's own profiles (Default, Hard, Hardest) made no measurable difference, so
   the picker does not use them.
+  On Hard, opponents left on "Random precon" draw from the strongest quarter of the precons (46 of 184,
+  `bridge/data/strong-precons.txt`, rated by `lab/precon_strength.py` from the lab's one-on-one games): the deck decides
+  more games than any setting of the AI. Decks you pick stay as picked, and your own random deck comes from all of them.
 - **Pile-on** sets how strongly attacks lean toward the player closest to losing, you included, from Off to Double
   (100% is standard). It weighs `TableRead`'s reach term (`docs/ai-skill-todo.md`, S3a). In ordinary precon games
   the standard sends about two attacks in three at the player closest to losing, against about half with it off.
@@ -307,6 +310,8 @@ repository is public; so are the logs and results).
   look-ahead's time limits; 1.75 gives GitHub's machines the Mac's samples a turn (`docs/difficulty-plan.md`). Results from different machines or time scales are not added up.
 - **Test suites** (`.github/workflows/suites.yml`): after each push that changes the bridge, the patches or the test
   decks, `lab/cloud/suites.sh` runs all but the parts that drive the app.
+- **The Mac app** (`.github/workflows/app.yml`): after each push that changes `app/`, a Mac at GitHub builds it and checks how
+  random decks are picked (`app/Tests/random_decks`). It doesn't start the app.
 - `lab/cloud/setup.sh` builds everything on a fresh Linux machine, in about two minutes.
 
 ## The look
