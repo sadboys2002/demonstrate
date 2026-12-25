@@ -55,6 +55,7 @@ GAMECHANGERS = os.path.join(FORGE, "forge-gui", "res", "lists", "gamechangers.tx
 
 SEARCH_MODES = {
     "max": "Desktop max: what the app uses on a Mac (every profile raised to Forge's largest look-ahead)",
+    "maxruleattack": "Desktop max, but the attack is left to Forge's rules (to measure the attack search)",
     "broad": "The app's Normal: the profile's look-ahead sizes, plus the attack search and broad discovery",
     "profile": "The look-ahead sizes written in the profile (the app's Normal until 2026-12-24)",
     "off": "No look-ahead: Forge's plain rule-of-thumb AI",
@@ -236,7 +237,7 @@ def scaled_profile(text, search, scale):
     limits = {}
     for key, (desktop, most) in TIME_LIMITS.items():
         base = int(values.get(key, 0))
-        if search == "max":
+        if search.startswith("max"):
             base = max(base, desktop)
         limits[key] = min(most, round(base * scale))
     lines = [l for l in text.splitlines() if l.split("=", 1)[0].strip() not in limits]

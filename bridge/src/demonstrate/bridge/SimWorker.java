@@ -45,7 +45,7 @@ import forge.util.MyRandom;
  * "play" command and answers with the result. Every seat is a Forge AI with its own profile and search mode.
  *
  *   lab -> worker: {"t":"play","id":N,"seed":S,"timeout":secs,"log":"<file>","timeScale":1.0,
- *                   "seats":[{"deck":"<precon or .dck path>","profile":"Default","search":"max"|"broad"|"profile"|"off"} x4]}
+ *                   "seats":[{"deck":"<precon or .dck path>","profile":"Default","search":"max"|"maxruleattack"|"broad"|"profile"|"off"} x4]}
  *                  {"t":"quit"}
  *   worker -> lab: {"t":"ready","decks":[...],"profiles":[...]}
  *                  {"t":"progress","id":N,"turn":T}
@@ -54,7 +54,8 @@ import forge.util.MyRandom;
  *
  * Search modes: "max" is what the app does on a desktop (every profile raised to Forge's maximum look-ahead),
  * "broad" is the app's Normal (the profile's sizes plus the attack search and broad discovery), "profile" uses the
- * look-ahead sizes written in the profile, "off" is the plain heuristic AI.
+ * look-ahead sizes written in the profile, "off" is the plain heuristic AI. "maxruleattack" is "max" with the attack
+ * left to the heuristics, to measure what the attack search is worth.
  * "timeScale" multiplies the AI timeout; the lab multiplies the look-ahead's own limits in the profiles it hands over.
  * A seat's "rollouts" are the look-ahead samples played during its own turns (whoever decided them).
  * After a timeout the game thread cannot be stopped, so the worker reports and exits; the lab starts a new one.
@@ -225,7 +226,11 @@ public final class SimWorker {
             for (int i = 0; i < bySeat.size(); i++) {
                 String search = seats.get(i).getAsJsonObject().get("search").getAsString();
                 AiController ai = ((PlayerControllerAi) bySeat.get(i).getController()).getAi();
-                BridgeGui.setLookAhead(ai, search); // the same switches the app's difficulty sets
+                boolean ruleAttack = "maxruleattack".equals(search);
+                BridgeGui.setLookAhead(ai, ruleAttack ? "max" : search); // the same switches the app's difficulty sets
+                if (ruleAttack) {
+                    ai.setFlatMonteCarloAttackOverride(false);
+                }
             }
             tracker = new Tracker(id, game, bySeat);
             game.subscribeToEvents(tracker);
