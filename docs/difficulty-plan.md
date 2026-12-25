@@ -300,6 +300,16 @@ recorded per player.) Cloud and Mac results are not added up.
   draw was "IntentionalDraw", what Forge calls a loop nobody ends; these two are probably the same, not confirmed. One
   replay of each seed ended normally. The cloud runs now print the end of the log of every game without a winner.
 
+**Crash hunt, 200 four-player games, 2026-12-25** (Easy, Normal, Hard, Hard; random decks from the whole pool; 48
+turns and 192 s a game, 14.8 samples a turn): 198 finished, none in an error or a draw, and two reached the
+20-minute limit.
+
+- One was a real endless loop: Ondu Spiritdancer copying itself. Fixed, A18 in `open-bugs.md`.
+- The other (seed 2076478585) was a long game, not a stuck one: turn 47, three players left, new plays being made up
+  to the cutoff, and the time spread over the players' turns.
+- Wins: Easy 46 (23%, range 18%–30%), Normal 59 (30%, 24%–37%), each Hard seat 23% (93 of 396, 20%–28%); an even share is 25%.
+  **At a table of four the levels are not measurably apart**, though one on one Hard beats Easy 59% to 66% of the time.
+
 **Three kinds of testing:** the suites after each push that can change them; four-player games on random decks to find
 crashes, stuck games and engine errors; and strength experiments when there is a question, by the rules above.
 

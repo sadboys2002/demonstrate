@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Scripted check of engine bugs fixed in Forge (docs/open-bugs.md, section A), each on a fixed board where an AI
-opponent takes one turn and I only pass: two "you may" triggers that answer each other (A1), Guardian Archon's
-"protection from the chosen player" in the AI's pump check (A2), a token copy of Sewer Nemesis in the look-ahead's copy
-of the game (A3), goaded creatures in the AI's attack (A4), a board full of Slivers with their triggers on the stack
-(A5), Mind Grind's "X can't be 0" (A6) and Eon Frolicker's protection from one player while another attacks (A17). Besides the board, each test reads what the engine wrote to its log during
-the turn. usage: engine_test.py [name ...]   (no names = all)"""
+opponent takes one turn and I only pass: two "you may" triggers that answer each other (A1), one that copies its own
+card (A18), Guardian Archon's "protection from the chosen player" in the AI's pump check (A2), a token copy of Sewer
+Nemesis in the look-ahead's copy of the game (A3), goaded creatures in the AI's attack (A4), a board full of Slivers
+with their triggers on the stack (A5), Mind Grind's "X can't be 0" (A6) and Eon Frolicker's protection from one player
+while another attacks (A17). Besides the board, each test reads what the engine wrote to its log during the turn.
+usage: engine_test.py [name ...] (no names = all)"""
 import os, re, sys, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ERR = os.environ.setdefault("BRIDGE_STDERR", f"{ROOT}/bridge/build/engine_test.stderr")
@@ -70,6 +71,19 @@ def t_optional_loop_thinking(b):
     got = [counters(c) for c in named(o, "Enduring Scalelord")]
     print(f"   opponent 1's turn took {secs:.0f} s; counters on the Scalelords: {got}")
     check(not b.state["gameOver"] and len(got) == 2 and max(got) <= 40, f"the turn ended, the counters are bounded ({got})")
+
+
+def t_token_loop(b):
+    # with every permanent an enchantment, each token copy of the Spiritdancer sees itself enter and copies itself; "only
+    # once each turn" is no brake, since each token is a new object with a turn's use of its own
+    for think in (False, True):
+        print(f"== A18: Ondu Spiritdancer copies itself while everything is an enchantment ({'look-ahead' if think else 'fixed rules'})")
+        lands = ";".join(["Plains"] * 5)
+        o, secs, err = ai_turn(b, f"{lands};Enchanted Evening", "Ondu Spiritdancer", think=think, timeout=90)
+        n = len(named(o, "Ondu Spiritdancer"))
+        print(f"   opponent 1's turn took {secs:.0f} s; Spiritdancers in play: {n}")
+        check(not b.state["gameOver"], "the game goes on (no draw)")
+        check(2 <= n <= 25, f"the loop was used and ended after a few rounds ({n})")
 
 
 def t_guardian_archon(b):
@@ -217,7 +231,7 @@ def t_player_protection(b):
         check(any(l.startswith(f"COMBAT: {b.opp(1)['name']} ") for l in attacks), "opponent 2, who is not the one named, attacked")
 
 
-TESTS = {f.__name__[2:]: f for f in [t_optional_loop, t_optional_loop_thinking, t_guardian_archon, t_sewer_nemesis_copy, t_forced_attackers,
+TESTS = {f.__name__[2:]: f for f in [t_optional_loop, t_optional_loop_thinking, t_token_loop, t_guardian_archon, t_sewer_nemesis_copy, t_forced_attackers,
                                      t_mind_grind, t_player_protection, t_sliver_turn]}
 
 if __name__ == "__main__":

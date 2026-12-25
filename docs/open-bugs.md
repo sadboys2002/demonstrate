@@ -14,6 +14,21 @@ the AI skill work.
 
 ## Found after phase 9
 
+- **A18. A trigger that copies its own card loops for ever. Fixed in `forge-ai-lookahead.patch`** (found and fixed 2026-12-25).
+  Seen once in the cloud lab's 200 four-player games: seed 2079478593, turn 49, stopped at the 20-minute limit
+  (Miracle Worker, Undead Unleashed, Revival Trance, Living Energy). Ondu Spiritdancer ("whenever an enchantment you
+  control enters, you may create a token that's a copy of it, only once each turn") copied itself without end.
+  - **What it takes:** the Spiritdancer has to be an enchantment. Miracle Worker holds Secret Arcade ("nonland permanents
+    you control are enchantments"); that it was in play is inferred, since the log's end does not show it. Each token sees itself
+    enter, and "only once each turn" is counted per token.
+  - **Cause:** the A1 fix, after which the AI says no to a "you may" trigger that keeps coming back, counts by the
+    trigger's id, and each new token's trigger has a new one.
+  - **Fix:** the trigger is also counted by its card's name and text, along a chain in which each one was set off by the one that
+    resolved just before it. Past ten the AI says no to that trigger until a player does something else. Two Enduring
+    Scalelords (A1) now share a count and stop after five counters each. The bridge already counted this way for
+    the player's own "Always yes" (A9).
+  - **Test:** `engine_test.py token_loop`, with Enchanted Evening for Secret Arcade: the turn never ended before; now it takes
+    8 seconds and leaves 11 Spiritdancers, with the fixed rules and with the look-ahead.
 - **A17. A game ends in an error at declare attackers after Eon Frolicker. Fixed in `forge-engine.patch`** (found and fixed 2026-12-24).
   Seen once in the lab's 185 four-player games: game 5935 (experiment 22, seed 2068116671, turn 37, bracket 3 decks
   Deadly Disguise, Sneak Attack, Planeswalker Party, Arcane Maelstrom). The game stopped with

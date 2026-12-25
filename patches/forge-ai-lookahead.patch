@@ -670,7 +670,7 @@ index 19206268..93bd0864 100644
              // ending a phase (end of turn effects, cleanup) can put triggers on the stack: they must be gone before the next one
              for (int i = 0; resolver != null && i < 3 && !game.getStack().isEmpty() && !game.isGameOver(); i++) {
 diff --git a/forge-game/src/main/java/forge/game/zone/MagicStack.java b/forge-game/src/main/java/forge/game/zone/MagicStack.java
-index 6b20029a..1566994e 100644
+index 6b20029a..0fc0100c 100644
 --- a/forge-game/src/main/java/forge/game/zone/MagicStack.java
 +++ b/forge-game/src/main/java/forge/game/zone/MagicStack.java
 @@ -59,6 +59,11 @@ import java.util.stream.Collectors;
@@ -685,7 +685,7 @@ index 6b20029a..1566994e 100644
      /**
       * How often the same card may fail to be put on the stack (illegal targets after the costs were paid) in one turn
       * before the AI stops trying it again, see {@link #hasRepeatedlyFailedToAdd(Card)}.
-@@ -82,6 +87,10 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
+@@ -82,6 +87,16 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
  
      private SpellAbility curResolving = null;
      private final Map<Integer, Integer> triggerRepeats = new HashMap<>();
@@ -693,11 +693,30 @@ index 6b20029a..1566994e 100644
 +    private final Map<Integer, Integer> optionalTriggerRepeats = new HashMap<>();
 +    /** Trigger id -> the size of the stack when its count started: a stack that has shrunk since is being worked off. */
 +    private final Map<Integer, Integer> optionalTriggerDepth = new HashMap<>();
++    /** Stack item id -> how often each "you may" trigger, by its text, is in the chain that ends with this item. */
++    private final Map<Integer, Map<String, Integer>> triggerChains = new HashMap<>();
++    /** The chain of the item that resolved last: triggers going on the stack now were set off by it. */
++    private Map<String, Integer> resolvedChain = Map.of();
++    /** The "you may" triggers, by their text, whose chain has grown too long since a player last did something. */
++    private final Set<String> loopingTriggers = new HashSet<>();
      /** Card id -> how often it could not be added to the stack this turn because its targets were not legal. */
      private final Map<Integer, Integer> illegalAdditions = new HashMap<>();
  
-@@ -536,7 +545,10 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
-     private boolean isRepeatingTrigger(final SpellAbility sp) {
+@@ -206,7 +221,7 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
+ 
+         // Stop infinite loop. E.g. Scalelord Reckoner mirrormatch with only triggering targets is a draw.
+         // CR 104.4b the same goes for a mandatory trigger that keeps coming back before the stack clears
+-        if (game.getStack().size() > 999 || (si == null && isRepeatingTrigger(sp))) {
++        if (game.getStack().size() > 999 || (si == null && isRepeatingTrigger(sp, id))) {
+             for (Player p : game.getPlayers()) {
+                 p.intentionalDraw();
+             }
+@@ -533,10 +548,16 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
+         return getIllegalAdditionCount(c) >= MAX_ILLEGAL_ADDITIONS_PER_TURN;
+     }
+ 
+-    private boolean isRepeatingTrigger(final SpellAbility sp) {
++    private boolean isRepeatingTrigger(final SpellAbility sp, final int stackId) {
          if (!sp.isTrigger()) {
              // a player did something
 -            triggerRepeats.clear();
@@ -705,15 +724,21 @@ index 6b20029a..1566994e 100644
 +        }
 +        if (sp.isTrigger() && !sp.isMandatory()) {
 +            noteOptionalTrigger(sp);
++        }
++        if (sp.isTrigger()) {
++            noteTriggerChain(sp, stackId);
          }
          if (!sp.isMandatory() || sp.usesTargeting()) {
              return false;
-@@ -552,6 +564,41 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
+@@ -552,6 +573,67 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
  
      public final void clearTriggerRepeats() {
          triggerRepeats.clear();
 +        optionalTriggerRepeats.clear();
 +        optionalTriggerDepth.clear();
++        triggerChains.clear();
++        resolvedChain = Map.of();
++        loopingTriggers.clear();
 +    }
 +
 +    /**
@@ -742,15 +767,47 @@ index 6b20029a..1566994e 100644
 +    }
 +
 +    /**
++     * The loop that {@link #noteOptionalTrigger} can't see: a trigger that makes a token with the same trigger (Ondu
++     * Spiritdancer while every permanent is an enchantment) comes back with a new id each time. So the trigger is
++     * counted by its text, and only along a chain, where each one was set off by the one that resolved just before it:
++     * ten tokens that trigger together are ten first links. Once a chain is too long, all triggers with that text count
++     * as looping until a player does something, or each copy still on the stack would start another chain.
++     */
++    private void noteTriggerChain(final SpellAbility sp, final int stackId) {
++        final Map<String, Integer> chain = new HashMap<>(resolvedChain);
++        if (!sp.isMandatory()) {
++            final String key = triggerText(sp);
++            if (chain.merge(key, 1, Integer::sum) > MAX_OPTIONAL_TRIGGER_REPEATS) {
++                loopingTriggers.add(key);
++            }
++        }
++        triggerChains.put(stackId, chain);
++    }
++
++    private static String triggerText(final SpellAbility sp) {
++        return sp.getActivatingPlayer().getId() + "|" + sp.getHostCard().getName() + "|" + sp.getTrigger().getParam("TriggerDescription");
++    }
++
++    /**
 +     * True when this optional trigger has come back often enough to call it a loop. The AI answers "no" to it then,
 +     * which ends the loop the way a player would: after some rounds of it.
 +     */
 +    public final boolean isOptionalTriggerRepeating(final SpellAbility sp) {
-+        return sp != null && optionalTriggerRepeats.getOrDefault(sp.getSourceTrigger(), 0) > MAX_OPTIONAL_TRIGGER_REPEATS;
++        return sp != null && (optionalTriggerRepeats.getOrDefault(sp.getSourceTrigger(), 0) > MAX_OPTIONAL_TRIGGER_REPEATS
++                || sp.isTrigger() && !loopingTriggers.isEmpty() && loopingTriggers.contains(triggerText(sp)));
      }
  
      private void recordUndoableActions(SpellAbility sa) {
-@@ -853,6 +900,9 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
+@@ -719,6 +801,8 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
+         if (si != null) {
+             remove(si);
+         }
++        final Map<String, Integer> chain = si == null ? null : triggerChains.remove(si.getId());
++        resolvedChain = chain == null ? Map.of() : chain;
+ 
+         // After SA resolves we have to do a handful of things
+         unfreezeStack();
+@@ -853,6 +937,9 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
      }
  
      public final SpellAbilityStackInstance getInstanceMatchingSpellAbilityID(final SpellAbility sa) {
