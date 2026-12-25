@@ -801,10 +801,30 @@ index 875a082e..2d81873d 100644
          cards.remove(source);
          return cards;
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java b/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
-index 4f393899..db6cd752 100644
+index 4f393899..e46b82b2 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
 +++ b/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
-@@ -1999,6 +1999,26 @@ public final class FlatMonteCarloPicker {
+@@ -206,6 +206,10 @@ public final class FlatMonteCarloPicker {
+         public int targetVariants = 2;
+         /** Scale (percent) of the strategic evaluation terms added to the position score, 0 = off. */
+         public int strategicWeightPercent = 100;
++        /** Percent of {@link StrategicEvaluator#lifeLost} counted for the opponents' lost life, 0 = off. */
++        public int damageWeightPercent = 0;
++        /** The same for the AI's own lost life. */
++        public int lifeWeightPercent = 0;
+         /** Add legal card draw / selection plays the heuristics did not approve, and keep the candidates varied. */
+         public boolean discovery = true;
+         /** How many such plays may be added to the comparison. */
+@@ -270,6 +274,8 @@ public final class FlatMonteCarloPicker {
+             cfg.adaptivePlayout = ai.getBoolProperty(AiProps.FLAT_MC_ADAPTIVE_PLAYOUT);
+             cfg.targetVariants = intProp(ai, AiProps.FLAT_MC_TARGET_VARIANTS, 0, 4);
+             cfg.strategicWeightPercent = intProp(ai, AiProps.FLAT_MC_STRATEGIC_WEIGHT, 0, 300);
++            cfg.damageWeightPercent = intProp(ai, AiProps.FLAT_MC_DAMAGE_WEIGHT, 0, 1000);
++            cfg.lifeWeightPercent = intProp(ai, AiProps.FLAT_MC_LIFE_WEIGHT, 0, 1000);
+             cfg.discovery = ai.getBoolProperty(AiProps.FLAT_MC_DISCOVERY);
+             cfg.extraCandidates = intProp(ai, AiProps.FLAT_MC_EXTRA_CANDIDATES, 0, 8);
+             cfg.broadDiscovery = ai.getBoolProperty(AiProps.FLAT_MC_BROAD_DISCOVERY);
+@@ -1999,6 +2005,26 @@ public final class FlatMonteCarloPicker {
          if (main == null) {
              return cands;
          }
@@ -831,7 +851,7 @@ index 4f393899..db6cd752 100644
          final List<Card> legal = new ArrayList<>();
          for (final Card c : player.getCreaturesInPlay()) {
              if (forge.game.combat.CombatUtil.canAttack(c, main)
-@@ -2011,20 +2031,27 @@ public final class FlatMonteCarloPicker {
+@@ -2011,20 +2037,27 @@ public final class FlatMonteCarloPicker {
              return cands;
          }
          legal.sort((a, b) -> Integer.compare(ComputerUtilCard.evaluateCreature(b), ComputerUtilCard.evaluateCreature(a)));
@@ -863,7 +883,7 @@ index 4f393899..db6cd752 100644
              }
          }
          // one attacker more: the strongest that stayed home
-@@ -2036,8 +2063,10 @@ public final class FlatMonteCarloPicker {
+@@ -2036,8 +2069,10 @@ public final class FlatMonteCarloPicker {
              if (!heuristic.containsKey(c)) {
                  final Map<Card, GameEntity> more = new LinkedHashMap<>(heuristic);
                  more.put(c, main);
@@ -876,6 +896,15 @@ index 4f393899..db6cd752 100644
              }
          }
          while (cands.size() > MAX_ATTACK_CANDIDATES) {
+@@ -2160,7 +2195,7 @@ public final class FlatMonteCarloPicker {
+         // At the second main phase the evaluator needs no further game copy for combat.
+         final Score score = new GameStateEvaluator().getScoreForGameState(simGame, simAi);
+         // Ordinary positions stay strictly between the terminal values, so only a real win equals WIN_VALUE.
+-        long value = (long) score.value + StrategicEvaluator.adjust(simAi, cfg);
++        long value = (long) score.value + StrategicEvaluator.adjust(simAi, cfg) + StrategicEvaluator.lifeTerm(simAi, cfg);
+         if (TRACE) {
+             final Player o = simAi.getWeakestOpponent();
+             System.err.println("\t\t[flatmc value] " + (cand == null ? "?" : cand) + " turn=" + simGame.getPhaseHandler().getTurn() + " "
 diff --git a/forge-game/src/main/java/forge/game/GameAction.java b/forge-game/src/main/java/forge/game/GameAction.java
 index a889ed88..73cddf5d 100644
 --- a/forge-game/src/main/java/forge/game/GameAction.java

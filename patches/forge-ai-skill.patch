@@ -1,3 +1,20 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiProps.java b/forge-ai/src/main/java/forge/ai/AiProps.java
+index 7e5047e7..dd770996 100644
+--- a/forge-ai/src/main/java/forge/ai/AiProps.java
++++ b/forge-ai/src/main/java/forge/ai/AiProps.java
+@@ -175,6 +175,12 @@ public enum AiProps {
+     // LAND_CHOICE compares the lands that can be played, REACTIVE extends Monte Carlo to the opponent's turn
+     // (responses to spells on the stack and instant-speed plays at the opponent's end step).
+     FLAT_MC_STRATEGIC_WEIGHT("100"),
++    /**
++     * What an opponent's lost life (DAMAGE) and the AI's own (LIFE) are worth in the look-ahead, in percent of
++     * StrategicEvaluator.lifeLost; 0 leaves the two points a life of the board evaluator.
++     */
++    FLAT_MC_DAMAGE_WEIGHT("0"),
++    FLAT_MC_LIFE_WEIGHT("0"),
+     FLAT_MC_DISCOVERY("true"),
+     FLAT_MC_EXTRA_CANDIDATES("3"),
+     FLAT_MC_BROAD_DISCOVERY("false"),
 diff --git a/forge-ai/src/main/java/forge/ai/AttackDice.java b/forge-ai/src/main/java/forge/ai/AttackDice.java
 new file mode 100644
 index 00000000..efc14cc6
@@ -226,3 +243,45 @@ index 00000000..334388bf
 +        return ai.getLife() - damage(ai, away, opps) >= 1;
 +    }
 +}
+diff --git a/forge-ai/src/main/java/forge/ai/simulation/StrategicEvaluator.java b/forge-ai/src/main/java/forge/ai/simulation/StrategicEvaluator.java
+index a76b9ce3..1d77188e 100644
+--- a/forge-ai/src/main/java/forge/ai/simulation/StrategicEvaluator.java
++++ b/forge-ai/src/main/java/forge/ai/simulation/StrategicEvaluator.java
+@@ -73,6 +73,37 @@ final class StrategicEvaluator {
+         return (int) Math.round(adj * (cfg.strategicWeightPercent / 100.0));
+     }
+ 
++    /**
++     * Life beyond what the board evaluator says. That gives two points a life, so six damage is worth 12 and the
++     * weakest creature about 150: rollouts then never find an attack worth a creature until it kills. Off unless the
++     * profile asks for it.
++     */
++    static int lifeTerm(final Player simAi, final FlatMonteCarloPicker.Config cfg) {
++        int adj = 0;
++        if (cfg.damageWeightPercent > 0) {
++            for (final Player opp : simAi.getOpponents()) {
++                adj += lifeLost(opp) * cfg.damageWeightPercent / 100;
++            }
++        }
++        if (cfg.lifeWeightPercent > 0) {
++            adj -= lifeLost(simAi) * cfg.lifeWeightPercent / 100;
++        }
++        return adj;
++    }
++
++    /**
++     * What the life a player has lost is worth to the others: 5 points for the first of its starting life, rising to 15
++     * for the last, 400 in all from 40. Life above the start counts as none lost.
++     */
++    static int lifeLost(final Player p) {
++        final int start = p.getStartingLife();
++        if (start <= 0 || p.cantLoseForZeroOrLessLife()) {
++            return 0;
++        }
++        final int lost = Math.max(0, Math.min(start, start - p.getLife()));
++        return (5 * lost + 5 * lost * lost / start) * 40 / start;
++    }
++
+     /**
+      * What the deck is for (see {@link DeckPlan}): damage dealt to the opponent counts more for an aggro or burn deck,
+      * the AI's own life more for a control deck, and a ramp deck values the lands and mana creatures it has beyond four.

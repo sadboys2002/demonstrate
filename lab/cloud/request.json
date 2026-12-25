@@ -1,10 +1,8 @@
 {
  "experiments": [
-  {"name": "without-attack-search", "lineup": ["Default:maxruleattack", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 64, "timeScale": 1.75, "timeout": 900},
-  {"name": "without-React", "lineup": ["HardNoReact:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 64, "timeScale": 1.75, "timeout": 900},
-  {"name": "without-Land", "lineup": ["HardNoLand:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 64, "timeScale": 1.75, "timeout": 900},
-  {"name": "without-Replies", "lineup": ["HardNoReplies:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 64, "timeScale": 1.75, "timeout": 900},
-  {"name": "without-Plan", "lineup": ["HardNoPlan:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 64, "timeScale": 1.75, "timeout": 900},
-  {"name": "without-Strategy", "lineup": ["HardNoStrategy:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 64, "timeScale": 1.75, "timeout": 900}
+  {"name": "value-HardHit100", "lineup": ["HardHit100:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 65, "timeScale": 1.75, "timeout": 900},
+  {"name": "value-HardHit250", "lineup": ["HardHit250:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 65, "timeScale": 1.75, "timeout": 900},
+  {"name": "value-HardLife100", "lineup": ["HardLife100:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 65, "timeScale": 1.75, "timeout": 900},
+  {"name": "value-HardLife250", "lineup": ["HardLife250:max", "Default:max"], "games": 400, "shards": 10, "pool": "b3", "seed": 65, "timeScale": 1.75, "timeout": 900}
  ]
 }

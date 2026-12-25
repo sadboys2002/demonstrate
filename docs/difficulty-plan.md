@@ -351,3 +351,17 @@ slow, not a loop), no errors:
 - Neither more search (6.1) nor another weighing of what it finds makes Hard stronger. What is left is single bad plays: the
   replay of experiment 19 holds eight deals that Easy won with both decks, and those games are where to look for them.
 - Testing on fresh deals after a first screen is worth its hours: two "winners" would have gone into the app.
+
+**What the lost games show.** Three of the eight matchups were read closely, and the opening games of three more. In most the deck and the draws decide. In one Hard
+threw a win away: with Faceless Menace against Vampiric Bloodlust (seed 488757188) it kept its creatures home from turn
+19 on, with the opponent at 15, 8 and then 2 life, and lost; Easy, with the same cards, attacked with everything and
+won on turn 17. The look-ahead's score explains it: a point of life is worth 2 and a small creature about 150, so six
+damage never pays for a creature until it kills.
+
+Running, on GitHub:
+
+- *Which parts of Hard's look-ahead earn their keep* (seed 64, 400 games each): Hard without the attack search, without
+  thinking on other players' turns, without the land choice, without replies in the playouts, without the deck plan, and
+  without the strategic points.
+- *What a life is worth* (seed 65, 400 games each): lost life counts 5 points at first, rising to 15 for the last, for
+  the opponents only (HardHit) or for both sides (HardLife), at 100% and 250%.
