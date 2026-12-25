@@ -335,5 +335,19 @@ seats swapped.
 - In 75 to 91 of the 100 deals the same deck won both games, whoever played it. Only the other deals say anything about the
   players, so the range is worked out by deal.
 - **Nothing is decided by this.** The best of six tries looks good by luck alone; it only picks what to test again.
-- To confirm: HardSpend, HardFirm and both together, 800 games each on fresh deals (seed 63). One becomes Hard only if the low
-  end of its range there is above 50% and a four-player run shows nothing worse.
+- Tested again: HardSpend, HardFirm and both together, 800 games each on fresh deals (seed 63). One becomes Hard only if
+  the low end of its range there is above 50% and a four-player run shows nothing worse.
+
+**The second test: none of them helps.** 2,400 games, one timeout (Ayli's "can't lose" lock against Elminster, turn 61:
+slow, not a loop), no errors:
+
+| Profile | Won | Deals won twice / lost twice, of 400 | 95% range, by deal |
+|---|---|---|---|
+| HardFirm | 49% (392 of 800) | 41 / 49 | 47%–51% |
+| HardSpend | 49% (389 of 799) | 21 / 32 | 47%–50% |
+| HardFirm and HardSpend | 48% (385 of 800) | 34 / 49 | 46%–50% |
+
+- The 53.5% of the first test was luck. **Hard's settings stay as they are**, and no four-player run was needed.
+- Neither more search (6.1) nor another weighing of what it finds makes Hard stronger. What is left is single bad plays: the
+  replay of experiment 19 holds eight deals that Easy won with both decks, and those games are where to look for them.
+- Testing on fresh deals after a first screen is worth its hours: two "winners" would have gone into the app.
