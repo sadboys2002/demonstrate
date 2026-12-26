@@ -98,6 +98,18 @@ def t_combat_loop(b):
     check(min(lives) < 0, "the loop was used: someone is far below 0")
 
 
+def t_rad_counters(b):
+    print("== A20: the look-ahead while players have rad counters")
+    # the copy of the game made a second Radiation effect for each of them, with no original, and most look-aheads were lost
+    lands = ";".join(["Forest"] * 5)
+    o, secs, err = ai_turn(b, f"{lands};Hill Giant", "Grizzly Bears;Craw Wurm;Giant Spider", think=True, turns=2, timeout=120,
+                           extra=["p0counters=RAD=2", "p1counters=RAD=2", "p2counters=RAD=2"])
+    bad = [l for l in err.splitlines() if "rollout failed" in l]
+    print(f"   two turns took {secs:.0f} s; opponent 1 has {len(o['battlefield'])} permanents")
+    check(any(l.startswith("LIFE") or "mill" in l.lower() for l in b.log), "the rad counters did their work")
+    check(not bad, f"no rollout was lost ({len(bad)}{': ' + bad[0][:150] if bad else ''})")
+
+
 def t_guardian_archon(b):
     print("== A2: Guardian Archon's 'protection from the chosen player' in the AI's pump check")
     lands = ";".join(["Plains"] * 7)
@@ -243,7 +255,7 @@ def t_player_protection(b):
         check(any(l.startswith(f"COMBAT: {b.opp(1)['name']} ") for l in attacks), "opponent 2, who is not the one named, attacked")
 
 
-TESTS = {f.__name__[2:]: f for f in [t_optional_loop, t_optional_loop_thinking, t_token_loop, t_combat_loop, t_guardian_archon, t_sewer_nemesis_copy, t_forced_attackers,
+TESTS = {f.__name__[2:]: f for f in [t_optional_loop, t_optional_loop_thinking, t_token_loop, t_combat_loop, t_rad_counters, t_guardian_archon, t_sewer_nemesis_copy, t_forced_attackers,
                                      t_mind_grind, t_player_protection, t_sliver_turn]}
 
 if __name__ == "__main__":

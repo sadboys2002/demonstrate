@@ -315,10 +315,20 @@ index c055bb18..df1a2e9f 100644
                      if (type.is(CounterEnumType.P1P1)) {
                          return false;
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
-index 4ae16af5..08421a9c 100644
+index 4ae16af5..0d38040b 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
 +++ b/forge-ai/src/main/java/forge/ai/simulation/GameCopier.java
-@@ -150,6 +150,16 @@ public class GameCopier {
+@@ -128,6 +128,9 @@ public class GameCopier {
+             newPlayer.setDamageReceivedThisTurn(origPlayer.getDamageReceivedThisTurn());
+             newPlayer.setLandsPlayedThisTurn(origPlayer.getLandsPlayedThisTurn());
+             newPlayer.setCounters(HashMultiset.create(origPlayer.getCounters()));
++            // Rad counters make the player's Radiation effect at once, with an id that is not in step with the original
++            // game yet and no original it belongs to: addCard makes it instead.
++            newPlayer.removeRadiationEffect();
+             newPlayer.setSpeed(origPlayer.getSpeed());
+             // Blessing state travels with the copied command-zone effect card
+             // (wired via copyEffectCardsToSnapshot below); calling setBlessing
+@@ -150,6 +153,16 @@ public class GameCopier {
  
          PhaseHandler origPhaseHandler = origGame.getPhaseHandler();
          Player newPlayerTurn = playerMap.get(origPhaseHandler.getPlayerTurn());
@@ -335,7 +345,7 @@ index 4ae16af5..08421a9c 100644
          newGame.getPhaseHandler().devModeSet(origPhaseHandler.getPhase(), newPlayerTurn, origPhaseHandler.getTurn());
          newGame.getTriggerHandler().suppressMode(TriggerType.ChangesZone);
          for (Player p : newGame.getPlayers()) {
-@@ -160,9 +170,13 @@ public class GameCopier {
+@@ -160,9 +173,13 @@ public class GameCopier {
  
          for (Player origPlayer : playerMap.keySet()) {
              Player newPlayer = playerMap.get(origPlayer);
@@ -351,7 +361,7 @@ index 4ae16af5..08421a9c 100644
              ((PlayerZoneBattlefield) newPlayer.getZone(ZoneType.Battlefield)).setTriggers(true);
          }
          newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
-@@ -183,6 +197,17 @@ public class GameCopier {
+@@ -183,6 +200,17 @@ public class GameCopier {
                          if (o instanceof SpellAbility) {
                              continue;
                          }
@@ -369,7 +379,7 @@ index 4ae16af5..08421a9c 100644
                          c.addRemembered(find((GameObject) o));
                      } else {
                          System.err.println(c + " Remembered: " + o + "/" + o.getClass());
-@@ -214,6 +239,16 @@ public class GameCopier {
+@@ -214,6 +242,16 @@ public class GameCopier {
              newGame.getPhaseHandler().setCombat(new Combat(origPhaseHandler.getCombat(), gameObjectMap));
          }
  
@@ -386,7 +396,7 @@ index 4ae16af5..08421a9c 100644
          newGame.getAction().checkStateEffects(true); //ensure state based effects and triggers are updated
          newGame.getTriggerHandler().resetActiveTriggers();
  
-@@ -229,6 +264,17 @@ public class GameCopier {
+@@ -229,6 +267,17 @@ public class GameCopier {
          return newGame;
      }
  
@@ -404,7 +414,7 @@ index 4ae16af5..08421a9c 100644
      private void copyStack(Game origGame, Game newGame, IEntityMap map) {
          // The stack is listed from the top; copy it from the bottom up, because a spell that targets another spell
          // (a counterspell) can only be pointed at the copy of that spell once the copy exists.
-@@ -240,10 +286,24 @@ public class GameCopier {
+@@ -240,10 +289,24 @@ public class GameCopier {
          for (SpellAbilityStackInstance origEntry : entries) {
              SpellAbility origSa = origEntry.getSpellAbility();
              Card origHostCard = origSa.getHostCard();
@@ -430,7 +440,7 @@ index 4ae16af5..08421a9c 100644
              }
              if (newSa != null) {
                  newSa.setActivatingPlayer(map.map(origSa.getActivatingPlayer()));
-@@ -314,11 +374,15 @@ public class GameCopier {
+@@ -314,11 +377,15 @@ public class GameCopier {
  
          for (Card card : origGame.getCardsIn(ZoneType.Battlefield)) {
              Card otherCard = cardMap.get(card);
@@ -447,7 +457,7 @@ index 4ae16af5..08421a9c 100644
                  GameEntity ge = gameObjectMap.map(card.getEntityAttachedTo());
                  otherCard.setEntityAttachedTo(ge);
                  ge.addAttachedCard(otherCard);
-@@ -347,6 +411,9 @@ public class GameCopier {
+@@ -347,6 +414,9 @@ public class GameCopier {
  
          for (Card card : origGame.getCardsIn(ZoneType.Command)) {
              Card otherCard = cardMap.get(card);
@@ -457,7 +467,7 @@ index 4ae16af5..08421a9c 100644
              if (card.getEffectSource() != null) {
                  // this matters for correct MayPlay matching
                  otherCard.setEffectSource(cardMap.get(card.getEffectSource()));
-@@ -406,7 +473,19 @@ public class GameCopier {
+@@ -406,7 +476,19 @@ public class GameCopier {
      private static final boolean USE_FROM_PAPER_CARD = true;
      private Card createCardCopy(Game newGame, Player newOwner, Card c, Player aiPlayer) {
          if (c.isToken() && !c.isImmutable()) {
@@ -478,7 +488,7 @@ index 4ae16af5..08421a9c 100644
              new CardCopyService(c).copyCopiableCharacteristics(result, null, null);
              // a token copy of a transforming (or otherwise multi-faced) permanent has its other faces too, and may be
              // showing one of them: without them it cannot be put back in the state it is in
-@@ -464,6 +543,12 @@ public class GameCopier {
+@@ -464,6 +546,18 @@ public class GameCopier {
  
      private void addCard(Game newGame, ZoneType zone, Card c, Player aiPlayer) {
          final Player owner = playerMap.get(c.getOwner());
@@ -488,10 +498,16 @@ index 4ae16af5..08421a9c 100644
 +            // NullPointerException), so such a card is not copied; what refers to it skips it below.
 +            return;
 +        }
++        if (zone == ZoneType.Command && c == c.getOwner().getRadiationEffect()) {
++            // A card copy has no triggers, and this effect is nothing but its trigger (mill for the rad counters).
++            owner.createRadiationEffect(null);
++            cardMap.put(c, owner.getRadiationEffect());
++            return;
++        }
          final Card newCard = createCardCopy(newGame, owner, c, aiPlayer);
          cardMap.put(c, newCard);
  
-@@ -585,6 +670,74 @@ public class GameCopier {
+@@ -585,6 +679,74 @@ public class GameCopier {
          }
      }
  

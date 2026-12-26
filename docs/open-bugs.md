@@ -14,6 +14,13 @@ the AI skill work.
 
 ## Found after phase 9
 
+- **A20. The look-ahead fails while a player has rad counters. Fixed in `forge-ai-lookahead.patch`** (found and fixed 2026-12-26).
+  In 776 four-player lab games every one with more than five failed look-aheads (up to 153) had Mutant Menace at the table;
+  the AI then falls back on its fixed rules. Setting a copied player's rad counters makes a new Radiation effect, before the
+  card ids are in step with the real game: it had a low id and no original, and the copy threw (NullPointerException on
+  `origCard`) unless a real card happened to have that id. The copy of the real effect had no trigger, as card copies don't.
+  Now the effect is made once, in its own place, and stands for the original. `engine_test.py rad_counters`: 5 or more
+  failures in two turns before, none now.
 - **A19. The AI pays for one more combat for ever. Fixed in `forge-engine.patch`** (found and fixed 2026-12-25). Three
   lab games with the same decks and seed (1586688595, turn 29, Creative Energy against Ayli's "can't lose" deck) ran into
   the 15-minute limit. Lightning Runner ("you may pay eight {E}: untap your creatures, one more combat") had enough
