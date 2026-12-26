@@ -409,4 +409,20 @@ precons (46 of 184); decks picked by hand, the player's own random deck, Easy an
   top-quarter deck won 35% a seat and any other deck 20%.
 - **What the player will notice** (seed 67): 400 tables with a random precon in the followed seat and three top-quarter
   decks against it, and the same 400 seats, decks and seeds against three random precons. Hard plays every seat, so this
-  measures the decks alone. Results: running.
+  measures the decks alone.
+
+| The opponents' decks | The followed deck won | 95% range |
+|---|---|---|
+| three random precons (as before) | 27% (108 of 395) | 23%–32% |
+| three of the strongest quarter | 22% (86 of 396) | 18%–26% |
+
+On the 391 tables that finished both ways the difference is 6 points (range 1 to 12): the player wins about one game in five
+where it was a little over one in four. A real step, but not a big one. A player whose own deck is not in the top quarter won 17% where it
+was 22%; one with a top-quarter deck 34% where it was 42%. Nine games ran into the 25-minute limit, all still moving on.
+
+- **What the games turned up:** the look-ahead failed at tables with Mutant Menace (A20 in `open-bugs.md`, fixed). These 800
+  games were played before the fix; leaving those tables out gives 21% against the strong decks.
+- **Decks that are strong one on one are not all strong at four.** Calling All Angels won 52% of its 27 seats, Fae Dominion 12%
+  of 34. Rated on the one-on-one and the four-player games together (about 1,460 of those), the top quarter wins 1.9 times as
+  often a seat as the rest on games left out of the rating, against 1.7 times for today's list, and the best 24 decks twice as
+  often. A shorter list is a little harder and shows the same decks more often. Not done.
