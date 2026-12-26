@@ -1,0 +1,60 @@
+# The AI lab on GitHub's machines (see "The lab in the cloud" in README.md). It plays the experiments written in
+# lab/cloud/request.json: change that file and push. One game at a time per machine, so the AI gets its thinking time.
+name: AI lab
+on:
+  push:
+    paths: [lab/cloud/request.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lab-${{ github.ref }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Check out   # not actions/checkout: v4 cannot fetch from a repository with SHA-256 commits, like this one
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q "$GITHUB_SHA"
+      - uses: ./.github/actions/forge
+      - id: plan
+        run: echo "matrix=$(python3 lab/cloud/run.py plan lab/cloud/request.json)" >> "$GITHUB_OUTPUT"
+  play:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.build.outputs.matrix) }}
+    steps:
+      - name: Check out   # not actions/checkout: v4 cannot fetch from a repository with SHA-256 commits, like this one
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q "$GITHUB_SHA"
+      - uses: ./.github/actions/forge
+      - run: python3 lab/cloud/run.py play lab/cloud/request.json "${{ matrix.name }}" "${{ matrix.shard }}" -o out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.name }}-${{ matrix.shard }}
+          path: |
+            out/*.json
+            lab/run/logs/
+            lab/run/workers/
+  report:
+    needs: play
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out   # not actions/checkout: v4 cannot fetch from a repository with SHA-256 commits, like this one
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q "$GITHUB_SHA"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          path: games
+      - run: |
+          find games -name '*.json' -print0 | xargs -0 python3 lab/cloud/run.py report | tee report.txt
+          { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # also as an annotation, which can be read without downloading anything
+          python3 -c 'print("::notice title=Lab report::" + open("report.txt").read().replace("%", "%25").replace("\n", "%0A"))'

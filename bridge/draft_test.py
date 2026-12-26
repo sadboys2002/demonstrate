@@ -327,7 +327,8 @@ def tournament_game(b, name, expect, human_ai=False, win=False):
     msg = {"t": "start", "draft": {"name": name, "tournament": True}, "seed": 5}
     if human_ai: msg["humanAi"] = True
     b.send(msg)
-    b.wait(lambda s: s["turn"] >= 1 and len(s["players"]) == 2, "the tournament game to begin", 90, idle_ok=True)
+    b.wait(lambda s: s["turn"] >= 1 and len(s["players"]) == 2, "the tournament game to begin", 90,
+           idle_ok=not human_ai)   # in a game only watched, OK is the Pause button
     players = [p["name"] for p in b.state["players"]]
     check(expect in players, f"   my opponent is the one paired with me ({' vs '.join(players)})")
     if win: win_now(b)
@@ -339,7 +340,12 @@ def tournament_game(b, name, expect, human_ai=False, win=False):
         if not m: continue
         if m["t"] == "gameOver": winner = m.get("winner")
         if m["t"] == "draftStandings": st = m["tournament"]
-    if st is None: raise SystemExit("no standings after the tournament game")
+    if st is None:
+        s = b.state
+        print(f"   stuck at turn {s['turn']} {s['phase']}, over: {s['gameOver']}, stack {[i.get('text', '')[:120] for i in s['stack']]}, prompt {s['prompt']['message'][:120]!r},",
+              [(p["name"], p["life"], f"library {p['libraryCount']}", f"{len(p['battlefield'])} permanents") for p in s["players"]])
+        print("   last log:", *(l[:160] for l in b.log[-15:]), sep="\n      ")
+        raise SystemExit("no standings after the tournament game")
     return st, winner
 
 

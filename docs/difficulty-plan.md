@@ -253,7 +253,7 @@ Experiments 17 to 22, 02:00 to 10:00, three workers, the same engine build as st
 - **Four players** (Easy, NormalFull, Hard, Hard), stopped by the clock at 185 of 400 games, 181 decided: Easy won 18%,
   NormalFull 30%, the two Hard seats 26% each. Nothing says NormalFull is worse at a full table; too few games to rank
   the levels. Two timeouts, and one game (5935) ended in a Forge error at declare attackers: "Card.getController()"
-  on a null card: A17 in `docs/open-bugs.md`, open.
+  on a null card: A17 in `docs/open-bugs.md`, since fixed.
 
 ## Step 5 done, 2026-12-24
 
@@ -261,3 +261,168 @@ NormalFull's features are the app's Normal (`BridgeGui.setLookAhead`, with the p
 `setFlatMonteCarloBroadDiscoveryOverride` in `forge-ai-lookahead.patch`). All 15 board suites pass. Lab check
 (experiment 23, 100 games): the app's Normal 51, the NormalFull profile 49, no errors, 0.85 s a turn against 0.84.
 Installed in `~/Applications`. Next: Ethan plays Normal against Easy again, then step 6.2 (Hard).
+
+## The lab in the cloud, 2026-12-24
+
+Agreed with Ethan on 2026-12-24: long strength runs and crash hunts go to GitHub Actions, so they need neither the Mac
+nor a night (how: "The lab in the cloud" in `README.md`).
+
+**Fair thinking time first.** The look-ahead stops on the clock, so a slower machine plays a weaker AI. Normal against
+Hard, one on one, bracket 3 pool, 40 games on the same deals at each time scale:
+
+| Where | Time scale | Samples an own turn, Normal | Hard | Samples a turn, both |
+|---|---|---|---|---|
+| The Mac, experiments 11 and 14 | 1 | about 22 | 29.7 | 25.8 |
+| GitHub | 1 | 17.9 | 21.5 | 19.7 |
+| GitHub | 1.5 | 21.1 | 25.7 | 23.4 |
+| GitHub | 2 | 25.2 | 31.7 | 28.5 |
+| GitHub | 3 | 27.5 | 35.2 | 31.4 |
+
+So cloud runs use a time scale of **1.75**. (The Mac's Normal is worked out from the other two numbers: it was not
+recorded per player.) Cloud and Mac results are not added up.
+
+**First runs at 1.75, 2026-12-24** (440 games, no errors, timeouts or look-ahead errors):
+
+| Experiment | Games | Result | 95% range | Samples a turn |
+|---|---|---|---|---|
+| Hard vs Easy, one on one, GitHub | 400 | Hard 59% (236) | 54%–64% | 15.1 |
+| The same on the Mac (experiment 19) | 400 | Hard 66% (262) | 61%–70% | 15.6 |
+| Easy, Normal, Hard, Hard, four players, random decks | 40 | Easy 12, Normal 10, the two Hards 16 | | 13.4 |
+
+- **GitHub matches the Mac.** 59% against 66% looked like a gap, but the deals differed. Experiment 19's own deals
+  played again on GitHub (380 games, all but those with `Muad'Dib`): Hard won 249, on the Mac 247. 358 of the 380
+  games had the same winner; the difference is 0.5 points, 95% range -1.9 to +2.9. So the 1.75 stands, and cloud
+  results can decide things. They are still rated apart, and compared on the same deals.
+- **Compare on the same deals.** Which deals are drawn moved Hard's share by 6 points; playing the same deals again
+  moved it by half a point. A change to the AI is therefore best judged against its old self on the same deals
+  (`"deals"` in a request, or the same seed, shards and pool), game by game.
+- **Two of the 40 four-player games ended in a draw** (shard 2 and shard 4, fourth game). The Mac's one four-player
+  draw was "IntentionalDraw", what Forge calls a loop nobody ends; these two are probably the same, not confirmed. One
+  replay of each seed ended normally. The cloud runs now print the end of the log of every game without a winner.
+
+**Crash hunt, 200 four-player games, 2026-12-25** (Easy, Normal, Hard, Hard; random decks from the whole pool; 48
+turns and 192 s a game, 14.8 samples a turn): 198 finished, none in an error or a draw, and two reached the
+20-minute limit.
+
+- One was a real endless loop: Ondu Spiritdancer copying itself. Fixed, A18 in `open-bugs.md`.
+- The other (seed 2076478585) was a long game, not a stuck one: turn 47, three players left, new plays being made up
+  to the cutoff, and the time spread over the players' turns.
+- Wins: Easy 46 (23%, range 18%–30%), Normal 59 (30%, 24%–37%), each Hard seat 23% (93 of 396, 20%–28%); an even share is 25%.
+  **At a table of four the levels are not measurably apart**, though one on one Hard beats Easy 59% to 66% of the time.
+
+**Three kinds of testing:** the suites after each push that can change them; four-player games on random decks to find
+crashes, stuck games and engine errors; and strength experiments when there is a question, by the rules above.
+
+**Next:** step 6.2 (better decisions for Hard, begun below), step 8 (brackets 2 and 4, once their decklists are exported), then
+one-on-one games with drafted decks, which nothing measures yet.
+
+## Step 6.2: how Hard weighs its look-ahead, 2026-12-25
+
+More search did not help Hard (step 6.1). Hard also only raises the amount of search: how it judges what it finds still
+uses Normal's settings, which nobody had measured. So each of six lab profiles changes one of those settings and plays
+today's Hard, one on one, bracket 3 pool, on GitHub at 1.75: the same 100 deals for all six, each deal twice with the
+seats swapped.
+
+| Profile | What it changes | Won of 200 | Deals won twice / lost twice | 95% range, by deal |
+|---|---|---|---|---|
+| HardSpend | no points for holding up instants (`HOLD_MANA_WEIGHT` 0, not 100) | 53.5% | 8 / 1 | 51%–56% |
+| HardFirm | leaves the fixed rules' first choice only for a large gain (`HEURISTIC_BONUS` 160, not 80) | 53.5% | 16 / 9 | 49%–58% |
+| HardNoRisk | no penalty for a dangerous counter-attack (`RISK_WEIGHT` 0, not 100) | 51% | 6 / 4 | 48%–54% |
+| HardFuture | judges mostly by the position after the opponent's turn (`OPPONENT_LOOKAHEAD` 80, not 50) | 49% | 8 / 10 | 45%–53% |
+| HardFree | leaves the fixed rules' first choice for a smaller gain (`HEURISTIC_BONUS` 30) | 47.5% | 5 / 10 | 44%–51% |
+| HardCards | card advantage, answers and threats count double (`STRATEGIC_WEIGHT` 200) | 47% | 10 / 16 | 42%–52% |
+
+- In 75 to 91 of the 100 deals the same deck won both games, whoever played it. Only the other deals say anything about the
+  players, so the range is worked out by deal.
+- **Nothing is decided by this.** The best of six tries looks good by luck alone; it only picks what to test again.
+- Tested again: HardSpend, HardFirm and both together, 800 games each on fresh deals (seed 63). One becomes Hard only if
+  the low end of its range there is above 50% and a four-player run shows nothing worse.
+
+**The second test: none of them helps.** 2,400 games, one timeout (Ayli's "can't lose" lock against Elminster, turn 61:
+slow, not a loop), no errors:
+
+| Profile | Won | Deals won twice / lost twice, of 400 | 95% range, by deal |
+|---|---|---|---|
+| HardFirm | 49% (392 of 800) | 41 / 49 | 47%–51% |
+| HardSpend | 49% (389 of 799) | 21 / 32 | 47%–50% |
+| HardFirm and HardSpend | 48% (385 of 800) | 34 / 49 | 46%–50% |
+
+- The 53.5% of the first test was luck. **Hard's settings stay as they are**, and no four-player run was needed.
+- Neither more search (6.1) nor another weighing of what it finds makes Hard stronger. What is left is single bad plays: the
+  replay of experiment 19 holds eight deals that Easy won with both decks, and those games are where to look for them.
+- Testing on fresh deals after a first screen is worth its hours: two "winners" would have gone into the app.
+
+**What the lost games show.** Three of the eight matchups were read closely, and the opening games of three more. In most the deck and the draws decide. In one Hard
+threw a win away: with Faceless Menace against Vampiric Bloodlust (seed 488757188) it kept its creatures home from turn
+19 on, with the opponent at 15, 8 and then 2 life, and lost; Easy, with the same cards, attacked with everything and
+won on turn 17. The look-ahead's score explains it: a point of life is worth 2 and a small creature about 150, so six
+damage never pays for a creature until it kills.
+
+**Which parts of Hard's look-ahead earn their keep** (seed 64, 400 games each against the whole Hard):
+
+| Hard without | Won | Deals won twice / lost twice, of 200 | 95% range, by deal |
+|---|---|---|---|
+| reading its deck's plan | 52% | 21 / 12 | 49%–55% |
+| thinking on other players' turns | 51% | 18 / 14 | 48%–54% |
+| the strategic points (cards, answers, threats) | 51% | 23 / 19 | 48%–54% |
+| replies by the opponent in the playouts | 50% | 12 / 11 | 48%–53% |
+| choosing its land | 49.5% | 22 / 24 | 46%–53% |
+| the attack search | 48% | 9 / 18 | 45%–50% |
+
+No part is shown to matter by itself. The attack search is the only one that looks useful, and it is not settled. One
+draw (Farewell exiled the cards that kept both players alive at 0 life: legal) and one timeout (Ayli's lock again).
+
+**What a life is worth** (seed 65, 400 games each): lost life counts 5 points at first, rising to 15 for the last.
+
+| Profile | Won | Deals won twice / lost twice, of 200 | 95% range, by deal |
+|---|---|---|---|
+| HardLife100: both sides' life | 52.5% | 13 / 3 | 50.6%–54.4% |
+| HardLife250: the same, two and a half times | 52% | 18 / 11 | 49%–54% |
+| HardHit100: the opponents' life only | 50% | 9 / 8 | 48%–52% |
+| HardHit250: the same, two and a half times | 48% | 7 / 15 | 46%–50% |
+
+Valuing damage alone does nothing or hurts, so timid attacks were not the whole story; valuing both sides' life leads. It is
+the best of four tries, so it had to repeat itself on fresh deals (seed 66):
+
+| Profile | Won | Deals won twice / lost twice | 95% range, by deal |
+|---|---|---|---|
+| HardLife100 | 51% (812 of 1,599) | 50 / 38 of 799 | 49.6%–51.9% |
+| HardNoPlan | 48% (383 of 797) | 32 / 47 of 398 | 46%–50% |
+
+**Neither qualifies.** If HardLife100 is better at all, it is by about one game in a hundred, which nobody would notice. No
+four-player run was needed. Three timeouts were one real endless loop (A19 in `open-bugs.md`, fixed); one draw was
+Transcendence's.
+
+**Where step 6.2 stands, after 10,000 games:** more search, other weights, leaving parts out and valuing life all leave Hard where it is.
+The deck decides most games: with Hard on both sides the same deck won both games of 89% of the deals, and in Hard against Easy
+still 61% (115 of 190). So what the opponents play matters more than how they play it, and stronger decks for Hard are the
+larger lever ("Later" above).
+
+### Step 6.3: stronger decks for Hard
+
+Ethan chose this on 2026-12-25. On Hard, an opponent left on a random precon now draws from the strongest quarter of the
+precons (46 of 184); decks picked by hand, the player's own random deck, Easy and Normal are as before.
+
+- **The rating** (`lab/precon_strength.py`, `bridge/data/strong-precons.txt`): Bradley-Terry over the 1,999 one-on-one precon
+  games in the Mac's lab.db. Rated on half of the deals, the top quarter won 67% of the others against the rest.
+- **At four players**, in 693 older games that had no part in the rating (476 of them with both kinds at the table), a
+  top-quarter deck won 35% a seat and any other deck 20%.
+- **What the player will notice** (seed 67): 400 tables with a random precon in the followed seat and three top-quarter
+  decks against it, and the same 400 seats, decks and seeds against three random precons. Hard plays every seat, so this
+  measures the decks alone.
+
+| The opponents' decks | The followed deck won | 95% range |
+|---|---|---|
+| three random precons (as before) | 27% (108 of 395) | 23%–32% |
+| three of the strongest quarter | 22% (86 of 396) | 18%–26% |
+
+On the 391 tables that finished both ways the difference is 6 points (range 1 to 12): the player wins about one game in five
+where it was a little over one in four. A real step, but not a big one. A player whose own deck is not in the top quarter won 17% where it
+was 22%; one with a top-quarter deck 34% where it was 42%. Nine games ran into the 25-minute limit, all still moving on.
+
+- **What the games turned up:** the look-ahead failed at tables with Mutant Menace (A20 in `open-bugs.md`, fixed). These 800
+  games were played before the fix; leaving those tables out gives 21% against the strong decks.
+- **Decks that are strong one on one are not all strong at four.** Calling All Angels won 52% of its 27 seats, Fae Dominion 12%
+  of 34. Rated on the one-on-one and the four-player games together (about 1,460 of those), the top quarter wins 1.9 times as
+  often a seat as the rest on games left out of the rating, against 1.7 times for today's list, and the best 24 decks twice as
+  often. A shorter list is a little harder and shows the same decks more often. Not done.

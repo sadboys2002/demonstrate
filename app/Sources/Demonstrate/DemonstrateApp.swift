@@ -345,7 +345,7 @@ struct CommanderSetup: View {
     private static let difficulties: [(level: String, label: String, note: String)] = [
         ("easy", "Easy", "Plays by rules of thumb without looking ahead. Quick turns."),
         ("normal", "Normal", "Tries out its main options before it plays. Turns take a few seconds."),
-        ("hard", "Hard", "Tries out the most lines, including your next turn, before it plays. The slowest turns."),
+        ("hard", "Hard", "Tries out the most lines, including your next turn, before it plays, and its random decks are among the strongest. The slowest turns."),
     ]
 
     /// What the pile-on dial does at its value (TableRead's reach term in the bridge, docs/ai-skill-todo.md S3a).
@@ -418,8 +418,10 @@ struct CommanderSetup: View {
                     .font(.system(size: Metric.font("lobby.deckTags", 11))).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             Button {
-                engine.startGame(human: resolve(human), ai: [ai1, ai2, ai3].map(resolve),
-                                 difficulty: Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal",
+                let level = Self.difficulties.contains { $0.level == difficulty } ? difficulty : "normal"
+                let seats = RandomDecks.fill(human: chosen(human), ai: [ai1, ai2, ai3].map(chosen),
+                                             precons: engine.decks, strong: engine.strongDecks, hard: level == "hard")
+                engine.startGame(human: seats.human, ai: seats.ai, difficulty: level,
                                  pileOn: Int(pileOn.rounded()), planechase: planechase)
             } label: {
                 Label("Start game", systemImage: "play.fill").frame(maxWidth: .infinity)
@@ -462,9 +464,8 @@ struct CommanderSetup: View {
         engine.decks.contains(choice) || (engine.ourDecks + engine.myDecks).contains { $0.path == choice }
     }
 
-    private func resolve(_ choice: String) -> String {
-        known(choice) ? choice : (engine.decks.randomElement() ?? "")
-    }
+    /// The deck picked for a seat; nil is a random precon.
+    private func chosen(_ choice: String) -> String? { known(choice) ? choice : nil }
 }
 
 /// Test scaffolding, driven by environment variables so it never runs in normal use:

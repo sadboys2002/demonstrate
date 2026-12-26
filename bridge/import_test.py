@@ -176,6 +176,7 @@ def play(b, human, ai, expect_mine, seat=0):
     b.state = None
     b.send({"t": "start", "human": human, "ai": ai, "seed": 7})
     def going(s):
+        if not any(p["id"] == s["me"] for p in s["players"]): return False   # the first snapshot can come before the players
         p = b.me() if seat == 0 else b.opp(seat - 1)
         return s["turn"] >= 1 and {c["name"] for c in p["commanders"]} == expect_mine
     try:
@@ -291,6 +292,10 @@ if __name__ == "__main__":
             m = b.pump(120)
             if m and m["t"] == "ready": break
         precons = m["decks"]
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "strong-precons.txt"), encoding="utf-8") as f:
+            strong = [l.strip() for l in f if not l.startswith("#")]
+        check(len(strong) >= 40 and m.get("strong") == strong and set(strong) <= set(precons),
+              f"ready lists the strongest precons, every one a bundled deck ({len(m.get('strong') or [])} of {len(strong)})")
         check(m.get("mine") == [] and m.get("myDecksDir") == MY, "ready lists My decks, empty in the test's folder")
         saved = {}
         for name, spec in LISTS.items():

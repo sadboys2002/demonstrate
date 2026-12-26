@@ -1,0 +1,20 @@
+# Builds the Mac app, which the other machines cannot, and checks how it picks random decks. The engine is not built here.
+name: Mac app
+on:
+  push:
+    paths: ["app/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out   # not actions/checkout: v4 cannot fetch from a repository with SHA-256 commits, like this one
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q "$GITHUB_SHA"
+      - run: swiftc app/Sources/Demonstrate/RandomDecks.swift app/Tests/random_decks/main.swift -o "$RUNNER_TEMP/random_decks" && "$RUNNER_TEMP/random_decks"
+      - run: swift build -c release --package-path app

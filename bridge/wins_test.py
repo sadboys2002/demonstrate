@@ -175,7 +175,9 @@ def t_mazes_end_eight(b):
 def t_persecutor(b):
     print("== C1.4 Abyssal Persecutor, every opponent at 0 or less, Viscera Seer beside it: it is sacrificed")
     o = ai_turn(b, times("Swamp", 4) + ";Abyssal Persecutor;Viscera Seer", "", lives=(0, -3, 0))
-    s = b.state
+    end = time.time() + 5   # the opponents go out one after another: a snapshot can fall between two of them
+    while not b.state["gameOver"] and time.time() < end: b.pump(0.3)
+    s = b.state; o = b.opp(0)
     print(f"   table (life, poison, in/out): {table(b)}; Persecutor in play: {has(o, 'Abyssal Persecutor')}")
     check(not has(o, "Abyssal Persecutor"), "the Persecutor is gone")
     check(s["gameOver"] and o.get("won") is True, "and its controller has won")

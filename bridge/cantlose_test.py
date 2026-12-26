@@ -229,9 +229,14 @@ def t_nobody(b):
     check(not s["gameOver"] and not any(p["lost"] for p in s["players"]), "everyone is in")
     t0 = time.time(); presses = 0; told = None
     while not b.state["gameOver"] and time.time() - t0 < 90:
-        s = b.settle(0.4)
-        if "Passing for you" in s["prompt"]["message"]: told = s["prompt"]["message"]
-        elif s["prompt"]["okEnabled"] and not s["gameOver"]: b.send({"t": "ok"}); presses += 1
+        # Every snapshot is read: the note is missing from those between two repeats, which a slow machine shows for longer.
+        # Once the bridge has said that it passes for me, it must do the rest alone.
+        end = time.time() + 0.4
+        while time.time() < end:
+            b.pump(0.1)
+            if "Passing for you" in b.state["prompt"]["message"]: told = b.state["prompt"]["message"]
+        s = b.state
+        if told is None and s["prompt"]["okEnabled"] and not s["gameOver"]: b.send({"t": "ok"}); presses += 1
     s = b.settle(0.6)
     print(f"   that took {time.time() - t0:.1f} s and {presses} presses of OK | told: {told}")
     show(b)

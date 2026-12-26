@@ -55,6 +55,7 @@ GAMECHANGERS = os.path.join(FORGE, "forge-gui", "res", "lists", "gamechangers.tx
 
 SEARCH_MODES = {
     "max": "Desktop max: what the app uses on a Mac (every profile raised to Forge's largest look-ahead)",
+    "maxruleattack": "Desktop max, but the attack is left to Forge's rules (to measure the attack search)",
     "broad": "The app's Normal: the profile's look-ahead sizes, plus the attack search and broad discovery",
     "profile": "The look-ahead sizes written in the profile (the app's Normal until 2026-12-24)",
     "off": "No look-ahead: Forge's plain rule-of-thumb AI",
@@ -221,8 +222,31 @@ def deck_pools():
     return out
 
 
-def merge_profiles():
-    """Forge's profiles plus the lab's, in one folder for the workers. Returns {name: hash}."""
+# The look-ahead's time limits (ms per decision and per turn): the profile's setting, what "max" raises it to
+# (MAX_DECISION_MS_DESKTOP and MAX_TURN_MS_DESKTOP in FlatMonteCarloPicker), and the most Forge accepts.
+TIME_LIMITS = {"FLAT_MC_DECISION_BUDGET_MS": (1500, 10000), "FLAT_MC_TURN_BUDGET_MS": (6000, 60000)}
+
+
+def scaled_name(profile, search):
+    return f"{profile}__{search}"
+
+
+def scaled_profile(text, search, scale):
+    """A profile whose look-ahead may think `scale` times as long in this search mode. Nothing else changes."""
+    values = parse_profile(text)
+    limits = {}
+    for key, (desktop, most) in TIME_LIMITS.items():
+        base = int(values.get(key, 0))
+        if search.startswith("max"):
+            base = max(base, desktop)
+        limits[key] = min(most, round(base * scale))
+    lines = [l for l in text.splitlines() if l.split("=", 1)[0].strip() not in limits]
+    return "\n".join(lines + [f"{k}={v}" for k, v in limits.items()]) + "\n"
+
+
+def merge_profiles(time_scale=1.0):
+    """Forge's profiles plus the lab's, in one folder for the workers. Returns {name: hash}. With a time scale, also a
+    copy of each profile per search mode with its look-ahead's time limits multiplied."""
     os.makedirs(MERGED_AI_DIR, exist_ok=True)
     for f in os.listdir(MERGED_AI_DIR):
         os.remove(os.path.join(MERGED_AI_DIR, f))
@@ -230,7 +254,12 @@ def merge_profiles():
     for name in builtin_profiles() + lab_profiles():
         src = profile_path(name)
         shutil.copy(src, os.path.join(MERGED_AI_DIR, name + ".ai"))
-        hashes[name] = profile_hash(open(src).read())
+        text = open(src).read()
+        hashes[name] = profile_hash(text)
+        if time_scale != 1:
+            for search in SEARCH_MODES:
+                with open(os.path.join(MERGED_AI_DIR, scaled_name(name, search) + ".ai"), "w") as f:
+                    f.write(scaled_profile(text, search, time_scale))
     return hashes
 
 
@@ -370,7 +399,8 @@ class Worker:
 
 
 class Lab:
-    def __init__(self, db, heap_mb):
+    def __init__(self, db, heap_mb, time_scale=1.0):
+        self.time_scale = time_scale
         self.db = db
         self.heap_mb = heap_mb
         self.lock = threading.RLock()
@@ -380,7 +410,7 @@ class Lab:
         self.decks = []
         self.exits = []
         self.alert = None
-        self.profiles = merge_profiles()
+        self.profiles = merge_profiles(time_scale)
         self._analysis = (None, None)
         # games that were running when the lab stopped are played again
         db.x("DELETE FROM games WHERE status='running'")
@@ -425,7 +455,7 @@ class Lab:
 
     def profiles_changed(self):
         with self.lock:
-            self.profiles = merge_profiles()
+            self.profiles = merge_profiles(self.time_scale)
             self.kick()
 
     def kick(self):
@@ -494,9 +524,7 @@ class Lab:
             return self.dispatch(w)
         n = len(lineup)
         deal, rot = divmod(slot, n)
-        pool = json.loads(exp["decks"] or "[]") or self.decks
-        decks = random.Random(f"{exp['seed']}:{deal}").sample(pool, n)
-        seed = (exp["seed"] * 1000003 + deal) % (2 ** 31)
+        decks, seed = self.deal(exp, deal, n)
         specs = [lineup[(s + rot) % n] for s in range(n)]
         agents = [self.agent_id(sp["profile"], w.profiles.get(sp["profile"], "?"), sp["search"], w.engine) for sp in specs]
         gid = self.db.x("INSERT INTO games(exp,slot,deal,rot,seed,decks,agents,status,started,worker) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -506,7 +534,14 @@ class Lab:
         w.game_meta = {"exp": exp["id"], "expName": exp["name"], "decks": decks,
                        "seats": [f"{s['profile']}·{s['search']}" for s in specs]}
         w.send({"t": "play", "id": gid, "seed": seed, "timeout": exp["timeout"], "log": os.path.join(LOG_DIR, f"{gid}.log"),
-                "seats": [{"deck": d, "profile": s["profile"], "search": s["search"]} for d, s in zip(decks, specs)]})
+                "timeScale": self.time_scale,
+                "seats": [{"deck": d, "profile": s["profile"] if self.time_scale == 1 else scaled_name(s["profile"], s["search"]),
+                           "search": s["search"]} for d, s in zip(decks, specs)]})
+
+    def deal(self, exp, deal, n):
+        """The decks of a deal, first seat first, and the seed of its games."""
+        pool = json.loads(exp["decks"] or "[]") or self.decks
+        return random.Random(f"{exp['seed']}:{deal}").sample(pool, n), (exp["seed"] * 1000003 + deal) % (2 ** 31)
 
     def next_game(self):
         for exp in self.db.q("SELECT * FROM experiments WHERE status='queued' ORDER BY id"):

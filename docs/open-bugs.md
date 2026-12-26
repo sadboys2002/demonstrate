@@ -12,23 +12,56 @@ Three kinds:
 Strategy findings and other items that are not bugs (2026-12-09) were moved to `docs/ai-skill-todo.md`, the to-do list for
 the AI skill work.
 
-## Open now
+## Found after phase 9
 
-- **A17. A game ends in an error at declare attackers after Eon Frolicker. OPEN, to investigate** (found 2026-12-24).
+- **A20. The look-ahead fails while a player has rad counters. Fixed in `forge-ai-lookahead.patch`** (found and fixed 2026-12-26).
+  In 776 four-player lab games every one with more than five failed look-aheads (up to 153) had Mutant Menace at the table;
+  the AI then falls back on its fixed rules. Setting a copied player's rad counters makes a new Radiation effect, before the
+  card ids are in step with the real game: it had a low id and no original, and the copy threw (NullPointerException on
+  `origCard`) unless a real card happened to have that id. The copy of the real effect had no trigger, as card copies don't.
+  Now the effect is made once, in its own place, and stands for the original. `engine_test.py rad_counters`: 5 or more
+  failures in two turns before, none now.
+- **A19. The AI pays for one more combat for ever. Fixed in `forge-engine.patch`** (found and fixed 2026-12-25). Three
+  lab games with the same decks and seed (1586688595, turn 29, Creative Energy against Ayli's "can't lose" deck) ran into
+  the 15-minute limit. Lightning Runner ("you may pay eight {E}: untap your creatures, one more combat") had enough
+  energy coming in to pay every time. Endless combats win the game, but not against a player who can't lose it. The AI now
+  pays for no more than 20 combats a turn. `engine_test.py combat_loop` (three players with Platinum Angel): never ended
+  before, now 53 seconds.
+- **Transcendence beside "you can't lose the game" still came up once** (seed 1587688600, Timeless Wisdom against Ayli):
+  its trigger repeated and Forge called the game a draw. The AI should refuse that pair (`forge-ai-wins.patch`); how both
+  came into play was not looked into.
+- **A18. A trigger that copies its own card loops for ever. Fixed in `forge-ai-lookahead.patch`** (found and fixed 2026-12-25).
+  Seen once in the cloud lab's 200 four-player games: seed 2079478593, turn 49, stopped at the 20-minute limit
+  (Miracle Worker, Undead Unleashed, Revival Trance, Living Energy). Ondu Spiritdancer ("whenever an enchantment you
+  control enters, you may create a token that's a copy of it, only once each turn") copied itself without end.
+  - **What it takes:** the Spiritdancer has to be an enchantment. Miracle Worker holds Secret Arcade ("nonland permanents
+    you control are enchantments"); that it was in play is inferred, since the log's end does not show it. Each token sees itself
+    enter, and "only once each turn" is counted per token.
+  - **Cause:** the A1 fix, after which the AI says no to a "you may" trigger that keeps coming back, counts by the
+    trigger's id, and each new token's trigger has a new one.
+  - **Fix:** the trigger is also counted by its card's name and text, along a chain in which each one was set off by the one that
+    resolved just before it. Past ten the AI says no to that trigger until a player does something else. Two Enduring
+    Scalelords (A1) now share a count and stop after five counters each. The bridge already counted this way for
+    the player's own "Always yes" (A9).
+  - **Test:** `engine_test.py token_loop`, with Enchanted Evening for Secret Arcade: the turn never ended before; now it takes
+    8 seconds and leaves 11 Spiritdancers, with the fixed rules and with the look-ahead.
+- **A17. A game ends in an error at declare attackers after Eon Frolicker. Fixed in `forge-engine.patch`** (found and fixed 2026-12-24).
   Seen once in the lab's 185 four-player games: game 5935 (experiment 22, seed 2068116671, turn 37, bracket 3 decks
   Deadly Disguise, Sneak Attack, Planeswalker Party, Arcane Maelstrom). The game stopped with
   `NullPointerException: Cannot invoke "Card.getController()" because "card" is null`.
   - **What happened:** Kalamax's player cast Eon Frolicker on Kaust's player ("you and planeswalkers you control gain
     protection from that player"). On the next turn Anowon's player, not the one named, declared attackers.
-  - **Likely cause, from the stack trace and the code, not yet reproduced:** `AiAttackController.isDamageProtected`
+  - **Cause, reproduced on a fixed board:** `AiAttackController.isDamageProtected`
     asks whether each attacker matches the protection and passes no source card. "Protection from a player" is
     `ControlledBy Player...`; for an attacker of any other player `CardProperty` goes on to
     `AbilityUtils.getDefinedPlayers(source, ...)`, which reads `card.getController()` on that null. These lines are
     upstream Forge's, not a patch's.
   - **Reach:** an AI choosing attacks, so real games can hit it too when a card gives a player protection from one
     player. One on one it should not show, since the only attacker is the named player.
-  - **Next:** a fixed board in `bridge/engine_test.py` (three opponents, Eon Frolicker's protection from one, another
-    attacks), then the fix in `forge-engine.patch`, which owns `AiAttackController.java`.
+  - **Fix:** the attacker itself is passed as the source card. `engine_test.py player_protection` has the board (four
+    players, I cast Eon Frolicker on opponent 1, opponent 2 attacks), with the fixed rules and with the look-ahead: it
+    crashed before, and the round now comes back to me. By their scripts Guardian Archon and Noble Heritage give a
+    player the same protection; no board for those.
 
 ## Status after phase 1 (2026-12-08)
 

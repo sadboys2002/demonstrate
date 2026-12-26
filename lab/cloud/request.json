@@ -1,0 +1,6 @@
+{
+ "experiments": [
+  {"name": "hard-strong", "lineup": ["Default:max", "Default:max", "Default:max", "Default:max"], "games": 400, "shards": 20, "pool": "precons", "seed": 67, "deals": "hard-strong.json", "dealPerGame": true, "timeScale": 1.75, "timeout": 1500},
+  {"name": "hard-random", "lineup": ["Default:max", "Default:max", "Default:max", "Default:max"], "games": 400, "shards": 20, "pool": "precons", "seed": 67, "deals": "hard-random.json", "dealPerGame": true, "timeScale": 1.75, "timeout": 1500}
+ ]
+}

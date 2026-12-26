@@ -1,8 +1,19 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiAttackController.java b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-index 0665d67e..5bdcd92e 100644
+index 0665d67e..39e95d86 100644
 --- a/forge-ai/src/main/java/forge/ai/AiAttackController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiAttackController.java
-@@ -240,15 +240,17 @@ public class AiAttackController {
+@@ -158,7 +158,9 @@ public class AiAttackController {
+             }
+             final String valid = Protection.getProtectionValid(orig, true);
+             // getProtectionValid is a comma list ("Card.ControlledBy Player.PlayerUID_1,Emblem.ControlledBy ..."): one restriction each
+-            if (valid.isEmpty() || source.isValid(valid.split(","), p, null, null)) {
++            // "ControlledBy Player..." looks up players from the source card: without one, an attacker of any player but the
++            // named one ended the game in a NullPointerException (Eon Frolicker, docs/open-bugs.md A17)
++            if (valid.isEmpty() || source.isValid(valid.split(","), p, source, null)) {
+                 return true;
+             }
+         }
+@@ -240,15 +242,17 @@ public class AiAttackController {
          }
  
          Map<Player, Integer> threatScores = Maps.newHashMap();
@@ -27,7 +38,7 @@ index 0665d67e..5bdcd92e 100644
              if (forCombatDmg) {
                  if (opp.isMonarch() && ai.canBecomeMonarch()) {
                      score += 80;
-@@ -583,6 +585,18 @@ public class AiAttackController {
+@@ -583,6 +587,18 @@ public class AiAttackController {
              return potentialAttackers;
          }
  
@@ -46,7 +57,7 @@ index 0665d67e..5bdcd92e 100644
          final CardCollection notNeededAsBlockers = new CardCollection(potentialAttackers);
  
          final List<Card> vigilantes = new ArrayList<>();
-@@ -614,6 +628,12 @@ public class AiAttackController {
+@@ -614,6 +630,12 @@ public class AiAttackController {
          if (!blockers.isEmpty()) {
              notNeededAsBlockers.removeAll(blockers);
  
@@ -59,7 +70,7 @@ index 0665d67e..5bdcd92e 100644
              boolean playAggro = false;
              boolean pilotsNonAggroDeck = false;
              if (ai.getController().isAI()) {
-@@ -650,6 +670,11 @@ public class AiAttackController {
+@@ -650,6 +672,11 @@ public class AiAttackController {
                      notNeededAsBlockers.remove(c);
                      break;
                  }
@@ -71,7 +82,7 @@ index 0665d67e..5bdcd92e 100644
  
                  // in Aggro Decks AI wants to deal as much damage as it can
                  if (pilotsNonAggroDeck) {
-@@ -987,6 +1012,171 @@ public class AiAttackController {
+@@ -987,6 +1014,171 @@ public class AiAttackController {
          return false;
      }
  
@@ -243,7 +254,7 @@ index 0665d67e..5bdcd92e 100644
      private GameEntity chooseDefender(final Combat c, final boolean bAssault) {
          final FCollectionView<GameEntity> defs = c.getDefenders();
          if (defs.size() == 1) {
-@@ -1051,7 +1241,31 @@ public class AiAttackController {
+@@ -1051,7 +1243,31 @@ public class AiAttackController {
              }
  
              // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
@@ -276,7 +287,7 @@ index 0665d67e..5bdcd92e 100644
  
              // Determine who will be attacked
              GameEntity defender = chooseDefender(combat, bAssault);
-@@ -1071,7 +1285,8 @@ public class AiAttackController {
+@@ -1071,7 +1287,8 @@ public class AiAttackController {
                  }
                  refreshCombatants(defender);
              }
@@ -286,7 +297,7 @@ index 0665d67e..5bdcd92e 100644
                  return aiAggression;
              }
  
-@@ -1128,16 +1343,36 @@ public class AiAttackController {
+@@ -1128,16 +1345,36 @@ public class AiAttackController {
                  final long deadline = AITimeoutTracker.deadlineNanos(id, timeoutNanos);
                  final AtomicBoolean combatClosed = new AtomicBoolean(false);
  
@@ -327,7 +338,7 @@ index 0665d67e..5bdcd92e 100644
                              //TODO: if there are other ways to tap this creature (like mana creature), then don't need to attack
                              mustAttackDef = finalDefender;
                          } else {
-@@ -1232,10 +1467,26 @@ public class AiAttackController {
+@@ -1232,10 +1469,26 @@ public class AiAttackController {
                      System.out.println("Assault");
                  List<Card> left = new ArrayList<>(attackersLeft);
                  CardLists.sortByPowerDesc(left);
@@ -354,7 +365,7 @@ index 0665d67e..5bdcd92e 100644
                      // TODO if lifeInDanger use chance to hold back some (especially in multiplayer)
                      if (canAttackWrapper(attacker, defender) && isEffectiveAttacker(ai, attacker, combat, defender)) {
                          combat.addAttacker(attacker, defender);
-@@ -1534,6 +1785,9 @@ public class AiAttackController {
+@@ -1534,6 +1787,9 @@ public class AiAttackController {
  
              List<Card> left = new ArrayList<>(attackersLeft);
              left = notNeededAsBlockers(combat.getAttackers(), left);
@@ -364,7 +375,7 @@ index 0665d67e..5bdcd92e 100644
              left = sortAttackers(left);
  
              if ( LOG_AI_ATTACKS )
-@@ -1560,7 +1814,9 @@ public class AiAttackController {
+@@ -1560,7 +1816,9 @@ public class AiAttackController {
  
                      // TODO logic for Questing Beast to prefer players
  
@@ -375,7 +386,7 @@ index 0665d67e..5bdcd92e 100644
                          combat.addAttacker(attacker, defender);
                          attackersAssigned.add(attacker);
  
-@@ -1605,6 +1861,7 @@ public class AiAttackController {
+@@ -1605,6 +1863,7 @@ public class AiAttackController {
              // a creature whose first attack adds a combat phase (Aurelia, Godo) goes when nothing kills it
              for (final Card engine : forge.ai.simulation.ExtraCombatPlan.engines(ai, this.attackers)) {
                  if (!combat.isAttacking(engine) && defendingOpponent != null && canAttackWrapper(engine, defendingOpponent)
@@ -383,7 +394,7 @@ index 0665d67e..5bdcd92e 100644
                          && forge.ai.simulation.ExtraCombatPlan.safeToAttack(engine, this.blockers)) {
                      combat.addAttacker(engine, defendingOpponent);
                  }
-@@ -2107,6 +2364,10 @@ public class AiAttackController {
+@@ -2107,6 +2366,10 @@ public class AiAttackController {
       * one the AI can pay for.
       */
      private boolean holdsBackForTapAbility(final Card attacker) {
@@ -394,7 +405,7 @@ index 0665d67e..5bdcd92e 100644
          if (attacker.hasSVar("NonCombatPriority") && !attacker.hasKeyword(Keyword.VIGILANCE)) {
              // the lower the priority, the less willing the AI is to use the creature for attacking.
              // TODO Somehow subtract expected damage of other attacking creatures from enemy life total
-@@ -2657,6 +2918,96 @@ public class AiAttackController {
+@@ -2657,6 +2920,96 @@ public class AiAttackController {
          attackersLeft.removeAll(attUnsafe);
      }
  
@@ -731,7 +742,7 @@ index 43a128be..140a4854 100644
  
      public static boolean hasActiveUndyingOrPersist(final Card c) {
 diff --git a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
-index e290ccc8..70fcf407 100644
+index e290ccc8..32eea996 100644
 --- a/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
 +++ b/forge-ai/src/main/java/forge/ai/PlayerControllerAi.java
 @@ -504,6 +504,11 @@ public class PlayerControllerAi extends PlayerController {
@@ -766,6 +777,33 @@ index e290ccc8..70fcf407 100644
          final boolean played = ComputerUtil.handlePlayingSpellAbility(player, sa, chooseTargets);
  
          if (!sa.isCopied() && !sa.isTrigger() && game.getStack().getIllegalAdditionCount(sa.getHostCard()) > failedBefore) {
+@@ -1534,8 +1552,26 @@ public class PlayerControllerAi extends PlayerController {
+         return new AiCostDecision(player, ability, effect);
+     }
+ 
++    /**
++     * How many combats of one turn the AI goes on paying for. Lightning Runner and enough energy make endless combats,
++     * which win the game, unless the players attacked can't lose it: then nothing ends the turn but the AI's own "no".
++     */
++    private static final int MAX_COMBATS_PAID_FOR = 20;
++
++    private static boolean buysACombat(final SpellAbility sa) {
++        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
++            if (s.getApi() == ApiType.AddPhase && s.getParamOrDefault("ExtraPhase", "").contains("Combat")) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     @Override
+     public boolean payCostToPreventEffect(Cost cost, SpellAbility sa, boolean alreadyPaid, FCollectionView<Player> allPayers) {
++        if (getGame().getPhaseHandler().getNumCombat() >= MAX_COMBATS_PAID_FOR && buysACombat(sa)) {
++            return false;
++        }
+         if (SpellApiToAi.Converter.get(sa).willPayUnlessCost(player, sa, cost, alreadyPaid, allPayers)) {
+             if (!ComputerUtilCost.canPayCost(cost, sa, player, true)) {
+                 return false;
 diff --git a/forge-ai/src/main/java/forge/ai/ability/PlayAi.java b/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
 index 875a082e..2d81873d 100644
 --- a/forge-ai/src/main/java/forge/ai/ability/PlayAi.java
@@ -790,10 +828,30 @@ index 875a082e..2d81873d 100644
          cards.remove(source);
          return cards;
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java b/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
-index 4f393899..db6cd752 100644
+index 4f393899..e46b82b2 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
 +++ b/forge-ai/src/main/java/forge/ai/simulation/FlatMonteCarloPicker.java
-@@ -1999,6 +1999,26 @@ public final class FlatMonteCarloPicker {
+@@ -206,6 +206,10 @@ public final class FlatMonteCarloPicker {
+         public int targetVariants = 2;
+         /** Scale (percent) of the strategic evaluation terms added to the position score, 0 = off. */
+         public int strategicWeightPercent = 100;
++        /** Percent of {@link StrategicEvaluator#lifeLost} counted for the opponents' lost life, 0 = off. */
++        public int damageWeightPercent = 0;
++        /** The same for the AI's own lost life. */
++        public int lifeWeightPercent = 0;
+         /** Add legal card draw / selection plays the heuristics did not approve, and keep the candidates varied. */
+         public boolean discovery = true;
+         /** How many such plays may be added to the comparison. */
+@@ -270,6 +274,8 @@ public final class FlatMonteCarloPicker {
+             cfg.adaptivePlayout = ai.getBoolProperty(AiProps.FLAT_MC_ADAPTIVE_PLAYOUT);
+             cfg.targetVariants = intProp(ai, AiProps.FLAT_MC_TARGET_VARIANTS, 0, 4);
+             cfg.strategicWeightPercent = intProp(ai, AiProps.FLAT_MC_STRATEGIC_WEIGHT, 0, 300);
++            cfg.damageWeightPercent = intProp(ai, AiProps.FLAT_MC_DAMAGE_WEIGHT, 0, 1000);
++            cfg.lifeWeightPercent = intProp(ai, AiProps.FLAT_MC_LIFE_WEIGHT, 0, 1000);
+             cfg.discovery = ai.getBoolProperty(AiProps.FLAT_MC_DISCOVERY);
+             cfg.extraCandidates = intProp(ai, AiProps.FLAT_MC_EXTRA_CANDIDATES, 0, 8);
+             cfg.broadDiscovery = ai.getBoolProperty(AiProps.FLAT_MC_BROAD_DISCOVERY);
+@@ -1999,6 +2005,26 @@ public final class FlatMonteCarloPicker {
          if (main == null) {
              return cands;
          }
@@ -820,7 +878,7 @@ index 4f393899..db6cd752 100644
          final List<Card> legal = new ArrayList<>();
          for (final Card c : player.getCreaturesInPlay()) {
              if (forge.game.combat.CombatUtil.canAttack(c, main)
-@@ -2011,20 +2031,27 @@ public final class FlatMonteCarloPicker {
+@@ -2011,20 +2037,27 @@ public final class FlatMonteCarloPicker {
              return cands;
          }
          legal.sort((a, b) -> Integer.compare(ComputerUtilCard.evaluateCreature(b), ComputerUtilCard.evaluateCreature(a)));
@@ -852,7 +910,7 @@ index 4f393899..db6cd752 100644
              }
          }
          // one attacker more: the strongest that stayed home
-@@ -2036,8 +2063,10 @@ public final class FlatMonteCarloPicker {
+@@ -2036,8 +2069,10 @@ public final class FlatMonteCarloPicker {
              if (!heuristic.containsKey(c)) {
                  final Map<Card, GameEntity> more = new LinkedHashMap<>(heuristic);
                  more.put(c, main);
@@ -865,6 +923,15 @@ index 4f393899..db6cd752 100644
              }
          }
          while (cands.size() > MAX_ATTACK_CANDIDATES) {
+@@ -2160,7 +2195,7 @@ public final class FlatMonteCarloPicker {
+         // At the second main phase the evaluator needs no further game copy for combat.
+         final Score score = new GameStateEvaluator().getScoreForGameState(simGame, simAi);
+         // Ordinary positions stay strictly between the terminal values, so only a real win equals WIN_VALUE.
+-        long value = (long) score.value + StrategicEvaluator.adjust(simAi, cfg);
++        long value = (long) score.value + StrategicEvaluator.adjust(simAi, cfg) + StrategicEvaluator.lifeTerm(simAi, cfg);
+         if (TRACE) {
+             final Player o = simAi.getWeakestOpponent();
+             System.err.println("\t\t[flatmc value] " + (cand == null ? "?" : cand) + " turn=" + simGame.getPhaseHandler().getTurn() + " "
 diff --git a/forge-game/src/main/java/forge/game/GameAction.java b/forge-game/src/main/java/forge/game/GameAction.java
 index a889ed88..73cddf5d 100644
 --- a/forge-game/src/main/java/forge/game/GameAction.java
